@@ -64,3 +64,26 @@ test("only hotel moderators load the page, and their own hotel's times and tiers
   expect((screen.getAllByLabelText("Days before check-in") as HTMLInputElement[]).map((i) => i.value)).toEqual(["10", "1"]);
   expect((screen.getAllByLabelText("Refund %") as HTMLInputElement[]).map((i) => i.value)).toEqual(["80", "20"]);
 });
+
+// source: user decision 29 Nov; Excel ACC-15 (an admin deactivated the hotel: the backend answers 404, backendJson null)
+test("a deactivated hotel shows the message instead of the error page", async () => {
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  backendJson.mockResolvedValue(null);
+  const page = Page().then(resolve);
+  await expect(page).resolves.toBeDefined();
+  render(await page);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Hotel policies");
+  expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
+  expect(
+    screen.queryByText("This page is not available while your hotel is deactivated. Contact an admin for help."),
+  ).not.toBeNull();
+});
+
+// source: user decision 29 Nov; Excel ACC-15 (any other failure still reaches the error page)
+test("another failure still throws", async () => {
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  backendJson.mockRejectedValue(new Error("GET failed with 500"));
+  await expect(Page().then(resolve)).rejects.toThrow("GET failed with 500");
+});

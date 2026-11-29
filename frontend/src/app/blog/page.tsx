@@ -6,10 +6,11 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-29). Use a shell and kit components (frontend/README.md).
 // Built (28 Nov): published posts, newest first (BLG-02); keyword search on title, tags or author name, ordered by
 // likes + comments (BLG-09, the backend orders); tag filter (BLG-02); criteria and page in the URL, 10 per page
-// (GEN-05); "No results" / "No posts yet" empty states (GEN-04); loading skeleton (loading.tsx); a failed load
+// (GEN-05); "No results" / "No posts yet" empty states (GEN-04); loading skeleton around the results; a failed load
 // shows the app error page with "Try again" (src/app/error.tsx, GEN-16). Guests and every role can open it.
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { blogHref, type BlogSearch } from "@/components/app/blog/blog-links";
 import { BlogSearchBar } from "@/components/app/blog/blog-search-bar";
 import { PostCard, type PostSummaryPage } from "@/components/app/blog/post-card";
@@ -18,6 +19,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
 import { PublicShell } from "@/components/layout/public-shell";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { backendJson } from "@/lib/server/backend";
 import { getSessionUser, getUnreadCount } from "@/lib/server/session";
 
@@ -45,17 +47,77 @@ function parseSearch(params: Params): { search: BlogSearch; page: number } {
   return { search, page: Number.isInteger(page) && page >= 1 ? page : 1 };
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<Params> }) {
-  const { search, page } = parseSearch(await searchParams);
+function PostsLoading() {
+  return (
+    <div className="grid gap-6" role="status" aria-label="Loading posts">
+      <Skeleton className="h-36 w-full rounded-xl" />
+      <Skeleton className="h-36 w-full rounded-xl" />
+      <Skeleton className="h-36 w-full rounded-xl" />
+    </div>
+  );
+}
+
+async function BlogResults({ search, page }: { search: BlogSearch; page: number }) {
   const query = new URLSearchParams();
   if (search.keyword) query.set("keyword", search.keyword);
   if (search.tag) query.set("tag", search.tag);
   query.set("page", String(page));
 
-  const [user, data] = await Promise.all([getSessionUser(), backendJson<PostSummaryPage>(`/api/posts?${query}`)]);
+  const data = await backendJson<PostSummaryPage>(`/api/posts?${query}`);
   if (!data) throw new Error("Could not load the blog posts");
-  const unread = user ? await getUnreadCount() : 0;
   const searching = Boolean(search.keyword || search.tag);
+
+  return data.items.length === 0 ? (
+    data.total > 0 ? (
+      // Past the last page (e.g. ?page=99).
+      <EmptyState
+        title="This page is empty"
+        action={
+          <Button asChild>
+            <Link href={blogHref(search)}>Go to page 1</Link>
+          </Button>
+        }
+      />
+    ) : searching ? (
+      <EmptyState
+        title="No results"
+        line="Nothing here… try another word?"
+        description="No published post matches your search. Try a different keyword or tag."
+        action={
+          <Button asChild variant="secondary">
+            <Link href="/blog">Show all posts</Link>
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState title="No posts yet" line="So empty! Let's plan something." />
+    )
+  ) : (
+    <>
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        {searching && `${data.total} ${data.total === 1 ? "post matches" : "posts match"} your search. `}
+        {search.keyword ? "Most liked and commented first." : "Newest first."}
+      </p>
+      <div className="grid gap-4">
+        {data.items.map((post) => (
+          <PostCard key={post.id} post={post} />
+        ))}
+      </div>
+      <PaginationBar
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        pageSize={data.pageSize}
+        hrefFor={(p) => blogHref(search, p)}
+      />
+    </>
+  );
+}
+
+export default async function Page({ searchParams }: { searchParams: Promise<Params> }) {
+  const { search, page } = parseSearch(await searchParams);
+  const user = await getSessionUser();
+  const unread = user ? await getUnreadCount() : 0;
 
   return (
     <PublicShell user={user} unreadNotifications={unread}>
@@ -63,51 +125,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       <div className="grid gap-6">
         {/* key: the form starts again from the URL after each search (back button too). */}
         <BlogSearchBar key={blogHref(search)} initial={search} />
-        {data.items.length === 0 ? (
-          data.total > 0 ? (
-            // Past the last page (e.g. ?page=99).
-            <EmptyState
-              title="This page is empty"
-              action={
-                <Button asChild>
-                  <Link href={blogHref(search)}>Go to page 1</Link>
-                </Button>
-              }
-            />
-          ) : searching ? (
-            <EmptyState
-              title="No results"
-              line="Nothing here… try another word?"
-              description="No published post matches your search. Try a different keyword or tag."
-              action={
-                <Button asChild variant="secondary">
-                  <Link href="/blog">Show all posts</Link>
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState title="No posts yet" line="So empty! Let's plan something." />
-          )
-        ) : (
-          <>
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              {searching && `${data.total} ${data.total === 1 ? "post matches" : "posts match"} your search. `}
-              {search.keyword ? "Most liked and commented first." : "Newest first."}
-            </p>
-            <div className="grid gap-4">
-              {data.items.map((post) => (
-                <PostCard key={post.id} post={post} />
-              ))}
-            </div>
-            <PaginationBar
-              page={data.page}
-              totalPages={data.totalPages}
-              total={data.total}
-              pageSize={data.pageSize}
-              hrefFor={(p) => blogHref(search, p)}
-            />
-          </>
-        )}
+        <Suspense key={`results ${blogHref(search, page)}`} fallback={<PostsLoading />}>
+          <BlogResults search={search} page={page} />
+        </Suspense>
       </div>
     </PublicShell>
   );
