@@ -28,6 +28,15 @@ test("the card shows title, author, date and excerpt", () => {
   expect(within(card).getByText("A week by the river.")).toBeDefined();
 });
 
+// source: team leader 29 Nov 2026 (heading order): h2 on /blog, h3 below a list's own h2 (P-32)
+test("the title is an h2 unless the page asks for an h3", () => {
+  const { unmount } = render(<PostCard post={POST} />);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Three days in Aswan");
+  unmount();
+  render(<PostCard post={POST} heading="h3" />);
+  expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Three days in Aswan");
+});
+
 // source: Excel BLG-02 "open a post page" (route app/blog/[id]); BLG-12 "a public author page" (route app/authors/[id])
 test("the title opens the post and the author opens the author page", () => {
   render(<PostCard post={POST} />);
@@ -74,4 +83,13 @@ test("the like and comment counts are shown, each with its meaning", () => {
 test("zero likes and comments are shown as 0", () => {
   render(<PostCard post={{ ...POST, likeCount: 0, commentCount: 0 }} />);
   expect(screen.getAllByText("0")).toHaveLength(2);
+});
+
+// source: Excel BLG-08 "max 30 characters each"; team leader 29 Nov 2026: a 30-character unbroken tag must not overflow a
+// phone (jsdom has no layout: this only checks the classes that let the badge wrap)
+test("a tag without spaces can wrap inside its badge", () => {
+  render(<PostCard post={{ ...POST, tags: ["W".repeat(30)] }} />);
+  const classes = screen.getByRole("link", { name: `#${"W".repeat(30)}` }).classList;
+  expect(classes.contains("wrap-anywhere")).toBe(true);
+  expect(classes.contains("whitespace-nowrap")).toBe(false);
 });

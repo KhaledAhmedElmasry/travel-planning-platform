@@ -2342,3 +2342,29 @@ Next T4 part in its own pull request: P-34 post editor, both /my/posts/new and /
 How the output was used:
 Claude built both pages (requireUser for registered users, AppShell, PageHeader) and the PostEditor: title (required, max 200), body (required), tags with the kit TagInput (max 5 x 30), images with the kit ImageUploader (GEN-08), Publish / Save as draft / Cancel, Delete with ConfirmDialog, frontend checks plus the backend's field errors (FormErrorSummary + FormField). For a new post the images and itinerary are sent after POST /api/posts (the API needs the post id); when editing, images are added and removed at once, with a confirmation before removing. The picker lists the author's itineraries from GET /api/itineraries; because GET /api/posts/{id} doesn't return the attached itinerary, editing offers "Keep the current itinerary". I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
 ================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-08 (P-31)
+
+Prompt:
+Next T4 part in its own pull request: P-31 Posts by tag (/blog/tags/[tag]) with GET /api/tags/{tag}/posts, Dynamic SSR, reusing PostCard from P-29.
+
+How the output was used:
+Claude built the Dynamic SSR tag page: PublicShell, PageHeader with the tag and a back link to the blog, PostCard list, PaginationBar (10 per page), EmptyState for an unknown tag and for a page past the end, SEO metadata. Tags longer than 30 characters (the API limit) are not sent and show the empty state. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-12 / ACC-12 (P-32)
+
+Prompt:
+Next T4 part in its own pull request: P-32 public author page (/authors/[id]) with GET /api/authors/{id} and GET /api/countries, ISR with SEO metadata, the AuthorHeader component, reusing PostCard and the kit ItineraryCard.
+
+How the output was used:
+Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
+================================================
