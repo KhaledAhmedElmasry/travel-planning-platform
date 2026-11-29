@@ -30,12 +30,31 @@ export class RevalidationService {
     this.send([`post:${String(postId)}`, `author:${String(authorId)}`]);
   }
 
-  /** An itinerary changed: its public page and its author's page. */
-  itinerary(itineraryId: IdLike, ownerId: IdLike): void {
-    this.send([
-      `itinerary:${String(itineraryId)}`,
-      `author:${String(ownerId)}`,
-    ]);
+  /**
+   * An itinerary changed: its public page, its author's page and the posts it is attached to
+   * (BLG-13). `detachedPostIds`: posts the change itself already detached from it.
+   */
+  itinerary(
+    itineraryId: IdLike,
+    ownerId: IdLike,
+    detachedPostIds: Types.ObjectId[] = [],
+  ): void {
+    void this.connection
+      .collection('posts')
+      .distinct('_id', { itinerary: new Types.ObjectId(String(itineraryId)) })
+      .catch((err: unknown) => {
+        this.logger.warn(
+          `Revalidation posts of itinerary ${String(itineraryId)} failed: ${String(err)}`,
+        );
+        return [];
+      })
+      .then((posts) =>
+        this.send([
+          `itinerary:${String(itineraryId)}`,
+          `author:${String(ownerId)}`,
+          ...[...posts, ...detachedPostIds].map((p) => `post:${String(p)}`),
+        ]),
+      );
   }
 
   /** An author changed (name, suspended, deactivated): the author page and every post and itinerary page. */
