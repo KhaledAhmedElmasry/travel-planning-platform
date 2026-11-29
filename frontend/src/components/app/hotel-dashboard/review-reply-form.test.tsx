@@ -13,6 +13,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   toast.success.mockReset();
+  toast.error.mockReset();
   router.refresh.mockReset();
 });
 
@@ -76,4 +77,21 @@ test("a message from the backend is shown linked to the reply field", async () =
   const describedBy = (textBox().getAttribute("aria-describedby") ?? "").split(" ");
   const linked = describedBy.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
   expect(linked).toContain("Backend says no");
+});
+
+// source: Excel GEN-16 error states and recovery options (network failure); team leader 29 Nov (the message shape)
+test("a network failure shows an error, keeps the typed reply and lets the moderator send again", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  render(<ReviewReplyForm reviewId="rv1" />);
+  openForm();
+  fireEvent.change(textBox(), { target: { value: "Thanks!" } });
+  const button = screen.getByRole("button", { name: /send/i }) as HTMLButtonElement;
+  fireEvent.click(button);
+
+  await waitFor(() =>
+    expect(toast.error.mock.calls).toEqual([["We couldn't send the reply. Check your connection and try again."]]),
+  );
+  expect((textBox() as HTMLTextAreaElement).value).toBe("Thanks!");
+  expect(router.refresh).not.toHaveBeenCalled();
+  await waitFor(() => expect(button.disabled).toBe(false));
 });

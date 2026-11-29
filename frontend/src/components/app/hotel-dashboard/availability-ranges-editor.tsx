@@ -133,7 +133,10 @@ export function AvailabilityRangesEditor({ hotelId, room }: { hotelId: string; r
       setRange({});
       router.refresh();
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
+      if (!(err instanceof ApiError)) {
+        toast.error("We couldn't save the change. Check your connection and try again.");
+        return;
+      }
       setError(err.message);
     } finally {
       setSubmitting(false);

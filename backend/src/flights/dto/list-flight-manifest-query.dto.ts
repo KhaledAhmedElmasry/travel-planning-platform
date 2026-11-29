@@ -1,4 +1,4 @@
-import { IsEnum, IsOptional } from 'class-validator';
+import { IsIn, IsOptional } from 'class-validator';
 import { BookingStatus } from '../../common/enums';
 import { PaginationQueryDto } from '../../common/dto';
 
@@ -6,13 +6,15 @@ import { PaginationQueryDto } from '../../common/dto';
 // Used by: GET /api/flights/:id/bookings (query)
 // Requirement: FLT-29
 
-export enum FlightManifestStatus {
-  Confirmed = BookingStatus.Confirmed,
-  Cancelled = BookingStatus.Cancelled,
-}
+// The bookings the list shows. Confirmed bookings become Completed after departure (GEN-11).
+export const FLIGHT_MANIFEST_STATUSES = [
+  BookingStatus.Confirmed,
+  BookingStatus.Completed,
+  BookingStatus.Cancelled,
+] as const;
 
 export class ListFlightManifestQueryDto extends PaginationQueryDto {
   @IsOptional()
-  @IsEnum(FlightManifestStatus)
-  status?: FlightManifestStatus;
+  @IsIn(FLIGHT_MANIFEST_STATUSES)
+  status?: (typeof FLIGHT_MANIFEST_STATUSES)[number];
 }

@@ -1353,6 +1353,132 @@ describe('Flight booking, payment and refunds', () => {
       ).toBe(403);
     });
 
+    // source: team leader decision 29 Nov: after departure the bookings are Completed (GEN-11), so the
+    // manifest and the CSV also include Completed bookings; Cancelled stays out of the CSV.
+    describe('FLT-29 a departed flight', () => {
+      let departedId: string;
+      let completed: any;
+      let confirmed: any;
+      let cancelled: any;
+      let pendingId: string;
+
+      beforeAll(async () => {
+        const flight = await bookableFlight(mine, { inDays: 3 });
+        departedId = flight.id;
+        const paid = async (name: string) => {
+          const { id } = (await hold(owner, departedId, [adult(name)])).body;
+          return (await payAndConfirm(t, owner.client, 'flight', id as string))
+            .booking;
+        };
+        completed = await paid('Flown One');
+        confirmed = await paid('Going One');
+        cancelled = await paid('Left One');
+        await owner.client.post(`/api/flight-bookings/${cancelled.id}/cancel`);
+        pendingId = (await hold(owner, departedId, [adult('Unpaid One')])).body
+          .id as string;
+        await t
+          .collection('flightbookings')
+          .updateOne(
+            { _id: t.oid(completed.id as string) },
+            { $set: { 'segments.0.departureAt': new Date(Date.now() - 1000) } },
+          );
+        await t.service(FlightBookingLifecycleService).completeDeparted();
+      });
+
+      const manifest = (query: Record<string, string | number> = {}) =>
+        mine.moderator.client.get(`/api/flights/${departedId}/bookings`, {
+          query,
+        });
+
+      it('lists Completed bookings with their real status, newest first, without unpaid ones', async () => {
+        const res = await manifest();
+        expect(res.status).toBe(200);
+        expect((res.body.items as any[]).map((b) => [b.id, b.status])).toEqual([
+          [cancelled.id, 'cancelled'],
+          [confirmed.id, 'confirmed'],
+          [completed.id, 'completed'],
+        ]);
+        expect(res.body.total).toBe(3);
+        expect((res.body.items as any[])[2]).toEqual({
+          id: completed.id,
+          reference: completed.reference,
+          passengerNames: ['Flown One'],
+          cabinClass: 'economy',
+          seats: 1,
+          status: 'completed',
+        });
+      });
+
+      it.each(['completed', 'confirmed', 'cancelled'])(
+        'filters by status=%s',
+        async (status) => {
+          const res = await manifest({ status });
+          expect(res.status).toBe(200);
+          const expected = { completed, confirmed, cancelled }[status];
+          expect(
+            (res.body.items as any[]).map((b) => [b.id, b.status]),
+          ).toEqual([[expected.id, status]]);
+        },
+      );
+
+      it.each(['pending_payment', 'expired', 'Confirmed'])(
+        'refuses status=%s with the accepted values',
+        async (status) => {
+          const res = await manifest({ status });
+          expect(res.status).toBe(400);
+          expect(res.body.fieldErrors).toEqual([
+            {
+              field: 'status',
+              messages: [
+                'status must be one of the following values: confirmed, completed, cancelled',
+              ],
+            },
+          ]);
+        },
+      );
+
+      it('the CSV has the passengers of Confirmed and Completed bookings with their real status', async () => {
+        const res = await mine.moderator.client.get(
+          `/api/flights/${departedId}/passengers/export`,
+        );
+        expect(res.status).toBe(200);
+        expect(res.text).toBe(
+          [
+            'reference,passengerName,type,cabin,status',
+            `${completed.reference},Flown One,adult,economy,completed`,
+            `${confirmed.reference},Going One,adult,economy,confirmed`,
+            '',
+          ].join('\n'),
+        );
+        expect(await stored(pendingId)).toMatchObject({
+          status: 'pending_payment',
+        });
+      });
+
+      // Last in this block: it adds 11 bookings to the flight.
+      it('bookings created at the same moment keep one fixed order across pages (GEN-05)', async () => {
+        const original = await stored(completed.id as string);
+        const createdAt = new Date(Date.now() + 60_000);
+        const copies = Array.from({ length: 11 }, (_, i) => ({
+          ...original,
+          _id: t.oid(`0000000000000000000000${(16 + i).toString(16)}`),
+          reference: `SAME${String(i).padStart(2, '0')}`,
+          createdAt,
+        }));
+        await t.collection('flightbookings').insertMany(copies);
+        const ids = [
+          ...(await manifest({ page: 1 })).body.items,
+          ...(await manifest({ page: 2 })).body.items,
+        ].map((b: any) => b.id as string);
+        expect(ids).toEqual([
+          ...copies.map((c) => String(c._id)).reverse(),
+          cancelled.id,
+          confirmed.id,
+          completed.id,
+        ]);
+      });
+    });
+
     it('ACC-17: the admin sees a read-only list of all bookings, filterable by type, status and date range', async () => {
       const admin = await t.admin();
       const res = await admin.get('/api/admin/bookings', {

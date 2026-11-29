@@ -40,7 +40,10 @@ export function ReviewReplyForm({ reviewId }: { reviewId: string }) {
       toast.success("Reply sent");
       router.refresh();
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
+      if (!(err instanceof ApiError)) {
+        toast.error("We couldn't send the reply. Check your connection and try again.");
+        return;
+      }
       setError(fieldErrorMap(err.body).text ?? err.message);
     } finally {
       setSubmitting(false);

@@ -175,3 +175,55 @@ test("editing a room shows its type, a real middle dot, and that number and type
   render(<RoomForm hotelId="h1" room={ROOM} onDone={vi.fn()} onCancel={vi.fn()} />);
   expect(screen.getByText("Deluxe double · number and type cannot be changed")).toBeTruthy();
 });
+
+const offline = () => vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+const fieldValue = (label: RegExp) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+// source: Excel GEN-16 error states and recovery options (network failure); team leader 29 Nov (the message)
+test("a network failure while adding a room shows an error, keeps the typed values and lets the moderator try again", async () => {
+  offline();
+  const onDone = vi.fn();
+  render(<RoomForm hotelId="h1" onDone={onDone} onCancel={vi.fn()} />);
+
+  fillNewRoom();
+  const button = screen.getByRole("button", { name: "Add room" }) as HTMLButtonElement;
+  fireEvent.click(button);
+
+  await waitFor(() =>
+    expect(toast.error.mock.calls).toEqual([["We couldn't add the room. Check your connection and try again."]]),
+  );
+  const labels = [/room number or name/i, /room type/i, /beds/i, /maximum guests/i, /price per night/i];
+  expect(labels.map(fieldValue)).toEqual(["101", "Deluxe double", "2", "3", "120"]);
+  expect(onDone).not.toHaveBeenCalled();
+  await waitFor(() => expect(button.disabled).toBe(false));
+});
+
+// source: Excel GEN-16 error states and recovery options (network failure); team leader 29 Nov (the message)
+test("a network failure while editing a room shows an error, keeps the typed values and lets the moderator try again", async () => {
+  offline();
+  const onDone = vi.fn();
+  render(<RoomForm hotelId="h1" room={ROOM} onDone={onDone} onCancel={vi.fn()} />);
+
+  type(/price per night/i, "99.50");
+  const button = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
+  fireEvent.click(button);
+
+  await waitFor(() =>
+    expect(toast.error.mock.calls).toEqual([["We couldn't save the room. Check your connection and try again."]]),
+  );
+  expect(fieldValue(/price per night/i)).toBe("99.50");
+  expect(onDone).not.toHaveBeenCalled();
+  await waitFor(() => expect(button.disabled).toBe(false));
+});
+
+// source: Excel GEN-02 (a backend answer stays in the form, not in the network message)
+test("a backend refusal of a room shows only the backend's message", async () => {
+  stubFetch(() =>
+    jsonResponse(403, { statusCode: 403, error: "Forbidden", message: "Not the moderator of this hotel.", path: "/", timestamp: "2026-11-29T10:00:00.000Z" }),
+  );
+  render(<RoomForm hotelId="h1" room={ROOM} onDone={vi.fn()} onCancel={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+  expect((await screen.findByRole("alert")).textContent).toBe("Not the moderator of this hotel.");
+  expect(toast.error).not.toHaveBeenCalled();
+});

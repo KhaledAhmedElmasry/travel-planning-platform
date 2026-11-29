@@ -120,7 +120,10 @@ export function RoomForm({ hotelId, room, currency, onDone, onCancel }: RoomForm
       }
       onDone();
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
+      if (!(err instanceof ApiError)) {
+        toast.error(`We couldn't ${room ? "save" : "add"} the room. Check your connection and try again.`);
+        return;
+      }
       const mapped = fieldErrorMap(err.body);
       if (err.status === 409 && !room) mapped.roomNumber = err.message;
       setErrors({ message: err.message, fields: mapped });

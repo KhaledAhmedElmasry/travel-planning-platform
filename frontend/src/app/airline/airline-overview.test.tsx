@@ -1,8 +1,12 @@
 // Airline moderator home (/airline): upcoming flights with seats remaining, stat cards, quick actions
 // (ACC-04; spec section 2, Airline Moderator row).
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { AirlineOverview, type AirlineFlight } from "./airline-overview";
+
+// In the production RSC bundle a "use client" module imported by a Server Component is a client reference:
+// its CABIN_LABEL export has no usable values there. The overview must not depend on it.
+vi.mock("@/components/app/search/flight-search-form", () => ({ CABIN_LABEL: {} }));
 
 afterEach(cleanup);
 
@@ -76,4 +80,13 @@ test("no scheduled flight shows an empty state with Create flight", () => {
   const region = screen.getByRole("region", { name: "Upcoming flights" });
   expect(within(region).getByText("No upcoming flights")).toBeTruthy();
   expect(within(region).getByRole("link", { name: "Create flight" }).getAttribute("href")).toBe("/airline/flights/new");
+});
+
+// source: Excel FLT-04 cabin names Economy, Premium Economy, Business, First; AirlineOverview is a Server Component (client-reference CABIN_LABEL mocked empty above)
+test("a premium economy cabin shows its name, not the raw value, when the client label map is unusable", () => {
+  const f = flight(1);
+  f.cabins = [{ ...f.cabins[0], cabinClass: "premium_economy", availableSeats: 24 }];
+  render(<AirlineOverview flights={[f]} />);
+
+  expect(screen.getByRole("link", { name: /DA101/ }).textContent).toContain("Premium Economy 24");
 });

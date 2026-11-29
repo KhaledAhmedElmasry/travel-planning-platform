@@ -21,7 +21,112 @@ How the output was used:
 ================================================
 
 ================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-03 / GEN-06 / FLT-02 / GEN-12 (P-37)
 
+Prompt:
+Implement P-37 Airline Create Flight at /airline/flights/new on
+feature/FLT-03-create-flight, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the complete P-37/P-38 specification and
+OpenAPI. Load paginated airports, create a flight using the documented
+flightNumber, departureAirport, arrivalAirport, departureLocal and arrivalLocal
+contract, and implement validation, loading, empty, success and error states.
+Build the reusable FlightForm for P-37 and future P-38 edit mode, using the
+authoritative airportsLocked prop from P-38's page; do not implement P-38.
+Make only the explicitly authorized P-38 Endpoints comment update. Do not add
+tests, dependencies, routes or unrelated changes. Run frontend lint, typecheck,
+build and git diff --check; commit and push if ready, without merging or opening
+a PR.
+
+How the output was used:
+Used Codex to implement the P-37 server-rendered page and reusable client-side
+FlightForm, including the clarified P-38 edit-mode interface, and to update the
+P-38 endpoint comment. Lint passed with four unrelated existing warnings;
+typecheck, build and git diff --check passed. Manual browser verification has
+not been performed.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-09 / P-41
+
+Prompt:
+Implement P-41 Cancellation Policy at /airline/cancellation-policy on
+feature/FLT-09-cancellation-policy, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the P-41 specification, and the OpenAPI/backend
+contract exactly. Reuse TiersEditor and the existing airline session/API helpers;
+load cancellationTiers for the authenticated moderator's airline, save the
+complete tier list with PUT /api/airlines/{id}/cancellation-policy using the
+documented { tiers } request, handle validation/loading/error/success states, and
+keep the change isolated to P-41 plus this log. Do not write tests or implement
+another page.
+
+How the output was used:
+Codex assembled the P-41 server page and its page-specific client form, reusing
+the existing DashboardShell, ErrorState, TiersEditor, and API/session utilities.
+The request and response shapes were checked against OpenAPI and the airline
+service. Lint, typecheck, and build results are recorded in the handoff; manual
+browser verification has not been performed.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-01 / GEN-08 / P-35
+
+Prompt:
+Implement P-35 My Airline at /airline/profile on
+feature/FLT-01-airline-profile, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the P-35 specification, and the OpenAPI/backend
+contract exactly. Reuse the existing dashboard shell, form and image-upload kit,
+session helpers, and API utilities. Load the assigned moderator's airline profile;
+allow editing name, code, and the single logo through the documented multipart
+PATCH request; handle validation, unavailable/loading/error/success states, and
+discard behavior. Keep the change isolated to P-35 plus this log, do not add
+tests, and verify the issue numbers for FLT-01 and GEN-08 before the PR.
+
+How the output was used:
+Codex assembled the P-35 server page and its page-specific client form, using the
+existing DashboardShell, FormField, FormErrorSummary, ImageUploader, Avatar, and
+session/API utilities. The request fields and logo rules were checked against
+OpenAPI, the airline DTO/upload validator, and issues #14 and #87. Lint and
+typecheck passed (lint reported four warnings in existing hotel test files); the
+build was blocked by the Google Fonts network fetch in next/font. Manual browser
+verification has not been performed.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-29 / P-39
+
+Prompt:
+Implement P-39 Flight Bookings at /airline/flights/[id]/bookings on feature/FLT-29-flight-bookings. Follow AGENTS.md, frontend/README.md, the P-39 Milestone 2 specification, OpenAPI, backend implementation and existing kit/page patterns. Use the documented manifest and CSV export endpoints, render booking references, passenger names, cabin, seats, statuses and seats remaining, support documented pagination, handle authorization/unavailable IDs and empty/loading/error states, and implement the assigned PassengerCsvButton using the existing API/session utilities. Modify only the P-39 page, assigned CSV button and this log; run frontend lint, typecheck, build and git diff --check; commit and push without merging or creating a PR.
+
+How the output was used:
+Codex assistance was used to assemble the P-39 server page and CSV download button from the existing dashboard shell, UI kit and API helpers. Lint and typecheck passed; lint reported four pre-existing unused-variable warnings in hotel-dashboard test files. The first build attempt was blocked by sandbox network access to Google Fonts; the same build passed when rerun with network access. `git diff --check` passed. The browser `/kit` inspection and manual app verification could not be performed, and no automated tests were added per repository instructions.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-08 / P-40
+
+Prompt:
+Implement P-40 Airline Baggage Policy at /airline/baggage-policy on feature/FLT-08-baggage-policy. Follow AGENTS.md, frontend/README.md, the P-40 specification, page header and OpenAPI contract. Use the authenticated moderator's airlineId; fetch the airline's existing policy with GET /api/airlines/{id} and update it with PUT /api/airlines/{id}/baggage-policy using exactly {extraBagPrice, maxExtraBagsPerPassenger}. Reuse the existing DashboardShell, kit form components, session/API helpers and established frontend patterns. Validate a positive integer cents price and a nonnegative integer bag limit, show backend field errors, prevent duplicate saves, and provide loading, unconfigured, error and success states. Do not add tests, modify backend/shared files or implement other pages. Search for an approved platform-currency source; do not hardcode a currency or use preferredCurrency. If no P-40-accessible source exists, display raw integer cents with an explicit platform-currency cents label and report the limitation. Run frontend lint, typecheck and build; do not commit or push.
+
+How the output was used:
+Used Codex assistance to build the P-40 dynamic SSR page and its client form using the existing session, backend, API and UI kit components. The currency search found no platform currency code in the P-40 API response or an approved source available to this page, so the form preserves and displays the integer-cent value without conversion or an invented code. Lint passed with four warnings in existing hotel dashboard tests; typecheck passed. Build was blocked because Next.js could not fetch the existing Plus Jakarta Sans Google font; manual browser verification has not been performed.
+================================================
+
+================================================
 Date: 2026-11-27
 Student: Ibrahim Alalamy
 Tool: OpenAI Codex
@@ -2381,32 +2486,4 @@ Next T4 part in its own pull request: P-32 public author page (/authors/[id]) wi
 
 How the output was used:
 Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
-================================================
-
-================================================
-Date: 2026-11-29
-Student: Ibrahim Alalamy
-Tool: OpenAI Codex
-Related Requirement: FLT-03 / GEN-06 / FLT-02 / GEN-12 (P-37)
-
-Prompt:
-Implement P-37 Airline Create Flight at /airline/flights/new on
-feature/FLT-03-create-flight, based on the latest origin/develop. Follow
-AGENTS.md, frontend/README.md, the complete P-37/P-38 specification and
-OpenAPI. Load paginated airports, create a flight using the documented
-flightNumber, departureAirport, arrivalAirport, departureLocal and arrivalLocal
-contract, and implement validation, loading, empty, success and error states.
-Build the reusable FlightForm for P-37 and future P-38 edit mode, using the
-authoritative airportsLocked prop from P-38's page; do not implement P-38.
-Make only the explicitly authorized P-38 Endpoints comment update. Do not add
-tests, dependencies, routes or unrelated changes. Run frontend lint, typecheck,
-build and git diff --check; commit and push if ready, without merging or opening
-a PR.
-
-How the output was used:
-Used Codex to implement the P-37 server-rendered page and reusable client-side
-FlightForm, including the clarified P-38 edit-mode interface, and to update the
-P-38 endpoint comment. Lint passed with four unrelated existing warnings;
-typecheck, build and git diff --check passed. Manual browser verification has
-not been performed.
 ================================================

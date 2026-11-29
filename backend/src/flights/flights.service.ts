@@ -28,7 +28,7 @@ import { CreateFlightDto } from './dto/create-flight.dto';
 import { UpdateCabinDto } from './dto/update-cabin.dto';
 import { UpdateFlightDto } from './dto/update-flight.dto';
 import {
-  FlightManifestStatus,
+  FLIGHT_MANIFEST_STATUSES,
   ListFlightManifestQueryDto,
 } from './dto/list-flight-manifest-query.dto';
 import {
@@ -191,7 +191,8 @@ export class FlightsService {
     return paginate(items, total, page, DEFAULT_PAGE_SIZE);
   }
 
-  // FLT-29: view confirmed/cancelled bookings for a managed flight, with remaining inventory.
+  // FLT-29: view confirmed, completed and cancelled bookings for a managed flight, with remaining
+  // inventory.
   async listFlightBookings(
     user: AuthUser,
     flightId: Types.ObjectId,
@@ -200,16 +201,14 @@ export class FlightsService {
     const flight = await this.findManagedFlight(user, flightId);
     const filter = {
       'segments.flightId': flight._id,
-      status: query.status
-        ? query.status
-        : { $in: [BookingStatus.Confirmed, BookingStatus.Cancelled] },
+      status: query.status ? query.status : { $in: FLIGHT_MANIFEST_STATUSES },
     };
     const page = query.page ?? 1;
     const { skip, limit } = getPaginationOffset(page, DEFAULT_PAGE_SIZE);
     const [bookings, total] = await Promise.all([
       this.bookingModel
         .find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .exec(),
@@ -248,7 +247,8 @@ export class FlightsService {
     };
   }
 
-  // FLT-29: export one row per passenger from confirmed bookings only.
+  // FLT-29: export one row per passenger from confirmed and completed bookings (after departure
+  // Confirmed becomes Completed, GEN-11).
   async exportPassengers(
     user: AuthUser,
     flightId: Types.ObjectId,
@@ -257,7 +257,7 @@ export class FlightsService {
     const bookings = await this.bookingModel
       .find({
         'segments.flightId': flight._id,
-        status: FlightManifestStatus.Confirmed,
+        status: { $in: [BookingStatus.Confirmed, BookingStatus.Completed] },
       })
       .sort({ createdAt: 1 })
       .exec();

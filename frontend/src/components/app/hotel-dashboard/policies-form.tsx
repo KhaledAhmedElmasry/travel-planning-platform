@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { FormErrorSummary } from "@/components/app/form-error-summary";
 import { FormField } from "@/components/app/form-field";
 import { TimeInput } from "@/components/app/time-input";
+import { keepRowErrors } from "@/components/app/tier-row-errors";
 import { TiersEditor, validateTiers, type Tier } from "@/components/app/tiers-editor";
 import { Button } from "@/components/ui/button";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -56,6 +57,15 @@ export function PoliciesForm({ hotelId, initial }: { hotelId: string; initial: H
 
   const dirty = JSON.stringify({ checkInTime, checkOutTime, tiers }) !== JSON.stringify(saved);
 
+  // With a wrong time too, the summary already shows its own text; a changing message would move the focus.
+  const onlyRowErrors =
+    errors !== null && Object.keys(errors.fields).length === 0 && Object.keys(errors.rows).length > 0;
+
+  function changeTiers(next: Tier[]) {
+    setTiers(next);
+    setErrors((current) => current && { ...current, rows: keepRowErrors(current.rows, tiers, next) });
+  }
+
   function discard() {
     setCheckInTime(saved.checkInTime);
     setCheckOutTime(saved.checkOutTime);
@@ -89,7 +99,10 @@ export function PoliciesForm({ hotelId, initial }: { hotelId: string; initial: H
       toast.success("Policies saved");
       router.refresh();
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
+      if (!(err instanceof ApiError)) {
+        toast.error("We couldn't save the hotel policies. Check your connection and try again.");
+        return;
+      }
       const { top, rows: backendRows } = mapBackendErrors(fieldErrorMap(err.body));
       setErrors({ message: err.message, fields: top, rows: backendRows });
     } finally {
@@ -99,7 +112,13 @@ export function PoliciesForm({ hotelId, initial }: { hotelId: string; initial: H
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid max-w-2xl gap-8">
-      {errors && <FormErrorSummary message={errors.message} errors={errors.fields} labels={LABELS} />}
+      {errors && (
+        <FormErrorSummary
+          message={errors.message ?? (onlyRowErrors ? "Please fix the highlighted fields." : undefined)}
+          errors={errors.fields}
+          labels={LABELS}
+        />
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Check-in time" name="checkInTime" required error={errors?.fields.checkInTime}>
           <TimeInput value={checkInTime} onChange={(e) => setCheckInTime(e.target.value)} />
@@ -110,7 +129,7 @@ export function PoliciesForm({ hotelId, initial }: { hotelId: string; initial: H
       </div>
       <fieldset className="grid gap-3">
         <legend className="mb-1 text-lg font-semibold">Cancellation tiers</legend>
-        <TiersEditor value={tiers} onChange={setTiers} unit="check-in" errors={errors?.rows} />
+        <TiersEditor value={tiers} onChange={changeTiers} unit="check-in" errors={errors?.rows} />
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={submitting}>
