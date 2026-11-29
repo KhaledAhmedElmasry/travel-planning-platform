@@ -54,7 +54,7 @@ export class FlightsController {
     return this.flightsService.listFlightBookings(user, id, query);
   }
 
-  // FLT-29: confirmed passengers only, in the documented CSV format.
+  // FLT-29: passengers of confirmed and completed bookings, in the documented CSV format.
   @Get(':id/passengers/export')
   @UseGuards(JwtAuthGuard)
   async exportPassengers(
