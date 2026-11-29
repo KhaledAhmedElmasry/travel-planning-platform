@@ -24,6 +24,33 @@ How the output was used:
 Date: 2026-11-29
 Student: Ibrahim Alalamy
 Tool: OpenAI Codex
+Related Requirement: FLT-01 / GEN-08 / P-35
+
+Prompt:
+Implement P-35 My Airline at /airline/profile on
+feature/FLT-01-airline-profile, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the P-35 specification, and the OpenAPI/backend
+contract exactly. Reuse the existing dashboard shell, form and image-upload kit,
+session helpers, and API utilities. Load the assigned moderator's airline profile;
+allow editing name, code, and the single logo through the documented multipart
+PATCH request; handle validation, unavailable/loading/error/success states, and
+discard behavior. Keep the change isolated to P-35 plus this log, do not add
+tests, and verify the issue numbers for FLT-01 and GEN-08 before the PR.
+
+How the output was used:
+Codex assembled the P-35 server page and its page-specific client form, using the
+existing DashboardShell, FormField, FormErrorSummary, ImageUploader, Avatar, and
+session/API utilities. The request fields and logo rules were checked against
+OpenAPI, the airline DTO/upload validator, and issues #14 and #87. Lint and
+typecheck passed (lint reported four warnings in existing hotel test files); the
+build was blocked by the Google Fonts network fetch in next/font. Manual browser
+verification has not been performed.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
 Related Requirement: FLT-29 / P-39
 
 Prompt:
