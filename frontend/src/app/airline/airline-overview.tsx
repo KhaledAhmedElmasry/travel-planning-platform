@@ -8,7 +8,7 @@ import Link from "next/link";
 import { LuggageIcon, PlaneIcon, PlusIcon, ScrollTextIcon, TicketsIcon } from "lucide-react";
 import { EmptyState } from "@/components/app/empty-state";
 import { HOME_LIST_SIZE, HomeList, HomeListRow, HomeSection, QuickActions } from "@/components/app/home-section";
-import { CABIN_LABEL, type CabinClass } from "@/components/app/search/flight-search-form";
+import { CABIN_LABEL_FALLBACK } from "@/components/app/checkout/cabin-labels";
 import { StatCard } from "@/components/app/stat-card";
 import { Button } from "@/components/ui/button";
 
@@ -68,7 +68,7 @@ export function AirlineOverview({ flights }: { flights: AirlineFlight[] }) {
                 <span className="tabular text-sm">{flight.departureLocal.replace("T", " ")}</span>
                 <span className="w-full text-sm text-muted-foreground">
                   {flight.cabins
-                    .map((cabin) => `${CABIN_LABEL[cabin.cabinClass as CabinClass] ?? cabin.cabinClass} ${cabin.availableSeats}`)
+                    .map((cabin) => `${CABIN_LABEL_FALLBACK[cabin.cabinClass] ?? cabin.cabinClass} ${cabin.availableSeats}`)
                     .join(" · ")}
                 </span>
               </HomeListRow>
