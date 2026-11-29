@@ -21,6 +21,19 @@ How the output was used:
 ================================================
 
 ================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-08 / P-40
+
+Prompt:
+Implement P-40 Airline Baggage Policy at /airline/baggage-policy on feature/FLT-08-baggage-policy. Follow AGENTS.md, frontend/README.md, the P-40 specification, page header and OpenAPI contract. Use the authenticated moderator's airlineId; fetch the airline's existing policy with GET /api/airlines/{id} and update it with PUT /api/airlines/{id}/baggage-policy using exactly {extraBagPrice, maxExtraBagsPerPassenger}. Reuse the existing DashboardShell, kit form components, session/API helpers and established frontend patterns. Validate a positive integer cents price and a nonnegative integer bag limit, show backend field errors, prevent duplicate saves, and provide loading, unconfigured, error and success states. Do not add tests, modify backend/shared files or implement other pages. Search for an approved platform-currency source; do not hardcode a currency or use preferredCurrency. If no P-40-accessible source exists, display raw integer cents with an explicit platform-currency cents label and report the limitation. Run frontend lint, typecheck and build; do not commit or push.
+
+How the output was used:
+Used Codex assistance to build the P-40 dynamic SSR page and its client form using the existing session, backend, API and UI kit components. The currency search found no platform currency code in the P-40 API response or an approved source available to this page, so the form preserves and displays the integer-cent value without conversion or an invented code. Lint passed with four warnings in existing hotel dashboard tests; typecheck passed. Build was blocked because Next.js could not fetch the existing Plus Jakarta Sans Google font; manual browser verification has not been performed.
+================================================
+
+================================================
 Date: 2026-11-27
 Student: Ibrahim Alalamy
 Tool: OpenAI Codex
