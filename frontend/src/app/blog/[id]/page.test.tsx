@@ -101,6 +101,16 @@ test("the page is cached for a minute with its post tag, read without cookies", 
   expect(call(`/api/posts/${ID}`)![1]).toEqual({ next: { revalidate: 60, tags: [`post:${ID}`] } });
 });
 
+// source: team leader 29 Nov 2026 + Excel GEN-10: the backend refreshes the tag with the lower-case id, so an
+// upper-case id in the URL must use the same tag (else a hidden post stays in that cached page)
+test("an upper-case id in the URL reads and tags the lower-case id, in the page and its metadata", async () => {
+  backend({ [`/api/posts/${ID}`]: () => json(200, post), [`/api/posts/${ID.toUpperCase()}`]: () => json(200, post) });
+  render(await Page(params(ID.toUpperCase())));
+  await generateMetadata(params(ID.toUpperCase()));
+  const expected = [`${BACKEND_URL}/api/posts/${ID}`, { next: { revalidate: 60, tags: [`post:${ID}`] } }];
+  expect(fetchMock.mock.calls).toEqual([expected, expected]);
+});
+
 // source: Excel BLG-02 "a post page showing title, author, date, body, tags, images, like count"; BLG-12 author page; BLG-08 clickable tags
 test("title, author link, date, tags, images, body and like count", async () => {
   backend({ [`/api/posts/${ID}`]: () => json(200, post) });

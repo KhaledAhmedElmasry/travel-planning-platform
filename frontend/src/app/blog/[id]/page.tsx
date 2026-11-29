@@ -35,7 +35,8 @@ export function generateStaticParams() {
 type Props = { params: Promise<{ id: string }> };
 
 /** The published post, or null (404). Shared by the page and its metadata. */
-const loadPost = cache(async (id: string): Promise<PostDetail | null> => {
+const loadPost = cache(async (urlId: string): Promise<PostDetail | null> => {
+  const id = urlId.toLowerCase(); // the backend refreshes post:<lower-case id> (GEN-10)
   const res = await fetch(`${BACKEND_URL}/api/posts/${encodeURIComponent(id)}`, {
     next: { revalidate: ISR_REVALIDATE_SECONDS, tags: [postTag(id)] },
   });
