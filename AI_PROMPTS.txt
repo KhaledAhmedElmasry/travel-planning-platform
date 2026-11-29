@@ -2316,3 +2316,29 @@ Codex built app/admin/audit-log/page.tsx and
 components/app/admin/audit-log-table.tsx. It reported that npm run lint,
 npm run typecheck and npm run build passed, and committed the work.
 ================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-02 / BLG-09 (P-29)
+
+Prompt:
+Build my T4 Blog handout parts one by one, each in its own pull request, following AGENTS.md, the handout, MILESTONE2_FRONTEND_SPEC.md and docs/api/openapi.yaml. First part: P-29 Blog listing + search (/blog) with the PostCard and BlogSearchBar components.
+
+How the output was used:
+Claude read the page header, the spec section, the BLG rows of the Excel and GET /api/posts in openapi.yaml, then built the Dynamic SSR page from kit parts: PublicShell, PageHeader, keyword + tag search in the URL, PostCard (title, author link, date, excerpt, clickable tags, like and comment counts), PaginationBar (10 per page), EmptyState for "No results" / "No posts yet" / past the last page, and a loading skeleton. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-01 / BLG-04 / BLG-08 / BLG-10 / BLG-13 (P-34)
+
+Prompt:
+Next T4 part in its own pull request: P-34 post editor, both /my/posts/new and /my/posts/[id]/edit (Dynamic SSR + Client Components), with the PostEditor and AttachItineraryPicker (BLG-13 bonus) components.
+
+How the output was used:
+Claude built both pages (requireUser for registered users, AppShell, PageHeader) and the PostEditor: title (required, max 200), body (required), tags with the kit TagInput (max 5 x 30), images with the kit ImageUploader (GEN-08), Publish / Save as draft / Cancel, Delete with ConfirmDialog, frontend checks plus the backend's field errors (FormErrorSummary + FormField). For a new post the images and itinerary are sent after POST /api/posts (the API needs the post id); when editing, images are added and removed at once, with a confirmation before removing. The picker lists the author's itineraries from GET /api/itineraries; because GET /api/posts/{id} doesn't return the attached itinerary, editing offers "Keep the current itinerary". I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
+================================================
