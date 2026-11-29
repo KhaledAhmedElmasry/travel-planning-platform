@@ -106,7 +106,7 @@ Build symbols: `○` static, `●` static with `generateStaticParams`, `ƒ` dyna
 | `/airline/flights/[id]/bookings` | P-39 Flight bookings | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
 | `/airline/flights/new` | P-37 Create flight | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
 | `/airline/profile` | P-35 My airline | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/authors/[id]` | P-32 Author | stub | ISR / Static | §9 "Public Author Page" | ƒ dynamic |
+| `/authors/[id]` | P-32 Author | built | ISR / Static | §9 "Public Author Page" | ● static (SSG) |
 | `/blog` | P-29 Blog | stub | Dynamic SSR | §9 "Blog Listing / Search" | ○ static |
 | `/blog/[id]` | P-30 Post | stub | ISR / Static + Client Components | §9 "Published Blog Post" + "Likes and Comments" | ƒ dynamic |
 | `/blog/tags/[tag]` | P-31 Posts by tag | built | Dynamic SSR | §9 "Blog Listing / Search" | ƒ dynamic |
