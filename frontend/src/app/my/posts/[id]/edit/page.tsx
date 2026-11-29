@@ -19,18 +19,26 @@ import { PageHeader } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
-import { backendJson } from "@/lib/server/backend";
+import { backendFetch } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Edit post", robots: { index: false } };
 
 type PostDetail = EditablePost & { author: { id: string; name: string } };
 
+/** The post, or null for an unknown (404), invalid (400) or refused (401, 403) id. */
+async function loadPost(id: string): Promise<PostDetail | null> {
+  const res = await backendFetch(`/api/posts/${encodeURIComponent(id)}`);
+  if ([400, 401, 403, 404].includes(res.status)) return null;
+  if (!res.ok) throw new Error(`GET /api/posts/${id} failed with ${res.status}`);
+  return (await res.json()) as PostDetail;
+}
+
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(["user"]);
   const { id } = await params;
   const [post, itineraries, unreadNotifications] = await Promise.all([
-    backendJson<PostDetail>(`/api/posts/${encodeURIComponent(id)}`),
+    loadPost(id),
     loadMyItineraries(),
     getUnreadCount(),
   ]);
@@ -52,9 +60,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             )
           }
         />
-        {/* key: after router.refresh() (draft saved) the form starts again from the saved post. */}
+        {/* No key: router.refresh() (draft saved, image added) must keep what is typed. */}
         <PostEditor
-          key={`${post.status}-${post.title}-${post.tags.join(",")}-${post.images.length}`}
           post={{ id: post.id, title: post.title, body: post.body, tags: post.tags, images: post.images, status: post.status }}
           itineraries={itineraries}
         />

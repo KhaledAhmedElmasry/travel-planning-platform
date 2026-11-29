@@ -109,11 +109,12 @@ export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
   const router = useRouter();
   const go = navigate ?? ((path: string) => router.push(path));
   const editing = post !== undefined;
+  const noChange = editing ? KEEP_ITINERARY : NO_ITINERARY;
 
   const [title, setTitle] = useState(post?.title ?? "");
   const [body, setBody] = useState(post?.body ?? "");
   const [tags, setTags] = useState<string[]>(post?.tags ?? []);
-  const [itinerary, setItinerary] = useState(editing ? KEEP_ITINERARY : NO_ITINERARY);
+  const [itinerary, setItinerary] = useState(noChange);
   const [errors, setErrors] = useState<Errors>({});
   const [message, setMessage] = useState<string | undefined>();
   const [saving, setSaving] = useState<PostStatus | null>(null);
@@ -152,6 +153,7 @@ export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
         toast.error(`${file.name}: ${messageOf(error, "the image couldn't be uploaded.")}`);
       }
     }
+    router.refresh(); // so browser Back doesn't show the old images
     if (failure) throw failure; // the uploader also shows the error under the field
     toast.success(files.length === 1 ? "Image added" : "Images added");
   }
@@ -175,6 +177,7 @@ export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
       setImages((list) => list.filter((img) => img.id !== removeId));
       setRemoveId(null);
       toast.success("Image removed");
+      router.refresh();
     } catch (error) {
       toast.error(messageOf(error, "We couldn't remove the image. Check your connection and try again."));
     } finally {
@@ -213,11 +216,12 @@ export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
     for (const img of local) {
       try {
         await uploadImage(postId, img.file);
-      } catch {
+      } catch (error) {
+        toast.error(`${img.file.name}: ${messageOf(error, "the image couldn't be uploaded.")}`);
         failed.push(img.file.name);
       }
     }
-    if (itinerary !== KEEP_ITINERARY) {
+    if (itinerary !== noChange) {
       try {
         await apiFetch(`/api/posts/${encodeURIComponent(postId)}/itinerary`, {
           method: "PATCH",
@@ -240,6 +244,7 @@ export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
     if (status === "published") {
       toast.success(editing && post?.status === "published" ? "Changes saved" : "Post published");
       go(`/blog/${encodeURIComponent(postId)}`);
+      router.refresh(); // so browser Back doesn't show (and save again) the old post
     } else {
       toast.success("Draft saved");
       if (editing) {
@@ -270,35 +275,38 @@ export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
     <form noValidate onSubmit={(event) => event.preventDefault()} className="grid gap-6">
       <FormErrorSummary errors={errors} labels={LABELS} message={message} />
 
-      <FormField label="Title" name="title" required error={errors.title} hint={`${title.trim().length} / ${TITLE_MAX_LENGTH} characters`}>
-        <Input value={title} maxLength={TITLE_MAX_LENGTH} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Three days in Cairo" />
-      </FormField>
+      {/* Nothing can be typed or added while saving: it would be lost. */}
+      <fieldset disabled={busy} className="grid min-w-0 gap-6">
+        <FormField label="Title" name="title" required error={errors.title} hint={`${title.trim().length} / ${TITLE_MAX_LENGTH} characters`}>
+          <Input value={title} maxLength={TITLE_MAX_LENGTH} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Three days in Cairo" />
+        </FormField>
 
-      <FormField label="Body" name="body" required error={errors.body}>
-        <Textarea value={body} onChange={(e) => setBody(e.target.value)} className="min-h-64" placeholder="Tell other travelers about your trip" />
-      </FormField>
+        <FormField label="Body" name="body" required error={errors.body}>
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} className="min-h-64" placeholder="Tell other travelers about your trip" />
+        </FormField>
 
-      <FormField label="Tags" name="tags" error={errors.tags} hint="Up to 5 tags, 30 characters each. Press Enter after each tag.">
-        <TagInput value={tags} onChange={setTags} disabled={busy} />
-      </FormField>
+        <FormField label="Tags" name="tags" error={errors.tags} hint="Up to 5 tags, 30 characters each. Press Enter after each tag.">
+          <TagInput value={tags} onChange={setTags} disabled={busy} />
+        </FormField>
 
-      <FormField
-        label="Images"
-        name="images"
-        error={errors.images}
-        hint={post ? "Images are added and removed right away." : "The images are uploaded when you save the post."}
-      >
-        <ImageUploader max={MAX_IMAGES} noun="image" existing={shownImages} onAdd={addImages} onRemove={removeImage} />
-      </FormField>
+        <FormField
+          label="Images"
+          name="images"
+          error={errors.images}
+          hint={post ? "Images are added and removed right away." : "The images are uploaded when you save the post."}
+        >
+          <ImageUploader max={MAX_IMAGES} noun="image" existing={shownImages} onAdd={addImages} onRemove={removeImage} />
+        </FormField>
 
-      <AttachItineraryPicker
-        itineraries={itineraries}
-        value={itinerary}
-        onChange={setItinerary}
-        keepOption={editing}
-        error={errors.itineraryId}
-        disabled={busy}
-      />
+        <AttachItineraryPicker
+          itineraries={itineraries}
+          value={itinerary}
+          onChange={setItinerary}
+          keepOption={editing}
+          error={errors.itineraryId}
+          disabled={busy}
+        />
+      </fieldset>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
         <div className="flex flex-wrap gap-2">

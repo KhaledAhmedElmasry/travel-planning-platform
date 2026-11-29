@@ -43,7 +43,7 @@ export function AttachItineraryPicker({ itineraries, value, onChange, keepOption
       : "One of your own itineraries.";
 
   return (
-    <Select value={value} onValueChange={onChange} disabled={disabled || unavailable || itineraries.length === 0}>
+    <Select value={value} onValueChange={onChange} disabled={disabled || unavailable || (itineraries.length === 0 && !keepOption)}>
       <FormField label="Attach an itinerary (optional)" name="itineraryId" error={error} hint={hint}>
         <SelectTrigger className="w-full">
           <SelectValue placeholder="No itinerary" />
