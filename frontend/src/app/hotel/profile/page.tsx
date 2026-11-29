@@ -11,6 +11,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/page-header";
+import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactivated";
 import {
   HotelProfileForm,
   type City,
@@ -27,7 +28,7 @@ export const metadata: Metadata = { title: "My hotel", robots: { index: false } 
 
 async function ProfileData({ hotelId }: { hotelId: string }) {
   const hotel = await backendJson<HotelProfile>(`/api/hotels/${encodeURIComponent(hotelId)}`);
-  if (!hotel) throw new Error("Could not load your hotel");
+  if (!hotel) return <HotelDeactivated />;
   const [countries, cities] = await Promise.all([
     allPages((page) => backendJson<{ items: Country[]; totalPages: number }>(`/api/countries?page=${page}`)),
     allPages((page) =>
