@@ -234,7 +234,7 @@ Folders: `frontend/src/components/ui/` = shadcn base components, already themed.
 | `EmptyState` | `title`, `line`, `description`, `action`, `pose`, `compact` | GEN-04 | Built |
 | `ErrorState` | `title`, `message`, `onRetry` | GEN-16 | Built |
 | `ConfirmDialog` | `trigger`, `title`, `description`, `confirmLabel`, `cancelLabel`, `tone`, `onConfirm` | GEN-03 (stays open with a spinner while `onConfirm` runs) | Built |
-| `PaginationBar` | `page`, `totalPages`, `total`, `pageSize`, `hrefFor` | GEN-05 (backend `{items,page,pageSize,total,totalPages}`; page kept in the URL) | Built |
+| `PaginationBar` | `page`, `totalPages`, `total`, `pageSize`, `hrefFor`, `label` | GEN-05 (backend `{items,page,pageSize,total,totalPages}`; page kept in the URL) | Built |
 | `DataTable` | `caption`, `columns`, `rows`, `rowKey`, `empty` | ACC-14, ACC-17, GEN-07, FLT-29, HTL-22 | Built |
 | `HoldCountdown` | `expiresAt`, `onExpire` | FLT-22, HTL-18 (warning under 2 min; announced only at 5, 2, 1 min and 0) | Built |
 | `Stepper` | `steps`, `current` | P-14, P-19 | Built |

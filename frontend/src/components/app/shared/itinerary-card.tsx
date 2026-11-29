@@ -37,7 +37,7 @@ export function ItineraryCard({ itinerary: it, countryNames, href, showVisibilit
   return (
     <article className="grid gap-3 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="min-w-0 text-base font-semibold">
+        <h3 className="min-w-0 text-base font-semibold wrap-anywhere">
           <Link href={href} className="hover:underline">
             {it.title}
           </Link>

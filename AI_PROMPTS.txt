@@ -2355,3 +2355,16 @@ Next T4 part in its own pull request: P-31 Posts by tag (/blog/tags/[tag]) with 
 How the output was used:
 Claude built the Dynamic SSR tag page: PublicShell, PageHeader with the tag and a back link to the blog, PostCard list, PaginationBar (10 per page), EmptyState for an unknown tag and for a page past the end, SEO metadata. Tags longer than 30 characters (the API limit) are not sent and show the empty state. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
 ================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-12 / ACC-12 (P-32)
+
+Prompt:
+Next T4 part in its own pull request: P-32 public author page (/authors/[id]) with GET /api/authors/{id} and GET /api/countries, ISR with SEO metadata, the AuthorHeader component, reusing PostCard and the kit ItineraryCard.
+
+How the output was used:
+Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
+================================================

@@ -14,6 +14,8 @@ type PaginationBarProps = {
   pageSize?: number;
   /** Builds the link for a page, keeping the other filters: (p) => `?status=open&page=${p}` */
   hrefFor: (page: number) => string;
+  /** Accessible name; give each pager its own when a page has more than one. */
+  label?: string;
   className?: string;
 };
 
@@ -29,7 +31,7 @@ function pageList(page: number, totalPages: number): (number | "gap")[] {
   return out;
 }
 
-export function PaginationBar({ page, totalPages, total, pageSize = 10, hrefFor, className }: PaginationBarProps) {
+export function PaginationBar({ page, totalPages, total, pageSize = 10, hrefFor, label = "Pagination", className }: PaginationBarProps) {
   if (totalPages <= 1) return null;
   const first = (page - 1) * pageSize + 1;
   const last = total !== undefined ? Math.min(page * pageSize, total) : page * pageSize;
@@ -37,7 +39,7 @@ export function PaginationBar({ page, totalPages, total, pageSize = 10, hrefFor,
     "grid h-9 min-w-9 place-items-center rounded-lg border px-2 text-sm font-medium transition-colors";
 
   return (
-    <nav aria-label="Pagination" className={cn("flex flex-wrap items-center justify-between gap-3", className)}>
+    <nav aria-label={label} className={cn("flex flex-wrap items-center justify-between gap-3", className)}>
       {total !== undefined ? (
         <p className="tabular text-sm text-muted-foreground">
           Showing {first}–{last} of {total.toLocaleString("en-US")}
