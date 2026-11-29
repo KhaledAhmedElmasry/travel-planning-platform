@@ -73,7 +73,7 @@ function hrefFor(filters: AuditLogFilters, page: number): string {
 export function AuditLogTable({ filters, auditLogs, rangeError }: AuditLogTableProps) {
   const isFiltered = Boolean(filters.action || filters.from || filters.to);
   const emptyTitle = isFiltered ? "No entries match these filters" : "No audit log entries";
-  const pastLastPage = auditLogs && auditLogs.items.length === 0 && filters.page > auditLogs.totalPages;
+  const pastLastPage = auditLogs && auditLogs.items.length === 0 && auditLogs.totalPages > 0 && filters.page > auditLogs.totalPages;
   const empty = pastLastPage ? (
     <EmptyState
       title={emptyTitle}
@@ -85,10 +85,11 @@ export function AuditLogTable({ filters, auditLogs, rangeError }: AuditLogTableP
 
   return (
     <div className="grid gap-5">
-      <form method="get" action="/admin/audit-log" className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* The key remounts the fields, so Clear filters also resets their default values. */}
+      <form key={`${filters.action}-${filters.from}-${filters.to}`} method="get" action="/admin/audit-log" className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <FormField label="Action" name="action">
           <Select defaultValue={filters.action || "all"}>
-            <SelectTrigger className="w-full"><SelectValue placeholder="All actions" /></SelectTrigger>
+            <SelectTrigger aria-label="Action" className="w-full"><SelectValue placeholder="All actions" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All actions</SelectItem>
               {ACTIONS.map((action) => <SelectItem key={action} value={action}>{sentenceCase(action)}</SelectItem>)}
