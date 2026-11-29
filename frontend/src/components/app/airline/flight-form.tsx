@@ -5,7 +5,7 @@
 // Requirements: FLT-03, FLT-05
 // Used by: P-37, P-38
 // Spec: MILESTONE2_FRONTEND_SPEC.md sections 3 and 6. Build it from kit parts (design-system/yallaway/MASTER.md 6.2).
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { DateTimePicker } from "@/components/app/date-time-picker";
 import { FormErrorSummary } from "@/components/app/form-error-summary";
@@ -34,6 +34,8 @@ type FlightFields = {
   arrivalLocal: string;
 };
 
+/** The part of the Flight the backend returns that this form uses (openapi Flight). */
+type FlightResponse = FlightFields & { id: string };
 type CreateFlightRequest = FlightFields & { flightNumber: string };
 type UpdateFlightRequest = Partial<FlightFields>;
 
@@ -62,6 +64,13 @@ const FIELD_LABELS: Record<string, string> = {
   arrivalLocal: "Arrival date and time",
 };
 
+/** The time field a 400 message of POST / PATCH /api/flights is about; the backend sends these without fieldErrors. */
+function timeFieldOf(message: string): "departureLocal" | "arrivalLocal" | undefined {
+  if (message.startsWith("departureLocal ") || message.startsWith("The departure must be")) return "departureLocal";
+  if (message.startsWith("arrivalLocal ") || message.startsWith("The arrival must be")) return "arrivalLocal";
+  return undefined;
+}
+
 function todayAtTimeZone(timeZone?: string): string | undefined {
   if (!timeZone) return undefined;
   try {
@@ -82,6 +91,7 @@ export function FlightForm(props: FlightFormProps) {
   const router = useRouter();
   const editProps = props.mode === "edit" ? props : null;
   const isCreate = editProps === null;
+  const [saved, setSaved] = useState(editProps?.initial ?? null);
   const [flightNumber, setFlightNumber] = useState("");
   const [departureAirport, setDepartureAirport] = useState(editProps?.initial.departureAirport ?? "");
   const [arrivalAirport, setArrivalAirport] = useState(editProps?.initial.arrivalAirport ?? "");
@@ -90,14 +100,17 @@ export function FlightForm(props: FlightFormProps) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
+  // The backend accepts any letter case and spaces around the number.
+  const normalisedNumber = flightNumber.trim().toUpperCase();
   const departure = props.airports.find((airport) => airport.iataCode === departureAirport);
   const arrival = props.airports.find((airport) => airport.iataCode === arrivalAirport);
-  const airportReferenceMissing = editProps !== null && (!departure || !arrival);
+  const airportReferenceMissing = (departureAirport !== "" && !departure) || (arrivalAirport !== "" && !arrival);
   const airportsLocked = editProps?.airportsLocked ?? false;
-  const hasEditChanges = editProps === null || departureAirport !== editProps.initial.departureAirport ||
-    arrivalAirport !== editProps.initial.arrivalAirport || departureLocal !== editProps.initial.departureLocal ||
-    arrivalLocal !== editProps.initial.arrivalLocal;
+  const hasEditChanges = saved === null || departureAirport !== saved.departureAirport ||
+    arrivalAirport !== saved.arrivalAirport || departureLocal !== saved.departureLocal ||
+    arrivalLocal !== saved.arrivalLocal;
 
   function clearFieldError(field: string) {
     setErrors((current) => {
@@ -111,10 +124,11 @@ export function FlightForm(props: FlightFormProps) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (savingRef.current) return;
     const nextErrors: FieldErrors = {};
-    if (isCreate && !flightNumber) nextErrors.flightNumber = "Enter a flight number.";
-    if (isCreate && flightNumber && !/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(flightNumber)) {
-      nextErrors.flightNumber = "Use the documented airline flight-number format, such as MS911.";
+    if (isCreate && !normalisedNumber) nextErrors.flightNumber = "Enter a flight number.";
+    if (isCreate && normalisedNumber && !/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(normalisedNumber)) {
+      nextErrors.flightNumber = "The flight number must look like MS911.";
     }
     if (!departureAirport) nextErrors.departureAirport = "Choose a departure airport.";
     if (!arrivalAirport) nextErrors.arrivalAirport = "Choose an arrival airport.";
@@ -133,41 +147,62 @@ export function FlightForm(props: FlightFormProps) {
   }
 
   async function saveFlight() {
+    savingRef.current = true;
     setSaving(true);
+    let leaving = false;
     setErrors({});
     setMessage(undefined);
     try {
       if (props.mode === "create") {
         const body: CreateFlightRequest = {
-          flightNumber,
+          flightNumber: normalisedNumber,
           departureAirport,
           arrivalAirport,
           departureLocal,
           arrivalLocal,
         };
-        await apiFetch("/api/flights", { method: "POST", json: body });
+        const created = await apiFetch<FlightResponse>("/api/flights", { method: "POST", json: body });
         toast.success("Flight created.");
+        // The form stays locked while the new flight's page loads, so the flight cannot be created twice.
+        leaving = true;
+        router.push(`/airline/flights/${encodeURIComponent(created.id)}`);
       } else {
         const body: UpdateFlightRequest = {
-          ...(departureAirport !== props.initial.departureAirport ? { departureAirport } : {}),
-          ...(arrivalAirport !== props.initial.arrivalAirport ? { arrivalAirport } : {}),
-          ...(departureLocal !== props.initial.departureLocal ? { departureLocal } : {}),
-          ...(arrivalLocal !== props.initial.arrivalLocal ? { arrivalLocal } : {}),
+          ...(departureAirport !== saved?.departureAirport ? { departureAirport } : {}),
+          ...(arrivalAirport !== saved?.arrivalAirport ? { arrivalAirport } : {}),
+          ...(departureLocal !== saved?.departureLocal ? { departureLocal } : {}),
+          ...(arrivalLocal !== saved?.arrivalLocal ? { arrivalLocal } : {}),
         };
         if (Object.keys(body).length === 0) return;
-        await apiFetch(`/api/flights/${encodeURIComponent(props.flightId)}`, { method: "PATCH", json: body });
+        const updated = await apiFetch<FlightResponse>(`/api/flights/${encodeURIComponent(props.flightId)}`, {
+          method: "PATCH",
+          json: body,
+        });
+        setSaved({
+          departureAirport: updated.departureAirport,
+          arrivalAirport: updated.arrivalAirport,
+          departureLocal: updated.departureLocal,
+          arrivalLocal: updated.arrivalLocal,
+        });
         toast.success("Flight updated.");
+        router.refresh();
       }
-      router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
-        setErrors(fieldErrorMap(error.body));
+        const fields = fieldErrorMap(error.body);
+        const timeField = error.status === 400 ? timeFieldOf(error.message) : undefined;
+        if (timeField) fields[timeField] = error.message;
+        if (error.status === 409 && props.mode === "create") fields.flightNumber = error.message;
+        setErrors(fields);
         setMessage(error.body?.message ?? "We couldn't save the flight. Check the details and try again.");
       } else {
         setMessage("We couldn't reach the service to save the flight. Check your connection and try again.");
       }
     } finally {
-      setSaving(false);
+      if (!leaving) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
   }
 
@@ -176,8 +211,9 @@ export function FlightForm(props: FlightFormProps) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-5 rounded-xl border border-border bg-card p-4 sm:p-6">
-      <FormErrorSummary errors={errors} labels={FIELD_LABELS} message={message} />
+    <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-5 rounded-xl border border-border bg-card p-4 sm:p-6">
+      {/* Only until the next edit: the summary takes the focus each time its errors change. */}
+      {message && <FormErrorSummary errors={errors} labels={FIELD_LABELS} message={message} />}
 
       {isCreate && (
         <FormField
@@ -185,7 +221,7 @@ export function FlightForm(props: FlightFormProps) {
           name="flightNumber"
           required
           error={errors.flightNumber}
-          hint="Use the format shown by the API, for example MS911."
+          hint="For example MS911."
         >
           <Input
             value={flightNumber}
@@ -194,8 +230,6 @@ export function FlightForm(props: FlightFormProps) {
               clearFieldError("flightNumber");
             }}
             autoComplete="off"
-            maxLength={8}
-            pattern="[A-Z0-9]{2,3}[0-9]{1,4}[A-Z]?"
             required
           />
         </FormField>
@@ -207,7 +241,7 @@ export function FlightForm(props: FlightFormProps) {
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Select
           value={departureAirport}
           disabled={airportsLocked}
@@ -226,6 +260,7 @@ export function FlightForm(props: FlightFormProps) {
             required
             error={errors.departureAirport}
             hint={airportsLocked ? "Airport changes are locked because this flight has bookings." : undefined}
+            className="grid-cols-1"
           >
             <SelectTrigger className="w-full" disabled={airportsLocked}>
               <SelectValue placeholder="Choose an airport" />
@@ -254,6 +289,7 @@ export function FlightForm(props: FlightFormProps) {
             required
             error={errors.arrivalAirport}
             hint={airportsLocked ? "Airport changes are locked because this flight has bookings." : undefined}
+            className="grid-cols-1"
           >
             <SelectTrigger className="w-full" disabled={airportsLocked}>
               <SelectValue placeholder="Choose an airport" />
@@ -271,13 +307,12 @@ export function FlightForm(props: FlightFormProps) {
         </Select>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField
           label="Departure date and time"
           name="departureLocal"
           required
           error={errors.departureLocal}
-          hint={departure ? `Local time at ${departure.iataCode} (${departure.timeZone}).` : undefined}
         >
           <DateTimePicker
             value={departureLocal}
@@ -295,7 +330,6 @@ export function FlightForm(props: FlightFormProps) {
           name="arrivalLocal"
           required
           error={errors.arrivalLocal}
-          hint={arrival ? `Local time at ${arrival.iataCode} (${arrival.timeZone}).` : undefined}
         >
           <DateTimePicker
             value={arrivalLocal}
