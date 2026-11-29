@@ -41,7 +41,7 @@ export function TagLinks({ tags }: { tags: string[] }) {
     <ul className="flex flex-wrap gap-2" aria-label="Tags">
       {tags.map((tag) => (
         <li key={tag}>
-          <Badge asChild variant="outline" className="h-7 px-3 text-[13px]">
+          <Badge asChild variant="outline" className="h-auto min-h-7 px-3 text-[13px] wrap-anywhere whitespace-normal">
             <Link href={tagHref(tag)}>#{tag}</Link>
           </Badge>
         </li>

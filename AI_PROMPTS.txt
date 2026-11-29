@@ -2347,6 +2347,19 @@ Claude built both pages (requireUser for registered users, AppShell, PageHeader)
 Date: 2026-11-28
 Student: Mostafa Elsallamy
 Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-08 (P-31)
+
+Prompt:
+Next T4 part in its own pull request: P-31 Posts by tag (/blog/tags/[tag]) with GET /api/tags/{tag}/posts, Dynamic SSR, reusing PostCard from P-29.
+
+How the output was used:
+Claude built the Dynamic SSR tag page: PublicShell, PageHeader with the tag and a back link to the blog, PostCard list, PaginationBar (10 per page), EmptyState for an unknown tag and for a page past the end, SEO metadata. Tags longer than 30 characters (the API limit) are not sent and show the empty state. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: BLG-12 / ACC-12 (P-32)
 
 Prompt:
