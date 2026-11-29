@@ -1,17 +1,21 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FormErrorSummary } from "@/components/app/form-error-summary";
 import { FormField } from "@/components/app/form-field";
+import { Price } from "@/components/app/price";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api";
 import { fieldErrorMap } from "@/lib/api-error";
 
+/** baggagePolicy of GET /api/airlines/{id} (openapi AirlineBaggagePolicy). The price is in integer cents (PAY-04). */
 export type BaggagePolicy = {
   extraBagPrice: number | null;
   maxExtraBagsPerPassenger: number;
+  currency: string;
 };
 
 type BaggagePolicyResponse = BaggagePolicy & { airlineId: string };
@@ -22,6 +26,19 @@ const FIELD_LABELS = {
   maxExtraBagsPerPassenger: "Maximum extra bags per passenger",
 };
 
+/** "30.5" -> 3050; null when it is not an amount above 0 with at most 2 decimals. */
+function toCents(value: string): number | null {
+  const text = value.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const cents = Math.round(Number(text) * 100);
+  return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
+}
+
+/** 3050 -> "30.50", the amount the moderator types; empty until a price is set. */
+function toAmount(cents: number | null): string {
+  return cents === null ? "" : (cents / 100).toFixed(2);
+}
+
 export function BaggagePolicyForm({
   initialPolicy,
   airlineId,
@@ -29,28 +46,40 @@ export function BaggagePolicyForm({
   initialPolicy: BaggagePolicy;
   airlineId: string;
 }) {
-  const [extraBagPrice, setExtraBagPrice] = useState(
-    initialPolicy.extraBagPrice === null ? "" : String(initialPolicy.extraBagPrice),
-  );
+  const router = useRouter();
+  const [extraBagPrice, setExtraBagPrice] = useState(toAmount(initialPolicy.extraBagPrice));
   const [maxExtraBags, setMaxExtraBags] = useState(String(initialPolicy.maxExtraBagsPerPassenger));
   const [savedPolicy, setSavedPolicy] = useState(initialPolicy);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [errors, setErrors] = useState<FormErrors | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+
+  const dirty =
+    extraBagPrice !== toAmount(savedPolicy.extraBagPrice) ||
+    maxExtraBags !== String(savedPolicy.maxExtraBagsPerPassenger);
+
+  function showPolicy(policy: BaggagePolicy) {
+    setExtraBagPrice(toAmount(policy.extraBagPrice));
+    setMaxExtraBags(String(policy.maxExtraBagsPerPassenger));
+  }
+
+  // GEN-14: back to the last saved values without leaving the page.
+  function discard() {
+    showPolicy(savedPolicy);
+    setErrors(null);
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submittingRef.current) return;
     setErrors(null);
-    setSuccess(null);
 
     const fields: Record<string, string> = {};
-    const price = Number(extraBagPrice);
+    const price = toCents(extraBagPrice);
     const maxExtraBagsPerPassenger = Number(maxExtraBags);
 
-    if (!/^\d+$/.test(extraBagPrice) || !Number.isSafeInteger(price) || price <= 0) {
-      fields.extraBagPrice = "Enter a whole number of cents greater than 0.";
+    if (price === null) {
+      fields.extraBagPrice = "Enter an amount above 0, with at most 2 decimals.";
     }
     if (!/^\d+$/.test(maxExtraBags) || !Number.isSafeInteger(maxExtraBagsPerPassenger)) {
       fields.maxExtraBagsPerPassenger = "Enter a whole number of extra bags, 0 or more.";
@@ -74,20 +103,17 @@ export function BaggagePolicyForm({
       const updatedPolicy: BaggagePolicy = {
         extraBagPrice: result.extraBagPrice,
         maxExtraBagsPerPassenger: result.maxExtraBagsPerPassenger,
+        currency: result.currency,
       };
       setSavedPolicy(updatedPolicy);
-      setExtraBagPrice(updatedPolicy.extraBagPrice === null ? "" : String(updatedPolicy.extraBagPrice));
-      setMaxExtraBags(String(updatedPolicy.maxExtraBagsPerPassenger));
-      setSuccess("Your baggage policy was saved.");
+      showPolicy(updatedPolicy);
       toast.success("Baggage policy saved");
+      router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors({ message: error.message, fields: fieldErrorMap(error.body) });
       } else {
-        setErrors({
-          message: error instanceof Error ? error.message : "We couldn't save your baggage policy. Try again.",
-          fields: {},
-        });
+        setErrors({ message: "We couldn't save your baggage policy. Try again.", fields: {} });
       }
     } finally {
       submittingRef.current = false;
@@ -106,7 +132,7 @@ export function BaggagePolicyForm({
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          Current saved price: {savedPolicy.extraBagPrice} integer cents of the platform currency.
+          Current saved price: <Price cents={savedPolicy.extraBagPrice} currency={savedPolicy.currency} size="sm" />
         </p>
       )}
 
@@ -118,29 +144,21 @@ export function BaggagePolicyForm({
             labels={FIELD_LABELS}
           />
         )}
-        {success && (
-          <p role="status" className="rounded-lg border border-success/50 bg-success/10 p-4 font-semibold text-success">
-            {success}
-          </p>
-        )}
         <FormField
-          label="Extra bag price (integer cents)"
+          label={`Extra bag price (${savedPolicy.currency})`}
           name="extraBagPrice"
           required
-          hint="Stored as integer cents of the platform currency; no currency conversion is applied. The value must be greater than 0."
+          hint="The value must be greater than 0."
           error={errors?.fields.extraBagPrice}
         >
           <Input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            step={1}
+            inputMode="decimal"
+            placeholder="30.00"
             value={extraBagPrice}
             disabled={submitting}
             onChange={(event) => {
               setExtraBagPrice(event.target.value);
               setErrors(null);
-              setSuccess(null);
             }}
           />
         </FormField>
@@ -161,13 +179,17 @@ export function BaggagePolicyForm({
             onChange={(event) => {
               setMaxExtraBags(event.target.value);
               setErrors(null);
-              setSuccess(null);
             }}
           />
         </FormField>
-        <Button type="submit" loading={submitting} className="justify-self-start">
-          Save baggage policy
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" loading={submitting}>
+            Save baggage policy
+          </Button>
+          <Button type="button" variant="ghost" onClick={discard} disabled={!dirty || submitting}>
+            Discard changes
+          </Button>
+        </div>
       </form>
     </section>
   );

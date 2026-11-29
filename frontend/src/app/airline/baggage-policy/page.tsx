@@ -7,6 +7,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AirlineDeactivated } from "@/components/app/airline/airline-deactivated";
 import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
@@ -53,9 +54,7 @@ async function PolicyContent({ airlineId }: { airlineId: string }) {
     return <PolicyError message="We couldn't load your airline's baggage policy. Check your connection and try again." />;
   }
 
-  if (!airline) {
-    return <PolicyError message="Your airline's policy is unavailable. Refresh the page or try again later." />;
-  }
+  if (!airline) return <AirlineDeactivated />;
 
   return <BaggagePolicyForm initialPolicy={airline.baggagePolicy} airlineId={airlineId} />;
 }
