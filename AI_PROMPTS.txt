@@ -21,6 +21,7 @@ How the output was used:
 ================================================
 
 ================================================
+
 Date: 2026-11-27
 Student: Ibrahim Alalamy
 Tool: OpenAI Codex
@@ -2380,4 +2381,32 @@ Next T4 part in its own pull request: P-32 public author page (/authors/[id]) wi
 
 How the output was used:
 Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-03 / GEN-06 / FLT-02 / GEN-12 (P-37)
+
+Prompt:
+Implement P-37 Airline Create Flight at /airline/flights/new on
+feature/FLT-03-create-flight, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the complete P-37/P-38 specification and
+OpenAPI. Load paginated airports, create a flight using the documented
+flightNumber, departureAirport, arrivalAirport, departureLocal and arrivalLocal
+contract, and implement validation, loading, empty, success and error states.
+Build the reusable FlightForm for P-37 and future P-38 edit mode, using the
+authoritative airportsLocked prop from P-38's page; do not implement P-38.
+Make only the explicitly authorized P-38 Endpoints comment update. Do not add
+tests, dependencies, routes or unrelated changes. Run frontend lint, typecheck,
+build and git diff --check; commit and push if ready, without merging or opening
+a PR.
+
+How the output was used:
+Used Codex to implement the P-37 server-rendered page and reusable client-side
+FlightForm, including the clarified P-38 edit-mode interface, and to update the
+P-38 endpoint comment. Lint passed with four unrelated existing warnings;
+typecheck, build and git diff --check passed. Manual browser verification has
+not been performed.
 ================================================
