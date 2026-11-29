@@ -5843,8 +5843,8 @@ paths:
       responses:
         '200':
           description: |
-            Title, author (id and name), date, body, tags, images, like count, likedByMe (when logged in),
-            status, and one page of comments (author name, text, date) with the comment total.
+            Title, author (id and name), date, body, tags, images, the attached itinerary id (BLG-13), like count, likedByMe (when logged in),
+            status, hidden (GEN-10), and one page of comments (author name, text, date, hidden) with the comment total.
           content:
             application/json:
               schema:
@@ -5857,10 +5857,12 @@ paths:
                 date: '2026-11-01T10:00:00.000Z'
                 tags: [egypt, cairo]
                 images: [{ id: image-1, url: 'http://localhost:3000/uploads/image-1.jpg' }]
+                itineraryId: '665f1c2a9b1e8a00123400c1'
                 likeCount: 3
                 likedByMe: true
                 status: published
-                comments: [{ id: '665f1c2a9b1e8a0012340002', author: { id: '665f1c2a9b1e8a0012345679', name: 'Omar Ali' }, text: 'Great guide!', date: '2026-11-01T11:00:00.000Z' }]
+                hidden: false
+                comments: [{ id: '665f1c2a9b1e8a0012340002', author: { id: '665f1c2a9b1e8a0012345679', name: 'Omar Ali' }, text: 'Great guide!', date: '2026-11-01T11:00:00.000Z', hidden: false }]
                 commentCount: 14
         '400':
           $ref: '#/components/responses/ValidationError'
@@ -9448,7 +9450,7 @@ components:
 
     PostDetailResponse:
       type: object
-      required: [id, title, body, author, date, tags, images, likeCount, status, comments, commentCount]
+      required: [id, title, body, author, date, tags, images, itineraryId, likeCount, status, hidden, comments, commentCount]
       properties:
         id:
           type: string
@@ -9482,6 +9484,14 @@ components:
                 type: string
               url:
                 type: string
+        itineraryId:
+          type: string
+          nullable: true
+          description: |
+            The attached itinerary (BLG-13). The author of the post always gets it while the itinerary exists;
+            everyone else only when it is public and not hidden, and admins also when it is public and hidden
+            (GEN-10). Otherwise null, also when nothing is attached.
+          example: '665f1c2a9b1e8a0012345678'
         likeCount:
           type: integer
           minimum: 0
@@ -9490,6 +9500,10 @@ components:
           description: Present only when the request carries a valid authenticated session.
         status:
           $ref: '#/components/schemas/PostStatus'
+        hidden:
+          type: boolean
+          example: false
+          description: True when an admin hid the post (GEN-10). A hidden post is returned only to its author and admins.
         comments:
           type: array
           description: The requested page of visible comments, oldest first, with at most 10 entries. Hidden comments are visible only to their author and admins.
@@ -9502,7 +9516,7 @@ components:
 
     PostDetailComment:
       type: object
-      required: [id, author, text, date]
+      required: [id, author, text, date, hidden]
       properties:
         id:
           type: string
@@ -9520,6 +9534,10 @@ components:
         date:
           type: string
           format: date-time
+        hidden:
+          type: boolean
+          example: false
+          description: True when an admin hid the comment (GEN-10). Hidden comments are returned only to their author and admins.
 
     PostSummary:
       type: object

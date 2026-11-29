@@ -139,6 +139,93 @@ describe('On-demand revalidation of the ISR pages (B5)', () => {
     await expectRevalidated(tags);
   });
 
+  // source: team leader 29 Nov 2026: posts that show the itinerary (BLG-13) are refreshed when it is
+  // made private (ITN-20), hidden or unhidden (GEN-10) or deleted (ITN-01, GEN-10).
+  it('an itinerary that is made private, hidden, unhidden or deleted refreshes the posts it is attached to (BLG-13)', async () => {
+    const admin = await t.admin();
+    const postId = await newPost();
+    const attach = async (id: string | null) => {
+      calls.length = 0;
+      expect(
+        (
+          await author.client.patch(`/api/posts/${postId}/itinerary`, {
+            itineraryId: id,
+          })
+        ).status,
+      ).toBe(200);
+      // Attaching and detaching refresh the post itself.
+      await expectRevalidated([`post:${postId}`, `author:${author.id}`]);
+    };
+    const refreshes = async (
+      id: string,
+      change: () => Promise<{ status: number }>,
+      status: number,
+    ) => {
+      calls.length = 0;
+      expect((await change()).status).toBe(status);
+      await expectRevalidated([
+        `itinerary:${id}`,
+        `author:${author.id}`,
+        `post:${postId}`,
+      ]);
+    };
+
+    const own = await newItinerary();
+    await attach(own);
+    for (const visibility of ['private', 'public']) {
+      await refreshes(
+        own,
+        () => author.client.patch(`/api/itineraries/${own}`, { visibility }),
+        200,
+      );
+    }
+    for (const action of ['hide', 'unhide']) {
+      await refreshes(
+        own,
+        () => admin.patch(`/api/admin/content/itinerary/${own}/${action}`),
+        200,
+      );
+    }
+    await refreshes(
+      own,
+      () => author.client.delete(`/api/itineraries/${own}`),
+      204,
+    );
+    await attach(null);
+
+    // Deleted directly by an admin.
+    const moderated = await newItinerary();
+    await attach(moderated);
+    await refreshes(
+      moderated,
+      () => admin.delete(`/api/admin/content/itinerary/${moderated}`),
+      204,
+    );
+
+    // Hidden and then deleted through reports.
+    const reported = await newItinerary();
+    await attach(reported);
+    for (const action of ['hide', 'delete']) {
+      if (action === 'delete') {
+        // Other users cannot report hidden content.
+        await admin.patch(`/api/admin/content/itinerary/${reported}/unhide`);
+      }
+      const report = await (
+        await t.user('Reporter')
+      ).client.post('/api/reports', {
+        contentType: 'itinerary',
+        contentId: reported,
+        reason: 'Spam',
+      });
+      expect(report.status).toBe(201);
+      await refreshes(
+        reported,
+        () => admin.patch(`/api/admin/reports/${report.body.id}`, { action }),
+        200,
+      );
+    }
+  });
+
   it('an admin hiding, unhiding or deleting a post refreshes it (GEN-10)', async () => {
     const id = await newPost();
     const tags = [`post:${id}`, `author:${author.id}`];

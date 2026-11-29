@@ -50,12 +50,13 @@ export function formatLocal(iso: string, timeZone: string) {
   return { time, date: day, zone };
 }
 
-/** "2026-11-12T10:00:00Z" -> "12 Nov 2026" (dates in lists and tables). */
-export function formatDate(iso: string): string {
+/** "2026-11-12T10:00:00Z" -> "12 Nov 2026" (dates in lists and tables), in the runtime's time zone unless one is given. */
+export function formatDate(iso: string, timeZone?: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone,
   }).format(new Date(iso));
 }
 

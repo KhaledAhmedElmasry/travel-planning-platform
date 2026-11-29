@@ -945,6 +945,151 @@ describe('Blog, moderation and administration', () => {
       expect((await t.guest().get('/api/admin/audit-logs')).status).toBe(401);
     });
 
+    // source: GEN-10 "Hidden content is visible only to its author and admins"; team leader
+    // 29 Nov 2026: the post details say whether the post and each comment are hidden, so an admin
+    // can see it (same as the hotel reviews).
+    it('GEN-10: the post details mark a hidden post and hidden comments, seen only by their author and admins', async () => {
+      const admin = await t.admin();
+      const { id } = await post(author);
+      const shown = await comment(reader, id, 'Shown');
+      const hidden = await comment(reader, id, 'Hidden');
+      const moderate = async (
+        type: string,
+        contentId: string,
+        action: string,
+      ) =>
+        expect(
+          (
+            await admin.patch(
+              `/api/admin/content/${type}/${contentId}/${action}`,
+            )
+          ).status,
+        ).toBe(200);
+      const flags = async (client?: Account['client']) => {
+        const { status, body } = await detail(id, client);
+        return status === 200
+          ? {
+              hidden: body.hidden,
+              comments: (body.comments as any[]).map((c) => [c.id, c.hidden]),
+            }
+          : status;
+      };
+      const both = (post: boolean, second: boolean) => ({
+        hidden: post,
+        comments: [
+          [shown.id, false],
+          [hidden.id, second],
+        ],
+      });
+      const onlyShown = (post: boolean) => ({
+        hidden: post,
+        comments: [[shown.id, false]],
+      });
+
+      // Nothing hidden: everyone sees everything.
+      for (const client of [undefined, author.client, reader.client, admin]) {
+        expect(await flags(client)).toEqual(both(false, false));
+      }
+      // Hidden comment: its author and admins; not the post's author or a guest.
+      await moderate('comment', hidden.id, 'hide');
+      expect(await flags(reader.client)).toEqual(both(false, true));
+      expect(await flags(admin)).toEqual(both(false, true));
+      expect(await flags(author.client)).toEqual(onlyShown(false));
+      expect(await flags()).toEqual(onlyShown(false));
+      // Hidden post: its author and admins.
+      await moderate('post', id, 'hide');
+      expect(await flags(admin)).toEqual(both(true, true));
+      expect(await flags(author.client)).toEqual(onlyShown(true));
+      expect(await flags(reader.client)).toBe(404);
+      expect(await flags()).toBe(404);
+      // Unhidden again.
+      await moderate('post', id, 'unhide');
+      await moderate('comment', hidden.id, 'unhide');
+      expect(await flags()).toEqual(both(false, false));
+    });
+
+    // source: BLG-13 "The system shall allow an author to attach an itinerary to a post"; ITN-20
+    // "Setting Private removes them immediately"; GEN-10 "Hidden content is visible only to its
+    // author and admins"; ITN-01 delete; team leader 29 Nov 2026: itineraryId is always present,
+    // null when the viewer may not see the itinerary or it is deleted.
+    it('BLG-13: the post details return the attached itinerary id only to viewers who may see the itinerary', async () => {
+      const admin = await t.admin();
+      const { id } = await post(author);
+      const seen = async () => ({
+        author: (await detail(id, author.client)).body.itineraryId,
+        reader: (await detail(id, reader.client)).body.itineraryId,
+        guest: (await detail(id)).body.itineraryId,
+        admin: (await detail(id, admin)).body.itineraryId,
+      });
+      const nobody = { author: null, reader: null, guest: null, admin: null };
+      // Nothing attached yet.
+      expect(await seen()).toEqual(nobody);
+
+      const newTrip = async () => {
+        const created = await author.client.post('/api/itineraries', {
+          title: `Trip ${unique('t')}`,
+          countryCodes: ['EG'],
+          startDate: '2027-05-01',
+        });
+        expect(created.status).toBe(201);
+        const itineraryId = created.body.id as string;
+        const attached = await author.client.patch(
+          `/api/posts/${id}/itinerary`,
+          { itineraryId },
+        );
+        // The PATCH response keeps its shape.
+        expect(attached.body).toEqual({ id, itineraryId });
+        return itineraryId;
+      };
+      const setVisibility = async (tripId: string, visibility: string) =>
+        expect(
+          (
+            await author.client.patch(`/api/itineraries/${tripId}`, {
+              visibility,
+            })
+          ).status,
+        ).toBe(200);
+      const moderate = async (tripId: string, action: string) =>
+        expect(
+          (
+            await admin.patch(
+              `/api/admin/content/itinerary/${tripId}/${action}`,
+            )
+          ).status,
+        ).toBe(200);
+
+      // Private (ITN-01 default): its owner only, no admin exception.
+      const trip = await newTrip();
+      expect(await seen()).toEqual({ ...nobody, author: trip });
+      // Public: everyone.
+      await setVisibility(trip, 'public');
+      expect(await seen()).toEqual({
+        author: trip,
+        reader: trip,
+        guest: trip,
+        admin: trip,
+      });
+      // Hidden and public: owner and admins.
+      await moderate(trip, 'hide');
+      expect(await seen()).toEqual({ ...nobody, author: trip, admin: trip });
+      // Hidden and private: owner only.
+      await setVisibility(trip, 'private');
+      expect(await seen()).toEqual({ ...nobody, author: trip });
+      await setVisibility(trip, 'public');
+      await moderate(trip, 'unhide');
+      expect((await seen()).guest).toBe(trip);
+      // Deleted by its owner, then one deleted by an admin: null for everyone.
+      expect(
+        (await author.client.delete(`/api/itineraries/${trip}`)).status,
+      ).toBe(204);
+      expect(await seen()).toEqual(nobody);
+      const second = await newTrip();
+      expect(
+        (await admin.delete(`/api/admin/content/itinerary/${second}`)).status,
+      ).toBe(204);
+      expect(await seen()).toEqual(nobody);
+    });
+
     it('a hidden itinerary leaves the public search and stays visible to its owner', async () => {
       const admin = await t.admin();
       const title = `Hidden trip ${unique('h')}`;

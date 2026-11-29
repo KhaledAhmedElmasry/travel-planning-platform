@@ -79,11 +79,12 @@ export class ReportsService {
     type: ContentType,
     contentId: Types.ObjectId,
     authorId: string | undefined,
+    detachedPostIds: Types.ObjectId[] = [],
   ): void {
     if (!authorId) return;
     if (type === ContentType.Post) this.revalidation.post(contentId, authorId);
     if (type === ContentType.Itinerary) {
-      this.revalidation.itinerary(contentId, authorId);
+      this.revalidation.itinerary(contentId, authorId, detachedPostIds);
     }
   }
 
@@ -128,14 +129,16 @@ export class ReportsService {
   //   - review: the hotel's average rating and rating count are recalculated (HTL-23).
   // Only a delete that really removed the document changes anything, so repeating it is safe.
   // The image files of a post or an itinerary are removed after the commit (GEN-08).
+  // Returns the posts that pointed to a deleted itinerary, so their cached pages are refreshed.
   private async deleteContentDocument(
     type: ContentType,
     id: Types.ObjectId,
     doc: Record<string, unknown>,
-  ): Promise<void> {
+  ): Promise<Types.ObjectId[]> {
     const db = this.connection.db;
-    if (!db) return;
+    if (!db) return [];
     let removed = false;
+    let detachedPostIds: Types.ObjectId[] = [];
     await this.connection.transaction(async (session) => {
       const deleted = await db
         .collection(this.getCollectionName(type))
@@ -163,6 +166,9 @@ export class ReportsService {
           await db
             .collection('itinerary_booking_links')
             .deleteMany({ itineraryId: id }, { session });
+          detachedPostIds = await db
+            .collection('posts')
+            .distinct('_id', { itinerary: id }, { session });
           await db
             .collection('posts')
             .updateMany(
@@ -188,6 +194,7 @@ export class ReportsService {
       }
     });
     if (removed) await this.removeImageFiles(type, doc);
+    return detachedPostIds;
   }
 
   // The uploaded files of a deleted post (BLG-10) or itinerary (ITN-12).
@@ -488,13 +495,13 @@ export class ReportsService {
     if (dto.action === ReportResolutionAction.Delete) {
       // Delete content from its collection (a review also leaves the hotel's
       // average rating, HTL-23)
-      if (contentDoc) {
-        await this.deleteContentDocument(
-          updatedReport.contentType,
-          contentId,
-          contentDoc,
-        );
-      }
+      const detachedPostIds = contentDoc
+        ? await this.deleteContentDocument(
+            updatedReport.contentType,
+            contentId,
+            contentDoc,
+          )
+        : [];
 
       // Cascade resolution: resolve any other open reports about this content item
       await this.reportModel.updateMany(
@@ -528,7 +535,12 @@ export class ReportsService {
         },
       });
 
-      this.refreshCachedPage(updatedReport.contentType, contentId, authorId);
+      this.refreshCachedPage(
+        updatedReport.contentType,
+        contentId,
+        authorId,
+        detachedPostIds,
+      );
 
       // Send in-app notification to the content author (GEN-01)
       if (authorId) {
@@ -569,7 +581,11 @@ export class ReportsService {
     }
 
     // Delete in MongoDB (a review also leaves the hotel's average rating, HTL-23)
-    await this.deleteContentDocument(type, contentObjectId, doc);
+    const detachedPostIds = await this.deleteContentDocument(
+      type,
+      contentObjectId,
+      doc,
+    );
 
     const adminObjectId = new Types.ObjectId(admin.id);
 
@@ -599,7 +615,7 @@ export class ReportsService {
     });
 
     const authorId = this.extractAuthorId(type, doc);
-    this.refreshCachedPage(type, contentObjectId, authorId);
+    this.refreshCachedPage(type, contentObjectId, authorId, detachedPostIds);
 
     // Send in-app notification to author (GEN-01)
     if (authorId) {
