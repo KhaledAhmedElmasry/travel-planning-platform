@@ -5,8 +5,8 @@
 // Rendering: Dynamic SSR + Client Components. Source: .md section 9 "Admin / Moderator Dashboards"; Client Components for the interactive form, as section 9 says "where browser-side interactivity is required".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page - (Bonus)). Use a shell and kit components (frontend/README.md).
 // Built (27 Nov): the hotel's reviews, newest first (10 per page, ?page=N, GEN-05) with the average rating, each in the
-// shared ReviewCard; reviews without a reply get a Reply box (Client Component ReviewReplyForm, HTL-26). Hidden reviews
-// (GEN-10) are marked and cannot be answered. Loading skeleton, empty state (GEN-04).
+// shared ReviewCard; reviews without a reply get a Reply box (Client Component ReviewReplyForm, HTL-26).
+// Loading skeleton, empty state (GEN-04).
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -24,9 +24,8 @@ import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Reviews", robots: { index: false } };
 
-type ReviewItem = HotelReview & { hidden: boolean };
 type ReviewsPage = {
-  items: ReviewItem[];
+  items: HotelReview[];
   page: number;
   pageSize: number;
   total: number;
@@ -76,8 +75,7 @@ async function ReviewsData({ hotelId, page }: { hotelId: string; page: number })
           <li key={review.id}>
             <ReviewCard
               review={review}
-              hidden={review.hidden}
-              actions={!review.reply && !review.hidden ? <ReviewReplyForm reviewId={review.id} /> : undefined}
+              actions={!review.reply ? <ReviewReplyForm reviewId={review.id} /> : undefined}
             />
           </li>
         ))}
