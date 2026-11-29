@@ -28,6 +28,16 @@ function mapBackendErrors(fields: Record<string, string>) {
   return { top, rows };
 }
 
+/** After a change: every error stays with its own tier; a changed or removed tier loses its error. */
+function keepRowErrors(rows: Record<number, string>, before: Tier[], after: Tier[]) {
+  const kept: Record<number, string> = {};
+  for (const [row, message] of Object.entries(rows)) {
+    const index = after.indexOf(before[Number(row)]);
+    if (index >= 0) kept[index] = message;
+  }
+  return kept;
+}
+
 export function CancellationPolicyForm({
   airlineId,
   initialTiers,
@@ -41,6 +51,13 @@ export function CancellationPolicyForm({
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<FormErrors | null>(null);
   const dirty = JSON.stringify(tiers) !== JSON.stringify(saved);
+
+  const hasRowErrors = Object.keys(errors?.rows ?? {}).length > 0;
+
+  function changeTiers(next: Tier[]) {
+    setTiers(next);
+    setErrors((current) => current && { ...current, rows: keepRowErrors(current.rows, tiers, next) });
+  }
 
   function discard() {
     setTiers(saved.map((tier) => ({ ...tier })));
@@ -90,19 +107,30 @@ export function CancellationPolicyForm({
     <form onSubmit={onSubmit} noValidate className="grid max-w-2xl gap-6">
       {errors && (
         <FormErrorSummary
-          message={errors.message}
+          message={errors.message ?? (hasRowErrors ? "Please fix the highlighted fields." : undefined)}
           errors={errors.fields}
           labels={{ tiers: "Cancellation tiers" }}
         />
       )}
-      <fieldset className="grid gap-3">
+      <fieldset
+        name="tiers"
+        tabIndex={-1}
+        disabled={submitting}
+        aria-describedby={errors?.fields.tiers ? "tiers-error" : undefined}
+        className="grid min-w-0 gap-3"
+      >
         <legend className="text-lg font-semibold">Cancellation tiers</legend>
         <TiersEditor
           value={tiers}
-          onChange={setTiers}
+          onChange={changeTiers}
           unit="departure"
           errors={errors?.rows}
         />
+        {errors?.fields.tiers && (
+          <p id="tiers-error" className="text-[13px] text-error">
+            {errors.fields.tiers}
+          </p>
+        )}
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={submitting}>
