@@ -2289,20 +2289,28 @@ paths:
         - $ref: '#/components/parameters/Id'
         - name: status
           in: query
-          description: Only `confirmed` or `cancelled` bookings are listed.
+          description: Only bookings with this status. Without it `confirmed`, `completed` and `cancelled` bookings are listed.
           schema:
             type: string
-            enum: [confirmed, cancelled]
+            enum: [confirmed, completed, cancelled]
         - $ref: '#/components/parameters/Page'
       responses:
         '200':
           description: |
             The seats remaining per cabin, and a paginated list of the bookings - booking reference,
-            passenger names, cabin, number of seats, status (confirmed or cancelled).
+            passenger names, cabin, number of seats, status (confirmed, completed or cancelled). After
+            departure a confirmed booking becomes completed (GEN-11).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FlightManifest'
+        '400':
+          description: Invalid flight id, page or status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Validation failed", "fieldErrors": [{"field": "status", "messages": ["status must be one of the following values: confirmed, completed, cancelled"]}], "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2328,7 +2336,8 @@ paths:
       description: |
         **Access:** the airline moderator of the flight's airline.
 
-        Downloads a CSV file with one row per passenger of the flight's Confirmed bookings.
+        Downloads a CSV file with one row per passenger of the flight's Confirmed and Completed
+        bookings (after departure Confirmed becomes Completed, GEN-11). Cancelled bookings are not in it.
       security: *auth
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2342,6 +2351,7 @@ paths:
                 example: |
                   reference,passengerName,type,cabin,status
                   TP7K2Q,Mona Adel,adult,economy,confirmed
+                  AB3D5F,Omar Adel,adult,economy,completed
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -10599,7 +10609,7 @@ components:
           type: integer
         status:
           type: string
-          enum: [confirmed, cancelled]
+          enum: [confirmed, completed, cancelled]
     FlightBookingListItem:
       type: object
       description: One booking in the user's list (FLT-25).

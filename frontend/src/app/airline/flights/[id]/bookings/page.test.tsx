@@ -136,6 +136,13 @@ test("shows reference, passenger names, cabin, seats and status of each booking"
   ]);
 });
 
+// source: team leader decision 29 Nov: after departure bookings are Completed (GEN-11) and listed with that status
+test("a completed booking of a departed flight is listed as Completed", async () => {
+  backendJson.mockResolvedValue(manifest({ items: [booking({ status: "completed" })] }));
+  await renderPage();
+  expect(rows()).toEqual([["TP7K2Q", "Mona Adel", "Economy", "1", "Completed"]]);
+});
+
 // source: GEN-16 responsive; a 9-passenger row made the table 2212 px wide in a 974 px box (browser, 29 Nov).
 // jsdom has no layout, so this only checks that the names may wrap (table cells are nowrap).
 test("the names of a large group can wrap", async () => {
@@ -204,7 +211,7 @@ test("a flight without bookings shows the empty state, still with its seats", as
   backendJson.mockResolvedValue(manifest({ items: [], total: 0, totalPages: 0 }));
   await renderPage();
   expect(screen.getByRole("heading", { level: 2, name: "No bookings found" })).toBeTruthy();
-  expect(document.body.textContent).toContain("Confirmed and cancelled bookings will appear here.");
+  expect(document.body.textContent).toContain("Confirmed, completed and cancelled bookings will appear here.");
   expect(document.body.textContent).not.toContain("on this page");
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.queryByRole("navigation")).toBeNull();

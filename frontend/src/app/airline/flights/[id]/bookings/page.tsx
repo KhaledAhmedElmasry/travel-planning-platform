@@ -23,7 +23,7 @@ import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Flight bookings", robots: { index: false } };
 
-type BookingStatus = "confirmed" | "cancelled";
+type BookingStatus = "confirmed" | "completed" | "cancelled";
 type CabinClass = "economy" | "premium_economy" | "business" | "first";
 
 type FlightManifestItem = {
@@ -155,7 +155,7 @@ async function Manifest({ flightId, page, manifest }: ManifestProps) {
           ) : (
             <EmptyState
               title="No bookings found"
-              description="Confirmed and cancelled bookings will appear here."
+              description="Confirmed, completed and cancelled bookings will appear here."
               compact
             />
           )
