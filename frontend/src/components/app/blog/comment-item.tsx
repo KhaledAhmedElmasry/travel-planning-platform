@@ -115,7 +115,7 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
   return (
     <article className="grid gap-2 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm wrap-anywhere">
           <span className={comment.author.name === "Deleted user" ? "font-semibold text-muted-foreground" : "font-semibold"}>
             {comment.author.name}
           </span>
@@ -145,7 +145,7 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
           </div>
         </form>
       ) : (
-        <p className="break-words whitespace-pre-line">{comment.text}</p>
+        <p className="wrap-anywhere whitespace-pre-line">{comment.text}</p>
       )}
 
       {viewerKnown && !editing && (isMine || isAdmin) && (

@@ -53,8 +53,8 @@ export function PostView({ post, itinerary, countries = [], badges, actions }: P
         Back to blog
       </Link>
       <header className="grid gap-3">
-        <h1 className="text-3xl font-bold tracking-tight break-words sm:text-4xl">{post.title}</h1>
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <h1 className="text-3xl font-bold tracking-tight wrap-anywhere sm:text-4xl">{post.title}</h1>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm wrap-anywhere text-muted-foreground">
           <span>
             By{" "}
             <Link href={authorHref(post.author.id)} className="font-medium text-link hover:underline">
@@ -84,7 +84,7 @@ export function PostView({ post, itinerary, countries = [], badges, actions }: P
         </div>
       )}
 
-      <div className="max-w-prose text-base leading-relaxed break-words whitespace-pre-line">{post.body}</div>
+      <div className="max-w-prose text-base leading-relaxed wrap-anywhere whitespace-pre-line">{post.body}</div>
 
       {itinerary && (
         <section aria-labelledby="itinerary-title" className="grid gap-3">
