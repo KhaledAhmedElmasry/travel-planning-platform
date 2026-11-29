@@ -8,7 +8,8 @@
 // <CommentItem comment={c} viewer={{ id, role }} onUpdated={(c) => ...} onDeleted={() => ...} />
 // One comment: author, date, text (BLG-05). The comment's own author can edit it (inline, max 500 characters,
 // PATCH /api/comments/{id}) and delete it after a confirmation (GEN-03, DELETE /api/comments/{id}) (BLG-07).
-// Others can report it (GEN-09; a guest goes to login and back, ACC-10). Admins get Hide / Delete (GEN-10).
+// Others can report it (GEN-09; a guest goes to login and back, ACC-10). Admins get Hide or Unhide / Delete; a hidden comment, sent only
+// to its author and admins, has a Hidden badge (GEN-10). The parent applies onUpdated (the text shown is comment.text).
 // ACC-12: the backend sends a deactivated author's name as "Deleted user"; it is shown as such, without a link.
 import { useState, type FormEvent } from "react";
 import { PencilLineIcon, Trash2Icon } from "lucide-react";
@@ -17,6 +18,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { FormField } from "@/components/app/form-field";
 import { ReportButton } from "@/components/app/report-button";
 import { AdminContentActions } from "@/components/app/shared/admin-content-actions";
+import { StatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -30,6 +32,8 @@ export type PostComment = {
   author: { id: string; name: string };
   text: string;
   date: string;
+  /** Hidden by an admin (GEN-10). */
+  hidden: boolean;
 };
 
 /** Who is looking: null = guest. */
@@ -50,14 +54,14 @@ type CommentItemProps = {
   viewer: CommentViewer;
   /** False while the viewer is not known yet: no buttons are shown. */
   viewerKnown?: boolean;
-  onUpdated?: (comment: PostComment) => void;
+  onUpdated: (comment: PostComment) => void;
   onDeleted?: () => void;
 };
 
 export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, onDeleted }: CommentItemProps) {
   const [editing, setEditing] = useState(false);
-  // The text shown: the saved edit right away, without waiting for the list to reload.
-  const [text, setText] = useState(comment.text);
+  // After an edit the focus goes back to the Edit button, which is mounted again.
+  const [edited, setEdited] = useState(false);
   const [draft, setDraft] = useState(comment.text);
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -79,9 +83,7 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
         method: "PATCH",
         json: { text: draft },
       });
-      setText(updated.text);
-      setDraft(updated.text);
-      onUpdated?.({ ...comment, text: updated.text });
+      onUpdated({ ...comment, text: updated.text });
       setEditing(false);
       toast.success("Comment updated");
     } catch (err) {
@@ -103,10 +105,11 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
     onDeleted?.();
   }
 
-  function cancelEdit() {
-    setDraft(text);
+  function startEdit() {
+    setDraft(comment.text);
     setError(undefined);
-    setEditing(false);
+    setEdited(true);
+    setEditing(true);
   }
 
   return (
@@ -122,6 +125,7 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
           <time dateTime={comment.date} className="text-subtle-foreground">
             {formatDate(comment.date)}
           </time>
+          {comment.hidden && <StatusBadge kind="content" status="hidden" />}
         </p>
         {canReport && !editing && <ReportButton contentType="comment" contentId={comment.id} look="icon" />}
       </div>
@@ -135,20 +139,20 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
             <Button type="submit" size="sm" loading={busy}>
               Save
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={cancelEdit} disabled={busy}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={busy}>
               Cancel
             </Button>
           </div>
         </form>
       ) : (
-        <p className="break-words whitespace-pre-line">{text}</p>
+        <p className="break-words whitespace-pre-line">{comment.text}</p>
       )}
 
       {viewerKnown && !editing && (isMine || isAdmin) && (
         <div className="flex flex-wrap gap-2">
           {isMine && (
             <>
-              <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+              <Button variant="ghost" size="sm" autoFocus={edited} onClick={startEdit}>
                 <PencilLineIcon /> Edit
               </Button>
               <ConfirmDialog
@@ -164,8 +168,15 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
               />
             </>
           )}
-          {/* The API doesn't say whether a comment is hidden, so admins always start from "Hide" here. */}
-          {isAdmin && !isMine && <AdminContentActions type="comment" id={comment.id} hidden={false} onDeleted={onDeleted} />}
+          {isAdmin && !isMine && (
+            <AdminContentActions
+              type="comment"
+              id={comment.id}
+              hidden={comment.hidden}
+              onHiddenChange={(hidden) => onUpdated({ ...comment, hidden })}
+              onDeleted={onDeleted}
+            />
+          )}
         </div>
       )}
     </article>

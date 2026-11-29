@@ -26,7 +26,7 @@ type LikeButtonProps = {
   likeCount: number;
   likedByMe?: boolean;
   viewer: LikeViewer;
-  /** Disabled while the viewer is not known yet, or when the post can't be liked (draft). */
+  /** Disabled while the viewer, or whether they like the post, is not known yet. */
   disabled?: boolean;
   /** For tests; defaults to a full page load (login). */
   navigate?: (path: string) => void;

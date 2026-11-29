@@ -2,8 +2,9 @@
 
 // P-30 Client Components (.md section 9 "Likes and Comments"). The post page is cached for everyone (ISR), so
 // who is viewing is found out here, in the browser (GET /api/auth/me), once for the whole page:
-// - PostActions: Like / unlike (BLG-06), Report (GEN-09), the author's Edit / Delete (BLG-04, GEN-03) and the
-//   admin's Hide / Unhide / Delete (GEN-10). likedByMe comes from GET /api/posts/{id} sent WITH the session.
+// - PostActions: Like / unlike (BLG-06), Report (GEN-09), the author's Edit / Delete (BLG-04, GEN-03), the admin's
+//   Hide / Unhide / Delete and the Hidden badge (GEN-10). The like count, likedByMe and hidden come from
+//   GET /api/posts/{id} sent WITH the session (the cached page may be a minute old; team leader 29 Nov).
 // - PostComments: the comments page from the URL (?commentsPage=2), read WITH the session so the viewer also
 //   sees their own hidden comments (and admins all of them, GEN-10); add, edit, delete (BLG-05, BLG-07).
 // A guest who tries to like, comment or report goes to login and comes back (ACC-10).
@@ -19,6 +20,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { ErrorState } from "@/components/app/error-state";
 import { ReportButton } from "@/components/app/report-button";
 import { AdminContentActions } from "@/components/app/shared/admin-content-actions";
+import { StatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { SessionUser } from "@/lib/session";
@@ -47,7 +49,7 @@ export function PostViewerProvider({ children }: { children: ReactNode }) {
   return <ViewerContext.Provider value={state}>{children}</ViewerContext.Provider>;
 }
 
-const useViewer = () => useContext(ViewerContext);
+export const useViewer = () => useContext(ViewerContext);
 
 /** GET /api/posts/{id} WITH the session (likedByMe, the viewer's own hidden comments). */
 function loadPost(postId: string, commentsPage = 1): Promise<PostDetail> {
@@ -66,6 +68,7 @@ type PostActionsProps = {
   status: PostDetail["status"];
   /** true when an admin hid the post (only its author and admins can open it then, GEN-10). */
   hidden?: boolean;
+  onHiddenChange?: (hidden: boolean) => void;
   /** For tests; defaults to a full page load. */
   navigate?: (path: string) => void;
 };
@@ -75,27 +78,33 @@ export function PostActions({
   authorId,
   likeCount,
   status,
-  hidden = false,
+  hidden: initialHidden = false,
+  onHiddenChange,
   navigate = (path) => window.location.assign(path),
 }: PostActionsProps) {
   const { known, viewer } = useViewer();
   const [like, setLike] = useState<{ count: number; liked: boolean } | null>(null);
+  const [hidden, setHidden] = useState(initialHidden);
   const published = status === "published" && !hidden;
   const role = viewer?.role ?? null;
   const isAuthor = viewer !== null && viewer.id === authorId;
 
   useEffect(() => {
-    if (!known || role !== "user" || !published) return;
+    if (!known || !published) return;
     let cancelled = false;
     loadPost(postId)
-      .then((p) => !cancelled && setLike({ count: p.likeCount, liked: Boolean(p.likedByMe) }))
+      .then((p) => {
+        if (cancelled) return;
+        setLike({ count: p.likeCount, liked: Boolean(p.likedByMe) });
+        setHidden(p.hidden);
+      })
       .catch(() => {
-        // Keep the cached count; a click still works and shows any error.
+        // Keep the cached count; a user can't like while their own like is not known.
       });
     return () => {
       cancelled = true;
     };
-  }, [known, role, published, postId]);
+  }, [known, published, postId]);
 
   async function deletePost() {
     try {
@@ -110,13 +119,14 @@ export function PostActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {hidden && <StatusBadge kind="content" status="hidden" />}
       {published && (
         <LikeButton
           postId={postId}
           likeCount={like?.count ?? likeCount}
           likedByMe={like?.liked ?? false}
           viewer={role === null ? "guest" : role === "user" ? "user" : "other"}
-          disabled={!known}
+          disabled={!known || (role === "user" && like === null)}
           navigate={navigate}
         />
       )}
@@ -141,7 +151,18 @@ export function PostActions({
           />
         </>
       )}
-      {known && role === "admin" && <AdminContentActions type="post" id={postId} hidden={hidden} onDeleted={() => navigate("/blog")} />}
+      {known && role === "admin" && (
+        <AdminContentActions
+          type="post"
+          id={postId}
+          hidden={hidden}
+          onHiddenChange={(next) => {
+            setHidden(next);
+            onHiddenChange?.(next);
+          }}
+          onDeleted={() => navigate("/blog")}
+        />
+      )}
     </div>
   );
 }
@@ -151,13 +172,11 @@ export function PostActions({
 
 type PostCommentsProps = {
   postId: string;
-  /** Page 1 of the comments from the cached page (shown until the viewer's own copy arrives). */
-  initial: { comments: PostComment[]; commentCount: number };
   /** False for a hidden post: the list is shown, but no new comments. */
   canComment?: boolean;
 };
 
-export function PostComments({ postId, initial, canComment = true }: PostCommentsProps) {
+export function PostComments({ postId, canComment = true }: PostCommentsProps) {
   const { known, viewer } = useViewer();
   const router = useRouter();
   const pathname = usePathname();
@@ -185,35 +204,31 @@ export function PostComments({ postId, initial, canComment = true }: PostComment
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const hrefFor = (p: number) => `${pathname}${p > 1 ? `?commentsPage=${p}` : ""}#comments`;
 
-  if (failed?.key === key) {
-    return (
-      <section id="comments" aria-label="Comments" className="scroll-mt-24">
-        <ErrorState title="Comments didn't load" message={failed.message} onRetry={reload} compact />
-      </section>
-    );
-  }
-
-  // While a page (re)loads, keep what is shown for that page: the last answer, else the cached page 1.
-  const current = loaded?.page === page ? loaded : page === 1 ? initial : null;
-  const commentCount = current?.commentCount ?? loaded?.commentCount ?? initial.commentCount;
+  // While a page (re)loads, keep what is shown for that page.
+  const current = loaded?.page === page ? loaded : null;
 
   return (
     <CommentsSection
       postId={postId}
       comments={current?.comments ?? null}
-      commentCount={commentCount}
+      commentCount={loaded?.commentCount ?? null}
       page={page}
       viewer={viewer}
       viewerKnown={known}
       canComment={canComment}
+      error={failed?.key === key && <ErrorState title="Comments didn't load" message={failed.message} onRetry={reload} compact />}
       hrefFor={hrefFor}
-      returnTo={`${pathname}#comments`}
+      returnTo={hrefFor(page)}
       onAdded={(newCount) => {
+        if (newCount === null) return reload();
         // Oldest first: the new comment is on the last page.
         const last = Math.max(1, Math.ceil(newCount / COMMENTS_PAGE_SIZE));
         if (last === page) reload();
         else router.push(hrefFor(last));
       }}
+      onUpdated={(updated) =>
+        setLoaded((l) => l && { ...l, comments: l.comments.map((c) => (c.id === updated.id ? updated : c)) })
+      }
       onDeleted={() => {
         if ((current?.comments.length ?? 0) <= 1 && page > 1) router.push(hrefFor(page - 1));
         else reload();
