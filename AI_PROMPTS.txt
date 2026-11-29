@@ -1,6 +1,25 @@
 AI PROMPT LOG — Travel Planning & Booking Platform
 Software Project I, Winter 2026
 
+Every team member records the prompts that materially contributed to the project,
+in chronological order, using the format below (project description, section 11).
+Add your entry in the same pull request as the work it relates to.
+
+Entry format (copy this for each new entry):
+
+================================================
+Date: YYYY-MM-DD
+Student: <Full name>
+Tool: <ChatGPT / Claude / Copilot / Gemini / ...>
+Related Requirement: <e.g. FLT-22>
+
+Prompt:
+<the prompt, or a summary of the important prompts in a multi-turn conversation>
+
+How the output was used:
+<what you used, what you changed, and how you verified it>
+================================================
+
 ================================================
 Date: 2026-11-29
 Student: Ibrahim Alalamy
@@ -24,25 +43,6 @@ the existing DashboardShell, ErrorState, TiersEditor, and API/session utilities.
 The request and response shapes were checked against OpenAPI and the airline
 service. Lint, typecheck, and build results are recorded in the handoff; manual
 browser verification has not been performed.
-================================================
-
-Every team member records the prompts that materially contributed to the project,
-in chronological order, using the format below (project description, section 11).
-Add your entry in the same pull request as the work it relates to.
-
-Entry format (copy this for each new entry):
-
-================================================
-Date: YYYY-MM-DD
-Student: <Full name>
-Tool: <ChatGPT / Claude / Copilot / Gemini / ...>
-Related Requirement: <e.g. FLT-22>
-
-Prompt:
-<the prompt, or a summary of the important prompts in a multi-turn conversation>
-
-How the output was used:
-<what you used, what you changed, and how you verified it>
 ================================================
 
 ================================================
