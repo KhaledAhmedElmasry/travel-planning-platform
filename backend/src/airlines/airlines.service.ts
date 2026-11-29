@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Role } from '../common/enums';
@@ -18,6 +19,7 @@ import type {
   CancellationTier,
   RefundTier,
 } from '../payments/interfaces/payable-booking.interface';
+import { platformCurrency } from '../payments/platform-currency';
 import {
   deleteLogo,
   saveLogo,
@@ -44,10 +46,12 @@ export interface AirlineBookingPolicies {
   maxExtraBagsPerPassenger: number;
 }
 
-// The airline's extra-baggage policy (FLT-08). extraBagPrice is null until it is set.
+// The airline's extra-baggage policy (FLT-08). extraBagPrice (integer cents) is null until it is set.
 export interface BaggagePolicyResponse {
   extraBagPrice: number | null;
   maxExtraBagsPerPassenger: number;
+  // PAY-04: the platform currency of extraBagPrice.
+  currency: string;
 }
 
 // What the airline endpoints return (FLT-01, FLT-08).
@@ -80,6 +84,7 @@ export class AirlinesService {
   constructor(
     @InjectModel(Airline.name)
     private readonly airlineModel: Model<AirlineDocument>,
+    private readonly config: ConfigService,
   ) {}
 
   // FLT-01: an admin creates an active airline with a name, a unique code and an optional logo.
@@ -279,6 +284,7 @@ export class AirlinesService {
     return {
       extraBagPrice: airline.extraBagPrice ?? null,
       maxExtraBagsPerPassenger: airline.maxExtraBagsPerPassenger ?? 0,
+      currency: platformCurrency(this.config),
     };
   }
 
