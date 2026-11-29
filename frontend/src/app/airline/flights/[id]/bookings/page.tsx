@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
 import { PassengerCsvButton } from "@/components/app/airline/passenger-csv-button";
 import { StatusBadge } from "@/components/app/status-badge";
+import { CABIN_LABEL_FALLBACK as CABIN_LABEL } from "@/components/app/checkout/cabin-labels";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
@@ -49,8 +50,20 @@ function singleValue(value: string | string[] | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function cabinLabel(cabinClass: CabinClass): string {
-  return cabinClass.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+function bookingsHref(flightId: string, page = 1): string {
+  return `/airline/flights/${encodeURIComponent(flightId)}/bookings${page > 1 ? `?page=${page}` : ""}`;
+}
+
+/** The manifest; null = missing flight, another airline's or a deactivated airline (404, 403); "failed" = anything else. */
+async function loadManifest(flightId: string, page: number): Promise<FlightManifest | null | "failed"> {
+  const query = new URLSearchParams({ page: String(page) });
+  try {
+    return await backendJson<FlightManifest>(
+      `/api/flights/${encodeURIComponent(flightId)}/bookings?${query.toString()}`,
+    );
+  } catch {
+    return "failed";
+  }
 }
 
 function BookingsLoading() {
@@ -65,30 +78,33 @@ function BookingsLoading() {
   );
 }
 
-function BookingsError({ flightId, message }: { flightId: string; message: string }) {
+function BookingsError({ href, message }: { href: string; message: string }) {
   return (
     <>
       <ErrorState message={message} />
       <div className="flex justify-center">
         <Button asChild variant="outline">
-          <Link href={`/airline/flights/${encodeURIComponent(flightId)}/bookings`}>Try again</Link>
+          <Link href={href}>Try again</Link>
         </Button>
       </div>
     </>
   );
 }
 
-async function Manifest({ flightId, page }: { flightId: string; page: number }) {
-  const query = new URLSearchParams({ page: String(page) });
-  let data: FlightManifest | null;
-  try {
-    data = await backendJson<FlightManifest>(
-      `/api/flights/${encodeURIComponent(flightId)}/bookings?${query.toString()}`,
-    );
-  } catch {
+type ManifestProps = { flightId: string; page: number; manifest: ReturnType<typeof loadManifest> };
+
+/** The export button, only for a flight that loaded: the export refuses the same flights as the manifest. */
+async function ExportAction({ flightId, manifest }: Omit<ManifestProps, "page">) {
+  const data = await manifest;
+  return data && data !== "failed" ? <PassengerCsvButton flightId={flightId} /> : null;
+}
+
+async function Manifest({ flightId, page, manifest }: ManifestProps) {
+  const data = await manifest;
+  if (data === "failed") {
     return (
       <BookingsError
-        flightId={flightId}
+        href={bookingsHref(flightId, page)}
         message="We couldn't load these bookings. The flight ID may be invalid, or the service may be temporarily unavailable."
       />
     );
@@ -97,7 +113,7 @@ async function Manifest({ flightId, page }: { flightId: string; page: number }) 
   if (!data) {
     return (
       <BookingsError
-        flightId={flightId}
+        href={bookingsHref(flightId, page)}
         message="This flight is unavailable or you don't have permission to view its bookings."
       />
     );
@@ -111,7 +127,7 @@ async function Manifest({ flightId, page }: { flightId: string; page: number }) 
           <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {data.seatsRemaining.map((cabin) => (
               <div key={cabin.cabinClass} className="rounded-lg border border-border bg-muted p-3">
-                <dt className="text-sm text-muted-foreground">{cabinLabel(cabin.cabinClass)}</dt>
+                <dt className="text-sm text-muted-foreground">{CABIN_LABEL[cabin.cabinClass]}</dt>
                 <dd className="mt-1 text-xl font-semibold tabular">{cabin.seatsRemaining}</dd>
               </div>
             ))}
@@ -126,12 +142,23 @@ async function Manifest({ flightId, page }: { flightId: string; page: number }) 
         rows={data.items}
         rowKey={(booking) => booking.id}
         empty={
-          <EmptyState
-            title="No bookings found"
-            line="This flight has no bookings on this page."
-            description="Confirmed and cancelled bookings will appear here."
-            compact
-          />
+          data.total > 0 ? (
+            // Past the last page (e.g. ?page=99).
+            <EmptyState
+              title="This page is empty"
+              action={
+                <Button asChild>
+                  <Link href={bookingsHref(flightId)}>Go to page 1</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No bookings found"
+              description="Confirmed and cancelled bookings will appear here."
+              compact
+            />
+          )
         }
         columns={[
           {
@@ -140,9 +167,14 @@ async function Manifest({ flightId, page }: { flightId: string; page: number }) 
           },
           {
             header: "Passenger names",
-            cell: (booking) => booking.passengerNames.length ? booking.passengerNames.join(", ") : "—",
+            // Wraps: the names of a group on one line would push the other columns out of the table.
+            cell: (booking) => (
+              <div className="min-w-48 whitespace-normal">
+                {booking.passengerNames.length ? booking.passengerNames.join(", ") : "—"}
+              </div>
+            ),
           },
-          { header: "Cabin", cell: (booking) => cabinLabel(booking.cabinClass) },
+          { header: "Cabin", cell: (booking) => CABIN_LABEL[booking.cabinClass] },
           { header: "Seats", cell: (booking) => booking.seats, align: "end" },
           {
             header: "Status",
@@ -150,14 +182,16 @@ async function Manifest({ flightId, page }: { flightId: string; page: number }) 
           },
         ]}
       />
-      <PaginationBar
-        page={data.page}
-        pageSize={data.pageSize}
-        total={data.total}
-        totalPages={data.totalPages}
-        hrefFor={(nextPage) => `/airline/flights/${encodeURIComponent(flightId)}/bookings?page=${nextPage}`}
-        className="mt-4"
-      />
+      {data.items.length > 0 && (
+        <PaginationBar
+          page={data.page}
+          pageSize={data.pageSize}
+          total={data.total}
+          totalPages={data.totalPages}
+          hrefFor={(nextPage) => bookingsHref(flightId, nextPage)}
+          className="mt-4"
+        />
+      )}
     </>
   );
 }
@@ -176,6 +210,7 @@ export default async function Page({
   const pageError = query.page !== undefined && (
     rawPage === undefined || !/^\d+$/.test(rawPage) || !Number.isSafeInteger(page) || page < 1
   );
+  const manifest = user.airlineId && !pageError ? loadManifest(route.id, page) : undefined;
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
@@ -183,15 +218,25 @@ export default async function Page({
         title="Flight bookings"
         description="Review the passengers, booking status, and remaining seats for this flight."
         back={{ href: "/airline/flights", label: "All flights" }}
-        actions={user.airlineId ? <PassengerCsvButton flightId={route.id} /> : undefined}
+        actions={
+          manifest && (
+            // The same key as the list: without it this boundary holds the page change until the bookings came.
+            <Suspense key={page} fallback={<Skeleton className="h-11 w-54" />}>
+              <ExportAction flightId={route.id} manifest={manifest} />
+            </Suspense>
+          )
+        }
       />
       {!user.airlineId ? (
         <ErrorState message="This airline moderator account is not linked to an airline. Contact your administrator to correct the account." />
-      ) : pageError ? (
-        <ErrorState message="Page must be a whole number greater than or equal to 1. Return to the first page and try again." />
+      ) : !manifest ? (
+        <BookingsError
+          href={bookingsHref(route.id)}
+          message="Page must be a whole number greater than or equal to 1. Return to the first page and try again."
+        />
       ) : (
-        <Suspense fallback={<BookingsLoading />}>
-          <Manifest flightId={route.id} page={page} />
+        <Suspense key={page} fallback={<BookingsLoading />}>
+          <Manifest flightId={route.id} page={page} manifest={manifest} />
         </Suspense>
       )}
     </DashboardShell>

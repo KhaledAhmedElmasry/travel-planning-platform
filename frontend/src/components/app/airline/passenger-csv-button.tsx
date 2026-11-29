@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiBlob } from "@/lib/api";
+import { ApiError, apiBlob } from "@/lib/api";
 import { toast } from "sonner";
 
 export function PassengerCsvButton({ flightId }: { flightId: string }) {
@@ -29,8 +29,8 @@ export function PassengerCsvButton({ flightId }: { flightId: string }) {
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast.success("Passenger list downloaded.");
-    } catch {
-      toast.error("We couldn't export the passenger list. Please try again.");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "We couldn't export the passenger list. Please try again.");
     } finally {
       setDownloading(false);
     }
