@@ -929,6 +929,39 @@ describe('Airlines, airports and flights', () => {
       expect(foreign.status).toBe(403);
     });
 
+    // PAY-04 (team leader's decision, 29 Nov): the extra bag price always comes with its currency.
+    it('FLT-08, PAY-04: a new airline has no extra bag price, but its baggage policy has the platform currency', async () => {
+      const mine = await airlineWithModerator(t);
+      const shown = await t.guest().get(`/api/airlines/${mine.airlineId}`);
+      expect(shown.status).toBe(200);
+      expect(shown.body.baggagePolicy).toEqual({
+        extraBagPrice: null,
+        maxExtraBagsPerPassenger: 0,
+        currency: 'USD',
+      });
+    });
+
+    it('FLT-08, PAY-04: the saved baggage policy and the airline profile return the platform currency', async () => {
+      const mine = await airlineWithModerator(t);
+      const saved = await mine.moderator.client.put(
+        `/api/airlines/${mine.airlineId}/baggage-policy`,
+        { extraBagPrice: 3000, maxExtraBagsPerPassenger: 2 },
+      );
+      expect(saved.status).toBe(200);
+      expect(saved.body).toEqual({
+        airlineId: mine.airlineId,
+        extraBagPrice: 3000,
+        maxExtraBagsPerPassenger: 2,
+        currency: 'USD',
+      });
+      const shown = await t.guest().get(`/api/airlines/${mine.airlineId}`);
+      expect(shown.body.baggagePolicy).toEqual({
+        extraBagPrice: 3000,
+        maxExtraBagsPerPassenger: 2,
+        currency: 'USD',
+      });
+    });
+
     it('FLT-09: thresholds are unique whole numbers >= 0 and percentages are 0-100', async () => {
       const mine = await airlineWithModerator(t);
       const put = (tiers: unknown) =>

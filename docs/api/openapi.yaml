@@ -1519,7 +1519,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Airline'
-              example: {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": "/uploads/airlines/3f2b9c1e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "active": true, "baggagePolicy": {"extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2}, "cancellationTiers": [{"daysBefore": 30, "refundPercentage": 100}, {"daysBefore": 7, "refundPercentage": 50}], "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:00:00.000Z"}
+              example: {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": "/uploads/airlines/3f2b9c1e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "active": true, "baggagePolicy": {"extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2, "currency": "USD"}, "cancellationTiers": [{"daysBefore": 30, "refundPercentage": 100}, {"daysBefore": 7, "refundPercentage": 50}], "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:00:00.000Z"}
         '400':
           description: Invalid fields, or a logo that is not JPG/PNG or is larger than 5 MB.
           content:
@@ -1561,7 +1561,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Airline'
-              example: {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": "/uploads/airlines/3f2b9c1e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "active": true, "baggagePolicy": {"extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2}, "cancellationTiers": [{"daysBefore": 30, "refundPercentage": 100}, {"daysBefore": 7, "refundPercentage": 50}], "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:00:00.000Z"}
+              example: {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": "/uploads/airlines/3f2b9c1e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "active": true, "baggagePolicy": {"extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2, "currency": "USD"}, "cancellationTiers": [{"daysBefore": 30, "refundPercentage": 100}, {"daysBefore": 7, "refundPercentage": 50}], "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Airline not found, or deactivated (ACC-15).
           content:
@@ -1594,7 +1594,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Airline'
-              example: {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": "/uploads/airlines/3f2b9c1e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "active": true, "baggagePolicy": {"extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2}, "cancellationTiers": [{"daysBefore": 30, "refundPercentage": 100}, {"daysBefore": 7, "refundPercentage": 50}], "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:00:00.000Z"}
+              example: {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": "/uploads/airlines/3f2b9c1e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "active": true, "baggagePolicy": {"extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2, "currency": "USD"}, "cancellationTiers": [{"daysBefore": 30, "refundPercentage": 100}, {"daysBefore": 7, "refundPercentage": 50}], "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:00:00.000Z"}
         '400':
           description: Invalid fields, or a logo that is not JPG/PNG or is larger than 5 MB.
           content:
@@ -2148,7 +2148,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaggagePolicyResponse'
-              example: {"airlineId": "665f1c2a9b1e8a00123400a1", "extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2}
+              example: {"airlineId": "665f1c2a9b1e8a00123400a1", "extraBagPrice": 3000, "maxExtraBagsPerPassenger": 2, "currency": "USD"}
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -9775,7 +9775,7 @@ components:
           type: boolean
           example: true
         baggagePolicy:
-          $ref: '#/components/schemas/BaggagePolicy'
+          $ref: '#/components/schemas/AirlineBaggagePolicy'
         cancellationTiers:
           type: array
           description: Highest daysBefore first.
@@ -9799,9 +9799,19 @@ components:
         maxExtraBagsPerPassenger:
           type: integer
           example: 2
-    BaggagePolicyResponse:
+    AirlineBaggagePolicy:
+      description: The extra-baggage policy (FLT-08) with the platform currency of its price (PAY-04).
       allOf:
         - $ref: '#/components/schemas/BaggagePolicy'
+        - type: object
+          required: [currency]
+          properties:
+            currency:
+              type: string
+              example: USD
+    BaggagePolicyResponse:
+      allOf:
+        - $ref: '#/components/schemas/AirlineBaggagePolicy'
         - type: object
           required: [airlineId]
           properties:
