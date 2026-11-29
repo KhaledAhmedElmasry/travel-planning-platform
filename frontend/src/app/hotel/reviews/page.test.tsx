@@ -120,3 +120,20 @@ test("3 reviews show no pagination", async () => {
   await screen.findByText("A");
   expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
 });
+
+// source: user decision 29 Nov; Excel ACC-15 (an admin deactivated the hotel: the backend answers 404, backendJson null)
+test("a deactivated hotel shows the message instead of the error page", async () => {
+  backendJson.mockResolvedValue(null);
+  await expect(renderPage()).resolves.toBeUndefined();
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reviews");
+  expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
+  expect(
+    screen.queryByText("This page is not available while your hotel is deactivated. Contact an admin for help."),
+  ).not.toBeNull();
+});
+
+// source: user decision 29 Nov; Excel ACC-15 (any other failure still reaches the error page)
+test("another failure still throws", async () => {
+  backendJson.mockRejectedValue(new Error("GET failed with 500"));
+  await expect(renderPage()).rejects.toThrow("GET failed with 500");
+});
