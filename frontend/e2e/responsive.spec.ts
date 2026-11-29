@@ -54,6 +54,7 @@ const ROUTES: Route[] = [
   { name: "blog", as: "guest", target: "/blog" },
   { name: "blog post", as: "guest", target: `/blog/${PLACEHOLDER_ID}` },
   { name: "blog tag", as: "guest", target: "/blog/tags/travel" },
+  { name: "blog tag of 30 letters (BLG-08 maximum)", as: "guest", target: `/blog/tags/${"W".repeat(30)}` },
   { name: "author", as: "guest", target: `/authors/${PLACEHOLDER_ID}` },
   { name: "log in", as: "guest", target: "/login" },
   { name: "sign up", as: "guest", target: "/signup" },
