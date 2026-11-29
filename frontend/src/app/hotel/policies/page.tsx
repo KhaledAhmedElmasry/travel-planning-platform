@@ -10,6 +10,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/page-header";
+import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactivated";
 import { PoliciesForm, type HotelPolicies } from "@/components/app/hotel-dashboard/policies-form";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "Hotel policies", robots: { index: fa
 
 async function PoliciesData({ hotelId }: { hotelId: string }) {
   const hotel = await backendJson<HotelPolicies>(`/api/hotels/${encodeURIComponent(hotelId)}`);
-  if (!hotel) throw new Error("Could not load the policies of your hotel");
+  if (!hotel) return <HotelDeactivated />;
 
   return (
     <PoliciesForm

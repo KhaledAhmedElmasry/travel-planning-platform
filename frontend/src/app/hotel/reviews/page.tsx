@@ -12,6 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
+import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactivated";
 import { PaginationBar } from "@/components/app/pagination-bar";
 import { ReviewReplyForm } from "@/components/app/hotel-dashboard/review-reply-form";
 import { ReviewCard, type HotelReview } from "@/components/app/shared/review-card";
@@ -36,7 +37,7 @@ type ReviewsPage = {
 
 async function ReviewsData({ hotelId, page }: { hotelId: string; page: number }) {
   const data = await backendJson<ReviewsPage>(`/api/hotels/${encodeURIComponent(hotelId)}/reviews?page=${page}`);
-  if (!data) throw new Error("Could not load the reviews of your hotel");
+  if (!data) return <HotelDeactivated />;
 
   if (data.total === 0) {
     return (
