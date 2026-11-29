@@ -6,6 +6,10 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import {
+  canViewItinerary,
+  ItineraryVisibility,
+} from '../common/guards/ownership';
 import { RevalidationService } from '../revalidation/revalidation.service';
 import mongoose, { Connection, isValidObjectId, Model, Types } from 'mongoose';
 import {
@@ -463,6 +467,24 @@ export class ItinerariesService {
         : null,
       budget: await this.calculateBudgetSummary(itinerary, currency),
     };
+  }
+
+  // BLG-13: the id of a post's attached itinerary if this viewer may see it, otherwise null (also
+  // when it was deleted). Owner: always; others: public and not hidden; admins: public (GEN-10).
+  async findVisibleId(
+    itineraryId: Types.ObjectId,
+    viewer?: AuthUser,
+  ): Promise<string | null> {
+    const itinerary = await this.itineraryModel
+      .findById(itineraryId)
+      .select('userId visibility hidden')
+      .lean<ItineraryVisibility>()
+      .exec();
+    if (!itinerary) return null;
+    const visible =
+      canViewItinerary(viewer ?? null, itinerary) ||
+      (viewer?.role === Role.Admin && itinerary.visibility === 'public');
+    return visible ? String(itineraryId) : null;
   }
 
   // BON-02: public summary used by the private favourites list.
