@@ -24,6 +24,19 @@ How the output was used:
 Date: 2026-11-29
 Student: Ibrahim Alalamy
 Tool: OpenAI Codex
+Related Requirement: FLT-29 / P-39
+
+Prompt:
+Implement P-39 Flight Bookings at /airline/flights/[id]/bookings on feature/FLT-29-flight-bookings. Follow AGENTS.md, frontend/README.md, the P-39 Milestone 2 specification, OpenAPI, backend implementation and existing kit/page patterns. Use the documented manifest and CSV export endpoints, render booking references, passenger names, cabin, seats, statuses and seats remaining, support documented pagination, handle authorization/unavailable IDs and empty/loading/error states, and implement the assigned PassengerCsvButton using the existing API/session utilities. Modify only the P-39 page, assigned CSV button and this log; run frontend lint, typecheck, build and git diff --check; commit and push without merging or creating a PR.
+
+How the output was used:
+Codex assistance was used to assemble the P-39 server page and CSV download button from the existing dashboard shell, UI kit and API helpers. Lint and typecheck passed; lint reported four pre-existing unused-variable warnings in hotel-dashboard test files. The first build attempt was blocked by sandbox network access to Google Fonts; the same build passed when rerun with network access. `git diff --check` passed. The browser `/kit` inspection and manual app verification could not be performed, and no automated tests were added per repository instructions.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
 Related Requirement: FLT-08 / P-40
 
 Prompt:
