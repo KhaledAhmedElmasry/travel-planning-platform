@@ -1,6 +1,31 @@
 AI PROMPT LOG — Travel Planning & Booking Platform
 Software Project I, Winter 2026
 
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-09 / P-41
+
+Prompt:
+Implement P-41 Cancellation Policy at /airline/cancellation-policy on
+feature/FLT-09-cancellation-policy, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the P-41 specification, and the OpenAPI/backend
+contract exactly. Reuse TiersEditor and the existing airline session/API helpers;
+load cancellationTiers for the authenticated moderator's airline, save the
+complete tier list with PUT /api/airlines/{id}/cancellation-policy using the
+documented { tiers } request, handle validation/loading/error/success states, and
+keep the change isolated to P-41 plus this log. Do not write tests or implement
+another page.
+
+How the output was used:
+Codex assembled the P-41 server page and its page-specific client form, reusing
+the existing DashboardShell, ErrorState, TiersEditor, and API/session utilities.
+The request and response shapes were checked against OpenAPI and the airline
+service. Lint, typecheck, and build results are recorded in the handoff; manual
+browser verification has not been performed.
+================================================
+
 Every team member records the prompts that materially contributed to the project,
 in chronological order, using the format below (project description, section 11).
 Add your entry in the same pull request as the work it relates to.
