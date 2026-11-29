@@ -316,3 +316,20 @@ test("discarding unsaved edits restores the saved profile without saving", () =>
   expect(screen.getByText("Pool")).toBeDefined();
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+// source: Excel GEN-16 error states and recovery options (network failure); team leader 29 Nov (the message shape)
+test("a network failure shows an error, keeps the typed values and lets the moderator save again", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  renderForm();
+
+  fireEvent.change(screen.getByRole("textbox", { name: /hotel name/i }), { target: { value: "Nile Palace" } });
+  const button = screen.getByRole("button", { name: /save/i }) as HTMLButtonElement;
+  fireEvent.click(button);
+
+  await waitFor(() =>
+    expect(toast.error.mock.calls).toEqual([["We couldn't save the hotel profile. Check your connection and try again."]]),
+  );
+  expect((screen.getByRole("textbox", { name: /hotel name/i }) as HTMLInputElement).value).toBe("Nile Palace");
+  expect(router.refresh).not.toHaveBeenCalled();
+  await waitFor(() => expect(button.disabled).toBe(false));
+});

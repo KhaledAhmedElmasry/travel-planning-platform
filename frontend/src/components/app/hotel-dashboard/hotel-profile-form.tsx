@@ -197,7 +197,10 @@ export function HotelProfileForm({ hotel, countries, initialCities }: Props) {
       toast.success("Hotel saved");
       router.refresh();
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
+      if (!(err instanceof ApiError)) {
+        toast.error("We couldn't save the hotel profile. Check your connection and try again.");
+        return;
+      }
       const mapped = fieldErrorMap(err.body);
       if (err.status === 400 && /photo/i.test(err.message) && !mapped.photos) mapped.photos = err.message;
       setErrors({ message: err.message, fields: mapped });

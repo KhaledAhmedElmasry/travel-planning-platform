@@ -150,3 +150,18 @@ test("unblocking a blocked range sends unblock with its dates", async () => {
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dates unblocked"));
   expect(sent(fetchMock)).toEqual([["PATCH", URL_, { action: "unblock", from: "2027-03-12", to: "2027-03-12" }]]);
 });
+
+// source: Excel GEN-16 error states and recovery options (network failure); team leader 29 Nov (the message shape)
+test("a network failure shows an error, keeps the chosen dates and lets the moderator try again", async () => {
+  setup(EMPTY).mockRejectedValue(new TypeError("Failed to fetch"));
+  await pickNights(/March 5th, 2027/, /March 8th, 2027/);
+  const button = screen.getByRole("button", { name: "Add dates" }) as HTMLButtonElement;
+  fireEvent.click(button);
+
+  await waitFor(() =>
+    expect(toast.error.mock.calls).toEqual([["We couldn't save the change. Check your connection and try again."]]),
+  );
+  expect(screen.getByRole("button", { name: /^nights/i }).textContent).toContain("Fri, 5 Mar 2027 – Mon, 8 Mar 2027");
+  expect(refresh).not.toHaveBeenCalled();
+  await waitFor(() => expect(button.disabled).toBe(false));
+});

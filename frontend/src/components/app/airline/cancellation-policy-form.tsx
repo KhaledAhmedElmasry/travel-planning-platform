@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FormErrorSummary } from "@/components/app/form-error-summary";
+import { keepRowErrors } from "@/components/app/tier-row-errors";
 import { TiersEditor, validateTiers, type Tier } from "@/components/app/tiers-editor";
 import { Button } from "@/components/ui/button";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -26,16 +27,6 @@ function mapBackendErrors(fields: Record<string, string>) {
     else top[field] = message;
   }
   return { top, rows };
-}
-
-/** After a change: every error stays with its own tier; a changed or removed tier loses its error. */
-function keepRowErrors(rows: Record<number, string>, before: Tier[], after: Tier[]) {
-  const kept: Record<number, string> = {};
-  for (const [row, message] of Object.entries(rows)) {
-    const index = after.indexOf(before[Number(row)]);
-    if (index >= 0) kept[index] = message;
-  }
-  return kept;
 }
 
 export function CancellationPolicyForm({
