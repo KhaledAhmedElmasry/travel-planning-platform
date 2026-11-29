@@ -78,6 +78,8 @@ export function DateRangePicker({
           defaultMonth={range?.from ?? minDate}
           disabled={disabled}
           min={minNights}
+          // One-day ranges (minNights 0): the first click only starts the range, so the picker stays open.
+          resetOnSelect={minNights === 0}
           onSelect={(next) => {
             const from = next?.from ? toDateString(next.from) : undefined;
             const to = next?.to ? toDateString(next.to) : undefined;

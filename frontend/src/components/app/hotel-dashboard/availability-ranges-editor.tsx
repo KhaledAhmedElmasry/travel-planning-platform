@@ -67,8 +67,8 @@ const ACTIONS: { value: Kind; label: string; hint: string; done: string; button:
 
 function describe(range: Range): string {
   const nights = nightsBetween(range.from, range.to) + 1;
-  const when = range.from === range.to ? formatDay(range.from) : `${formatDay(range.from)} â€“ ${formatDay(range.to)}`;
-  return `${when} Â· ${nights} ${nights === 1 ? "night" : "nights"}`;
+  const when = range.from === range.to ? formatDay(range.from) : `${formatDay(range.from)} – ${formatDay(range.to)}`;
+  return `${when} · ${nights} ${nights === 1 ? "night" : "nights"}`;
 }
 
 function RangeList({
