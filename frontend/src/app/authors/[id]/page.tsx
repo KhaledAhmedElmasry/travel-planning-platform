@@ -7,19 +7,19 @@
 // Built (28 Nov): name, join date (AuthorHeader), published posts and public itineraries, each paginated on its
 // own (BLG-12, GEN-05), empty states (GEN-04). The backend is called WITHOUT cookies and cached with the tag
 // author:<id>, which the backend refreshes when the author's posts or itineraries change or the author is
-// deactivated (B5); page 1 of both lists is cached, later pages are read in the browser (AuthorListsView).
-// Unknown or deactivated author (ACC-12): 404 -> not-found page. Country names from GET /api/countries, also
+// deactivated (B5); page 1 of both lists is cached, later pages are read in the browser (AuthorListsView). The
+// cached HTML holds page 1 of both lists (the Suspense fallback).
+// Unknown or deactivated author (ACC-12): 404 -> not-found.tsx. Country names from GET /api/countries, also
 // WITHOUT cookies (a code is shown when the list can't be read).
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AuthorHeader, type PublicAuthor } from "@/components/app/blog/author-header";
 import { PublicShell } from "@/components/layout/public-shell";
-import { Skeleton } from "@/components/ui/skeleton";
 import { allPages } from "@/lib/all-pages";
 import { ISR_REVALIDATE_SECONDS, authorTag } from "@/lib/cache-tags";
 import { BACKEND_URL } from "@/lib/server/backend";
-import { AuthorListsView, type AuthorLists } from "./author-lists";
+import { AuthorListsContent, AuthorListsView, type AuthorLists } from "./author-lists";
 
 export const revalidate = 60; // = ISR_REVALIDATE_SECONDS (Next.js needs a literal here)
 
@@ -33,7 +33,8 @@ type AuthorPage = AuthorLists & { author: PublicAuthor };
 type Country = { code: string; name: string };
 
 /** The author page (page 1 of both lists), or null (404). Shared by the page and its metadata (React cache). */
-const loadAuthor = cache(async (id: string): Promise<AuthorPage | null> => {
+const loadAuthor = cache(async (rawId: string): Promise<AuthorPage | null> => {
+  const id = rawId.toLowerCase(); // the backend accepts uppercase ids; it refreshes the lowercase tag (ACC-12)
   const res = await fetch(`${BACKEND_URL}/api/authors/${encodeURIComponent(id)}`, {
     next: { revalidate: ISR_REVALIDATE_SECONDS, tags: [authorTag(id)] },
   });
@@ -73,17 +74,20 @@ export default async function Page({ params }: Props) {
   const { id } = await params;
   const [data, countryNames] = await Promise.all([loadAuthor(id), loadCountryNames()]);
   if (!data) notFound();
+  const lists = {
+    authorId: data.author.id,
+    initial: { posts: data.posts, itineraries: data.itineraries },
+    countryNames,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
 
   return (
     <PublicShell>
       <AuthorHeader author={data.author} postCount={data.posts.total} itineraryCount={data.itineraries.total} />
-      {/* The lists read ?postsPage / ?itinerariesPage in the browser (useSearchParams needs a Suspense boundary). */}
-      <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
-        <AuthorListsView
-          authorId={data.author.id}
-          initial={{ posts: data.posts, itineraries: data.itineraries }}
-          countryNames={countryNames}
-        />
+      {/* The lists read ?postsPage / ?itinerariesPage in the browser (useSearchParams needs a Suspense boundary);
+          the fallback is what the cached HTML holds: page 1 of both lists. */}
+      <Suspense fallback={<AuthorListsContent {...lists} />}>
+        <AuthorListsView {...lists} />
       </Suspense>
     </PublicShell>
   );

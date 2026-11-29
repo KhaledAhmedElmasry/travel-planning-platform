@@ -28,6 +28,15 @@ test("the card shows title, author, date and excerpt", () => {
   expect(within(card).getByText("A week by the river.")).toBeDefined();
 });
 
+// source: team leader 29 Nov 2026 (heading order): h2 on /blog, h3 below a list's own h2 (P-32)
+test("the title is an h2 unless the page asks for an h3", () => {
+  const { unmount } = render(<PostCard post={POST} />);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Three days in Aswan");
+  unmount();
+  render(<PostCard post={POST} heading="h3" />);
+  expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Three days in Aswan");
+});
+
 // source: Excel BLG-02 "open a post page" (route app/blog/[id]); BLG-12 "a public author page" (route app/authors/[id])
 test("the title opens the post and the author opens the author page", () => {
   render(<PostCard post={POST} />);

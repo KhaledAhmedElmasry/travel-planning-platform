@@ -36,7 +36,7 @@ export function AuthorHeader({ author, postCount, itineraryCount }: AuthorHeader
         <AvatarFallback className="bg-muted text-xl font-semibold text-link">{initials(author.name)}</AvatarFallback>
       </Avatar>
       <div className="grid min-w-0 gap-1">
-        <h1 className="text-3xl font-bold tracking-tight break-words">{author.name}</h1>
+        <h1 className="text-3xl font-bold tracking-tight wrap-anywhere">{author.name}</h1>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <CalendarIcon className="size-4" aria-hidden="true" />
