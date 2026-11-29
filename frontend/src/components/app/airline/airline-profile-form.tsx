@@ -141,9 +141,9 @@ export function AirlineProfileForm({ initial }: { initial: AirlineProfile }) {
         )}
       </div>
       <FormField
-        label="Replace logo"
+        label={saved.logoUrl ? "Replace logo" : "Logo"}
         name="logo"
-        hint="JPG or PNG, up to 5 MB. A selected logo replaces the current logo when saved."
+        hint={`JPG or PNG, up to 5 MB.${saved.logoUrl ? " A selected logo replaces the current logo when saved." : ""}`}
         error={errors?.fields.logo}
       >
         <ImageUploader

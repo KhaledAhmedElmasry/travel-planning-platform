@@ -1,6 +1,25 @@
 AI PROMPT LOG — Travel Planning & Booking Platform
 Software Project I, Winter 2026
 
+Every team member records the prompts that materially contributed to the project,
+in chronological order, using the format below (project description, section 11).
+Add your entry in the same pull request as the work it relates to.
+
+Entry format (copy this for each new entry):
+
+================================================
+Date: YYYY-MM-DD
+Student: <Full name>
+Tool: <ChatGPT / Claude / Copilot / Gemini / ...>
+Related Requirement: <e.g. FLT-22>
+
+Prompt:
+<the prompt, or a summary of the important prompts in a multi-turn conversation>
+
+How the output was used:
+<what you used, what you changed, and how you verified it>
+================================================
+
 ================================================
 Date: 2026-11-29
 Student: Ibrahim Alalamy
@@ -26,25 +45,6 @@ OpenAPI, the airline DTO/upload validator, and issues #14 and #87. Lint and
 typecheck passed (lint reported four warnings in existing hotel test files); the
 build was blocked by the Google Fonts network fetch in next/font. Manual browser
 verification has not been performed.
-================================================
-
-Every team member records the prompts that materially contributed to the project,
-in chronological order, using the format below (project description, section 11).
-Add your entry in the same pull request as the work it relates to.
-
-Entry format (copy this for each new entry):
-
-================================================
-Date: YYYY-MM-DD
-Student: <Full name>
-Tool: <ChatGPT / Claude / Copilot / Gemini / ...>
-Related Requirement: <e.g. FLT-22>
-
-Prompt:
-<the prompt, or a summary of the important prompts in a multi-turn conversation>
-
-How the output was used:
-<what you used, what you changed, and how you verified it>
 ================================================
 
 ================================================

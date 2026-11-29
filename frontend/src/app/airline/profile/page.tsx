@@ -6,10 +6,13 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-35). Use a shell and kit components (frontend/README.md).
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AirlineDeactivated } from "@/components/app/airline/airline-deactivated";
 import { AirlineProfileForm, type AirlineProfile } from "@/components/app/airline/airline-profile-form";
 import { backendJson } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
@@ -27,21 +30,21 @@ async function ProfileData({ airlineId }: { airlineId: string }) {
 
   if (loadFailed) {
     return (
-      <ErrorState
-        title="Unable to load airline profile"
-        message="We couldn't load the airline profile. Check your connection and try again."
-      />
+      <>
+        <ErrorState
+          title="Unable to load airline profile"
+          message="We couldn't load the airline profile. Check your connection and try again."
+        />
+        <div className="mt-2 flex justify-center">
+          <Button asChild variant="outline">
+            <Link href="/airline/profile">Try again</Link>
+          </Button>
+        </div>
+      </>
     );
   }
 
-  if (!airline) {
-    return (
-      <ErrorState
-        title="Airline profile unavailable"
-        message="The airline could not be found or is no longer active."
-      />
-    );
-  }
+  if (!airline) return <AirlineDeactivated />;
 
   return <AirlineProfileForm initial={airline} />;
 }
