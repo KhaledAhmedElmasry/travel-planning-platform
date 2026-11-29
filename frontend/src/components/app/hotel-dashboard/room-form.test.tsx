@@ -169,3 +169,9 @@ test("editing a room to a price per night of 0 is refused before sending", () =>
   expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.getByLabelText(/price per night/i).getAttribute("aria-invalid")).toBe("true");
 });
+
+// source: user decision 29 Nov, real middle dot
+test("editing a room shows its type, a real middle dot, and that number and type cannot be changed", () => {
+  render(<RoomForm hotelId="h1" room={ROOM} onDone={vi.fn()} onCancel={vi.fn()} />);
+  expect(screen.getByText("Deluxe double · number and type cannot be changed")).toBeTruthy();
+});

@@ -135,7 +135,7 @@ export function RoomForm({ hotelId, room, currency, onDone, onCancel }: RoomForm
       {room ? (
         <div className="grid gap-1">
           <p className="text-sm font-medium text-foreground">Room {room.roomNumber}</p>
-          <p className="text-sm text-muted-foreground">{room.type} Â· number and type cannot be changed</p>
+          <p className="text-sm text-muted-foreground">{room.type} · number and type cannot be changed</p>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
