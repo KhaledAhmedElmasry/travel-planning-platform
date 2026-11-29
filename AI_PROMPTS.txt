@@ -2487,3 +2487,31 @@ Next T4 part in its own pull request: P-32 public author page (/authors/[id]) wi
 How the output was used:
 Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
 ================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-04 / FLT-05 / FLT-06 / FLT-30 (P-38)
+
+Prompt:
+Implement P-38 Manage Flight on feature/FLT-04-manage-flight. Follow AGENTS.md,
+frontend/README.md, the P-38 specification, OpenAPI and backend DTO/service behavior.
+Modify only the P-38 page, cabins-editor.tsx and AI_PROMPTS.txt. Use the existing
+FlightForm without changing it; identify a flight through public details then
+the authenticated airline's paginated flight list, use hasBookings to lock route
+selectors, and handle stale 409 conflicts. Add/edit the four documented cabin
+classes with exact validation and integer-cent prices, and cancel Scheduled
+flights only after a confirmation that explains refunds, released holds and
+passenger notifications. Display status, loading/empty/error/success states,
+keep non-Scheduled flights read-only, and do not add cabin deletion, tests,
+dependencies, backend/API changes or unrelated files. Run frontend lint,
+typecheck, build and git diff --check; report actual results and manual checks.
+
+How the output was used:
+Used Codex to implement the P-38 server-rendered flight page and its cabin and
+cancellation controls using existing APIs and UI components. The shared
+FlightForm was not modified. Frontend lint passed with four existing unused-
+variable warnings in hotel-dashboard tests; typecheck, production build, and
+git diff --check passed. No automated or manual browser tests were run.
+================================================
