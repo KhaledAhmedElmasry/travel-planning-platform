@@ -1,15 +1,20 @@
 // P-46 hotel policies form (HTL-09 check-in / check-out times, HTL-10 cancellation tiers).
-// Faked: fetch (backend) and the Next.js router.
+// Faked: fetch (backend), the Next.js router and the toasts.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 import { PoliciesForm, type HotelPolicies } from "./policies-form";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
+  toast.success.mockReset();
+  toast.error.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -214,4 +219,112 @@ test("Discard changes puts back the saved times and tiers without saving", () =>
   expect((screen.getByLabelText(/Check-in time/) as HTMLInputElement).value).toBe("14:00");
   expect(days().map((input) => input.value)).toEqual(["7", "2"]);
   expect(refunds().map((input) => input.value)).toEqual(["100", "50"]);
+});
+
+const removeTier = (tierDays: number) => fireEvent.click(screen.getByRole("button", { name: `Remove tier ${tierDays} days` }));
+const rowError = (input: HTMLInputElement) => {
+  const id = input.getAttribute("aria-describedby");
+  return id ? document.getElementById(id)!.textContent : null;
+};
+const REFUND_ERROR = "Refund must be a whole number from 0 to 100%.";
+
+// source: Excel GEN-16 error states and recovery options (network failure); team leader 29 Nov (the message)
+test("a network failure shows an error, keeps the typed values and lets the moderator save again", async () => {
+  fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+  renderForm();
+
+  fireEvent.change(screen.getByLabelText(/Check-in time/), { target: { value: "16:00" } });
+  fireEvent.change(refunds()[1], { target: { value: "25" } });
+  save();
+
+  await waitFor(() =>
+    expect(toast.error.mock.calls).toEqual([["We couldn't save the hotel policies. Check your connection and try again."]]),
+  );
+  expect((screen.getByLabelText(/Check-in time/) as HTMLInputElement).value).toBe("16:00");
+  expect(refunds().map((input) => input.value)).toEqual(["100", "25"]);
+  expect(toast.success).not.toHaveBeenCalled();
+  const button = screen.getByRole("button", { name: "Save policies" }) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+});
+
+// source: Excel GEN-02 (a backend answer stays in the form, not in the network message)
+test("a backend refusal shows only the backend's message", async () => {
+  fetchMock.mockResolvedValue(
+    json(403, { statusCode: 403, error: "Forbidden", message: "Not the moderator of this hotel.", path: "/", timestamp: "2026-11-29T10:00:00.000Z" }),
+  );
+  renderForm();
+  save();
+
+  expect((await screen.findByRole("alert")).textContent).toBe("Not the moderator of this hotel.");
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+// source: Excel GEN-16 "clear feedback ... error states" (the row can be far above the Save button)
+test("when only tiers are wrong the error summary is shown and takes the focus", () => {
+  renderForm();
+  fireEvent.change(days()[1], { target: { value: "-1" } });
+  save();
+
+  expect(screen.queryByRole("alert")?.textContent).toBe("Please fix the highlighted fields.");
+  expect(document.activeElement).toBe(screen.getByRole("alert"));
+});
+
+// source: Excel GEN-16 (no request to fix fields when none is highlighted any more)
+test("the summary of tier errors disappears with the last tier error", () => {
+  renderForm();
+  fireEvent.change(refunds()[0], { target: { value: "101" } });
+  save();
+  fireEvent.change(refunds()[0], { target: { value: "100" } });
+
+  expect(rowError(refunds()[0])).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// source: Excel GEN-16 (an error belongs to the tier that caused it)
+test("removing the tier with the error does not move the error to another tier", () => {
+  renderForm();
+  fireEvent.change(refunds()[0], { target: { value: "101" } });
+  save();
+  expect(rowError(refunds()[0])).toBe(REFUND_ERROR);
+  removeTier(7);
+
+  expect(days().map((input) => input.value)).toEqual(["2"]);
+  expect(rowError(refunds()[0])).toBeNull();
+});
+
+// source: Excel GEN-16 (an error belongs to the tier that caused it)
+test("removing a tier keeps the error of another tier on that tier", () => {
+  renderForm();
+  fireEvent.change(refunds()[1], { target: { value: "101" } });
+  save();
+  removeTier(7);
+
+  expect(refunds().map((input) => input.value)).toEqual(["101"]);
+  expect(rowError(refunds()[0])).toBe(REFUND_ERROR);
+});
+
+// source: Excel GEN-16 "understandable error messages" (the corrected tier is not marked wrong any more)
+test("editing a tier removes only its own error", () => {
+  renderForm();
+  fireEvent.change(refunds()[0], { target: { value: "101" } });
+  fireEvent.change(refunds()[1], { target: { value: "102" } });
+  save();
+  fireEvent.change(refunds()[0], { target: { value: "90" } });
+
+  expect(rowError(refunds()[0])).toBeNull();
+  expect(rowError(refunds()[1])).toBe(REFUND_ERROR);
+});
+
+// source: Excel GEN-16 "prevent common input errors" (typing is not interrupted while a time is still wrong)
+test("correcting the last wrong tier keeps the focus in its field while a time error stays", () => {
+  renderForm();
+  fireEvent.change(screen.getByLabelText(/Check-in time/), { target: { value: "" } });
+  fireEvent.change(refunds()[0], { target: { value: "101" } });
+  save();
+  refunds()[0].focus();
+  fireEvent.change(refunds()[0], { target: { value: "90" } });
+
+  expect(rowError(refunds()[0])).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("Enter the check-in time, for example 14:00.");
+  expect(document.activeElement).toBe(refunds()[0]);
 });
