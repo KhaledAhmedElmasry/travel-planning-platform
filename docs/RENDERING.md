@@ -108,7 +108,7 @@ Build symbols: `○` static, `●` static with `generateStaticParams`, `ƒ` dyna
 | `/airline/profile` | P-35 My airline | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
 | `/authors/[id]` | P-32 Author | built | ISR / Static | §9 "Public Author Page" | ● static (SSG) |
 | `/blog` | P-29 Blog | stub | Dynamic SSR | §9 "Blog Listing / Search" | ○ static |
-| `/blog/[id]` | P-30 Post | stub | ISR / Static + Client Components | §9 "Published Blog Post" + "Likes and Comments" | ƒ dynamic |
+| `/blog/[id]` | P-30 Post | built | ISR / Static + Client Components | §9 "Published Blog Post" + "Likes and Comments" | ● static (SSG) |
 | `/blog/tags/[tag]` | P-31 Posts by tag | built | Dynamic SSR | §9 "Blog Listing / Search" | ƒ dynamic |
 | `/bookings` | P-20, P-22 My bookings | built | Dynamic SSR | §9 "User Booking Pages" | ƒ dynamic |
 | `/bookings/flights/[id]` | P-21 Flight booking details | built | Dynamic SSR | §9 "User Booking Pages"; cancel / change-flight / seat dialogs are Client Components | ƒ dynamic |
