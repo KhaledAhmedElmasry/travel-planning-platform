@@ -75,3 +75,12 @@ test("zero likes and comments are shown as 0", () => {
   render(<PostCard post={{ ...POST, likeCount: 0, commentCount: 0 }} />);
   expect(screen.getAllByText("0")).toHaveLength(2);
 });
+
+// source: Excel BLG-08 "max 30 characters each"; team leader 29 Nov 2026: a 30-character unbroken tag must not overflow a
+// phone (jsdom has no layout: this only checks the classes that let the badge wrap)
+test("a tag without spaces can wrap inside its badge", () => {
+  render(<PostCard post={{ ...POST, tags: ["W".repeat(30)] }} />);
+  const classes = screen.getByRole("link", { name: `#${"W".repeat(30)}` }).classList;
+  expect(classes.contains("wrap-anywhere")).toBe(true);
+  expect(classes.contains("whitespace-nowrap")).toBe(false);
+});
