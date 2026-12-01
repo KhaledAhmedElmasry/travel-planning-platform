@@ -7,6 +7,7 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md sections 3 and 6. Build it from kit parts (design-system/yallaway/MASTER.md 6.2).
 // New post:  <PostEditor itineraries={mine} />
 // Edit post: <PostEditor post={post} itineraries={mine} />
+// From an itinerary: <PostEditor itineraries={mine} itineraryId={id} /> preselects it when it is one of `mine`.
 // Title (required, max 200), body (required), up to 5 tags of max 30 characters (BLG-08), up to 5 JPG/PNG
 // images of max 5 MB (BLG-10, GEN-08), and (Bonus BLG-13) an attached itinerary. Buttons: Publish, Save as
 // draft, Cancel, and Delete with a confirmation when editing (BLG-04, GEN-03).
@@ -101,11 +102,13 @@ type PostEditorProps = {
   post?: EditablePost;
   /** The author's itineraries for the BLG-13 picker; null when they couldn't be loaded. */
   itineraries: ItinerarySummary[] | null;
+  /** New post only: the itinerary to preselect (the post is written from it). Ignored unless it is in `itineraries`. */
+  itineraryId?: string;
   /** For tests; defaults to router.push. */
   navigate?: (path: string) => void;
 };
 
-export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
+export function PostEditor({ post, itineraries, itineraryId, navigate }: PostEditorProps) {
   const router = useRouter();
   const go = navigate ?? ((path: string) => router.push(path));
   const editing = post !== undefined;
@@ -114,7 +117,8 @@ export function PostEditor({ post, itineraries, navigate }: PostEditorProps) {
   const [title, setTitle] = useState(post?.title ?? "");
   const [body, setBody] = useState(post?.body ?? "");
   const [tags, setTags] = useState<string[]>(post?.tags ?? []);
-  const [itinerary, setItinerary] = useState(noChange);
+  const preselect = !editing && itineraries?.some((it) => it.id === itineraryId);
+  const [itinerary, setItinerary] = useState(preselect && itineraryId ? itineraryId : noChange);
   const [errors, setErrors] = useState<Errors>({});
   const [message, setMessage] = useState<string | undefined>();
   const [saving, setSaving] = useState<PostStatus | null>(null);

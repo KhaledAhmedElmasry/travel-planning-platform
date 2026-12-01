@@ -411,3 +411,68 @@ test("keeping the current itinerary sends no itinerary request", async () => {
   await saved();
   expect(net.keys()).toEqual(["PATCH /api/posts/p1"]);
 });
+
+// ---- preselected itinerary (1 Dec) ----
+
+const itinerarySelect = () => screen.getByRole("combobox", { name: /itinerary/i });
+
+// source: Khaled decision 1 Dec 2026: "when a user writes a post from an itinerary, the post editor (P-34,
+// /my/posts/new) must preselect that attached itinerary"; Excel BLG-13 "attach an itinerary to a post";
+// openapi PATCH /api/posts/{id}/itinerary { itineraryId }
+test("a new post opened from one of the author's itineraries has it preselected and attaches it", async () => {
+  const net = stubFetch();
+  render(<PostEditor itineraries={ITINERARIES} itineraryId="it1" />);
+  expect(itinerarySelect().textContent).toContain("Nile trip");
+  fill();
+  publish();
+  await saved();
+  expect(net.keys()).toEqual(["POST /api/posts", "PATCH /api/posts/p9/itinerary"]);
+  expect(net.bodyOf("PATCH /api/posts/p9/itinerary")).toEqual({ itineraryId: "it1" });
+});
+
+// source: Khaled decision 1 Dec 2026 (preselect "that attached itinerary"); Excel BLG-13 actor "Registered User",
+// "an author ... attach an itinerary"; openapi PATCH /api/posts/{id}/itinerary "Access: the author, with one of
+// their own itineraries". An id that is not one of the author's itineraries leaves the select empty.
+test("an id that is not one of the author's itineraries is not preselected and nothing is attached", async () => {
+  const net = stubFetch();
+  render(<PostEditor itineraries={ITINERARIES} itineraryId="someone-elses" />);
+  expect(itinerarySelect().textContent).toBe("No itinerary");
+  fill();
+  publish();
+  await saved();
+  expect(net.keys()).toEqual(["POST /api/posts"]);
+});
+
+// source: Khaled decision 1 Dec 2026; openapi PATCH /api/posts/{id}/itinerary "one of their own itineraries"
+// (when the author's itineraries couldn't be loaded, none is known to be theirs)
+test("when the author's itineraries couldn't be loaded, nothing is preselected or attached", async () => {
+  const net = stubFetch();
+  render(<PostEditor itineraries={null} itineraryId="it1" />);
+  expect(itinerarySelect().textContent).toBe("No itinerary");
+  fill();
+  publish();
+  await saved();
+  expect(net.keys()).toEqual(["POST /api/posts"]);
+});
+
+// source: Khaled decision 1 Dec 2026 (the preselection is P-34 /my/posts/new only); user decision 29 Nov (#362):
+// an existing post keeps its itinerary unless another choice is made
+test("editing a post ignores the itinerary id and keeps the current itinerary", async () => {
+  const net = stubFetch();
+  render(<PostEditor post={POST} itineraries={ITINERARIES} itineraryId="it1" />);
+  expect(itinerarySelect().textContent).toBe("Keep the current itinerary");
+  saveDraft();
+  await saved();
+  expect(net.keys()).toEqual(["PATCH /api/posts/p1"]);
+});
+
+// source: Khaled decision 1 Dec 2026; Excel BLG-13 (attaching is the author's choice, the itinerary is optional)
+test("the preselected itinerary can be cleared, and then nothing is attached", async () => {
+  const net = stubFetch();
+  render(<PostEditor itineraries={ITINERARIES} itineraryId="it1" />);
+  await pick(/^no itinerary$/i);
+  fill();
+  publish();
+  await saved();
+  expect(net.keys()).toEqual(["POST /api/posts"]);
+});
