@@ -13,6 +13,8 @@
 //   - 1 paid flight (DA201) + 1 paid stay (Demo Hotel London) for demo.user, paid with Stripe's test
 //     card; the script starts `stripe listen` itself (needs the Stripe CLI + a test STRIPE_SECRET_KEY,
 //     else these two are skipped)
+//   - 2 reviews of Demo Hotel Cairo (REVIEWS) from completed stays of demo.traveler1 and 2 (team leader,
+//     1 Dec 2026), also skipped without Stripe
 // Every account logs in with DEMO_PASSWORD. Moderators set it through the normal first-login password
 // change (ACC-13), so they never have to change it again.
 //
@@ -20,6 +22,10 @@
 // ownership and business rules apply (GEN-13). The database is only READ, to find what already exists:
 // running the script again creates nothing twice. Flights are dated from "today", so running it on a
 // later day adds that day's 6 flights; old ones simply depart.
+// One exception, for the reviews: no API books a stay in the past, and only a Completed stay can be
+// reviewed (HTL-23). So a stay is booked and paid through the API, then its dates and its room-nights
+// are moved into the past in the database, and the app's own completion job completes it (the system
+// tests do the same, test/system/hotels.system-spec.ts HTL-23/24).
 import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import { existsSync } from 'fs';
 import type { Server } from 'http';
@@ -27,9 +33,10 @@ import type { AddressInfo } from 'net';
 import { join } from 'path';
 import { NestFactory } from '@nestjs/core';
 import { getConnectionToken } from '@nestjs/mongoose';
-import type { Connection } from 'mongoose';
+import { Types, type Connection } from 'mongoose';
 import { AppModule } from '../app.module';
 import { configureApp } from '../app.setup';
+import { HotelBookingLifecycleService } from '../hotel-bookings/hotel-booking-lifecycle.service';
 
 export interface SeedDemoOptions {
   baseUrl: string;
@@ -39,6 +46,8 @@ export interface SeedDemoOptions {
   demoPassword: string;
   /** false: skip the paid bookings (they need the Stripe webhook forwarded to this app). */
   payments?: boolean;
+  /** The app's completion job (HotelBookingLifecycleService.completeStays), run for the reviewed stays. */
+  completeStays: () => Promise<unknown>;
 }
 
 export const DEMO_DOMAIN = '@yallaway.local';
@@ -154,6 +163,25 @@ const ROOMS = [
     pricePerNight: 20000,
   },
 ];
+// HTL-23: rating 1-5 and a review of at most 1000 characters, one per Completed stay. Created in this
+// order, so the API lists traveler2's first (HTL-24, newest first). `stayDaysAgo`: the check-in of the
+// one-night stay, in days before today.
+const REVIEWED_HOTEL = 'Demo Hotel Cairo';
+const REVIEWS = [
+  {
+    by: 'demo.traveler1',
+    stayDaysAgo: 10,
+    rating: 5,
+    text: 'Demo review: quiet rooms and a friendly front desk.',
+  },
+  {
+    by: 'demo.traveler2',
+    stayDaysAgo: 6,
+    rating: 4,
+    text: 'Demo review: a good stay, and breakfast could start earlier.',
+  },
+];
+const DAY_MS = 86_400_000;
 const TIERS = [
   { daysBefore: 14, refundPercentage: 100 },
   { daysBefore: 7, refundPercentage: 50 },
@@ -1023,10 +1051,14 @@ export async function seedDemo(options: SeedDemoOptions): Promise<string[]> {
       .items;
     return items.some((b) => b.status === 'confirmed');
   };
-  async function payAndWait(kind: 'flight' | 'hotel', bookingId: string) {
+  async function payAndWait(
+    kind: 'flight' | 'hotel',
+    bookingId: string,
+    payer = user,
+  ) {
     const path = kind === 'flight' ? 'flight-bookings' : 'hotel-bookings';
     expectStatus(
-      await user.send(
+      await payer.send(
         'POST',
         `/api/bookings/${kind}/${bookingId}/accept-policies`,
         { accepted: true },
@@ -1035,7 +1067,7 @@ export async function seedDemo(options: SeedDemoOptions): Promise<string[]> {
       `accept ${kind} policies`,
     );
     expectStatus(
-      await user.send('POST', '/api/payments', {
+      await payer.send('POST', '/api/payments', {
         bookingType: kind,
         bookingId,
         paymentMethodId: 'pm_card_visa',
@@ -1044,7 +1076,7 @@ export async function seedDemo(options: SeedDemoOptions): Promise<string[]> {
       `pay ${kind} booking`,
     );
     for (let i = 0; i < 90; i++) {
-      const res = await user.send('GET', `/api/${path}/${bookingId}`);
+      const res = await payer.send('GET', `/api/${path}/${bookingId}`);
       if ((JSON.parse(res.text) as { status: string }).status === 'confirmed')
         return;
       await new Promise((r) => setTimeout(r, 1000));
@@ -1094,6 +1126,91 @@ export async function seedDemo(options: SeedDemoOptions): Promise<string[]> {
     expectStatus(booking, [201], 'book Demo Hotel London');
     await payAndWait('hotel', (JSON.parse(booking.text) as { id: string }).id);
     log.push('created: paid stay at Demo Hotel London for demo.user');
+  }
+
+  // 10. Reviews of Demo Hotel Cairo from completed stays (HTL-23, HTL-24; team leader, 1 Dec 2026).
+  const reviewed = await db
+    .collection('hotels')
+    .findOne({ name: REVIEWED_HOTEL });
+  const reviewedId = String(reviewed!._id);
+  for (const r of REVIEWS) {
+    const userId = await userIdOf(r.by);
+    if (
+      await db
+        .collection('reviews')
+        .findOne({ user: userId, hotel: reviewed!._id })
+    ) {
+      log.push(`exists: review of ${REVIEWED_HOTEL} by ${r.by}`);
+      continue;
+    }
+    const reviewer = as(r.by);
+    // A completed stay left by an earlier run that stopped before the review, else a new one.
+    let stay = await db.collection('hotelbookings').findOne({
+      userId,
+      hotelId: reviewed!._id,
+      status: 'completed',
+    });
+    if (!stay) {
+      // The first free night in the hotel's bookable range (other runs and e2e tests may hold rooms).
+      let bookingId: Types.ObjectId | undefined;
+      for (let offset = 30; !bookingId && offset < 60; offset++) {
+        const res = await reviewer.send(
+          'GET',
+          `/api/hotels/${reviewedId}/rooms/available?checkIn=${day(offset)}&checkOut=${day(offset + 1)}&page=1`,
+        );
+        expectStatus(res, [200], `free rooms of ${REVIEWED_HOTEL}`);
+        const free = (JSON.parse(res.text) as { items: { id: string }[] })
+          .items;
+        if (free.length === 0) continue;
+        const booking = await reviewer.send('POST', '/api/hotel-bookings', {
+          hotelId: reviewedId,
+          checkIn: day(offset),
+          checkOut: day(offset + 1),
+          rooms: [{ roomId: free[0].id, adults: 1 }],
+        });
+        expectStatus(booking, [201], `book ${REVIEWED_HOTEL} for ${r.by}`);
+        const { id } = JSON.parse(booking.text) as { id: string };
+        await payAndWait('hotel', id, reviewer);
+        // Move the paid stay and its room-nights into the past (see the top of this file).
+        bookingId = new Types.ObjectId(id);
+        const shiftMs = (offset + r.stayDaysAgo) * DAY_MS;
+        await db
+          .collection('roomnights')
+          .updateMany({ bookingId }, [
+            { $set: { night: { $subtract: ['$night', shiftMs] } } },
+          ]);
+        await db.collection('hotelbookings').updateOne({ _id: bookingId }, [
+          {
+            $set: {
+              checkIn: { $subtract: ['$checkIn', shiftMs] },
+              checkOut: { $subtract: ['$checkOut', shiftMs] },
+            },
+          },
+        ]);
+      }
+      if (!bookingId) {
+        throw new Error(
+          `${REVIEWED_HOTEL} has no free night in its bookable range for ${r.by}.`,
+        );
+      }
+      await options.completeStays();
+      stay = await db
+        .collection('hotelbookings')
+        .findOne({ _id: bookingId, status: 'completed' });
+      if (!stay) {
+        throw new Error(`The demo stay of ${r.by} did not become Completed.`);
+      }
+    }
+    expectStatus(
+      await reviewer.send(
+        'POST',
+        `/api/hotel-bookings/${String(stay._id)}/review`,
+        { rating: r.rating, text: r.text },
+      ),
+      [201],
+      `review ${REVIEWED_HOTEL} by ${r.by}`,
+    );
+    log.push(`created: review of ${REVIEWED_HOTEL} by ${r.by}`);
   }
   return log;
 }
@@ -1151,6 +1268,8 @@ if (require.main === module) {
         adminPassword: process.env.ADMIN_PASSWORD ?? '',
         demoPassword,
         payments: listener !== undefined,
+        completeStays: () =>
+          app.get(HotelBookingLifecycleService).completeStays(),
       });
       console.log(log.join('\n'));
       console.log(

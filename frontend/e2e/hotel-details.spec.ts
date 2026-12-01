@@ -126,6 +126,26 @@ test("the reviews section shows the rating summary and the reviews in API order,
   else await expect(section.locator("article")).toContainText(reviews.items.map((r) => r.author.name));
 });
 
+// source: Excel HTL-24 - reviews newest first, each with its rating (HTL-23: 1-5) and text; team leader 1 Dec - demo
+// reviews of Demo Hotel Cairo from completed stays; values: seed-demo.ts REVIEWS (traveler1 reviewed first, so it is
+// listed after traveler2)
+test("shows the seeded review cards newest first with author, rating and text", async ({ page }) => {
+  const { hotelId } = await freeStay(page.request, 1);
+  await page.goto(`/hotels/${hotelId}`);
+  const cards = page.locator('section[aria-labelledby="hotel-reviews"] article');
+  const two = cards.filter({ hasText: "Demo Traveler Two" });
+  const one = cards.filter({ hasText: "Demo Traveler One" });
+  await expect(two).toHaveCount(1);
+  await expect(one).toHaveCount(1);
+  await expect(two.getByRole("img", { name: "Rated 4 out of 5" })).toBeVisible();
+  await expect(two).toContainText("Demo review: a good stay, and breakfast could start earlier.");
+  await expect(one.getByRole("img", { name: "Rated 5 out of 5" })).toBeVisible();
+  await expect(one).toContainText("Demo review: quiet rooms and a friendly front desk.");
+  const authors = await cards.allTextContents();
+  const at = (name: string) => authors.findIndex((text) => text.includes(name));
+  expect(at("Demo Traveler Two")).toBeLessThan(at("Demo Traveler One"));
+});
+
 // source: Excel ACC-11 - unknown resources are rejected with 404; openapi GET /api/hotels/{id} 404 "Hotel not found";
 // the id is the openapi example id, which no seeded hotel has. Team leader 1 Dec: a real HTTP 404, not a streamed 200
 // (Next.js 16 docs, loading.js "Status codes": notFound() before streaming starts returns 404, with the noindex tag).
