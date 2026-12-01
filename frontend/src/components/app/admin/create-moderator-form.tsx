@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
 import { FormErrorSummary } from "@/components/app/form-error-summary";
+import { providerLabel, type LocationNames, type Provider } from "@/components/app/admin/provider-label";
 import { FormField } from "@/components/app/form-field";
 import { PasswordInput } from "@/components/app/password-input";
 import { Button } from "@/components/ui/button";
@@ -17,10 +18,6 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { fieldErrorMap } from "@/lib/api-error";
 
 type ModeratorRole = "airline_moderator" | "hotel_moderator";
-
-type Provider =
-  | { id: string; type: "airline"; name: string; code: string; active: boolean }
-  | { id: string; type: "hotel"; name: string; cityId: string; countryCode: string; active: boolean };
 
 type ProviderPage = { items: Provider[]; totalPages: number };
 type ProviderState =
@@ -36,17 +33,7 @@ const FIELD_LABELS = {
   temporaryPassword: "Temporary password",
 };
 
-/** code -> name from GET /api/countries and cityId -> name from GET /api/cities (full names, team leader 1 Dec). */
-type Props = { countryNames: Record<string, string>; cityNames: Record<string, string> };
-
-// A name missing from the lists falls back to the raw id, as on the favourites list (team leader 24 Nov).
-function providerLabel(provider: Provider, { countryNames, cityNames }: Props): string {
-  const details =
-    provider.type === "airline"
-      ? provider.code
-      : `${cityNames[provider.cityId] ?? provider.cityId}, ${countryNames[provider.countryCode] ?? provider.countryCode}`;
-  return `${provider.name} (${details})${provider.active ? "" : " (inactive)"}`;
-}
+type Props = LocationNames;
 
 export function CreateModeratorForm({ countryNames, cityNames }: Props) {
   const router = useRouter();
