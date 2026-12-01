@@ -2487,3 +2487,35 @@ Next T4 part in its own pull request: P-32 public author page (/authors/[id]) wi
 How the output was used:
 Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
 ================================================
+
+================================================
+Date: 2026-12-01
+Student: Abdallah Mahmoud Abou Hussein
+Tool: GitHub Copilot
+Related Requirement: ACC-15 / FLT-01 / HTL-01 / GEN-12 (P-50)
+
+Prompt:
+Build P-50 Providers (/admin/providers: ACC-15, FLT-01, HTL-01, GEN-12).
+
+Follow AGENTS.md. Before coding, read only: my handout and spec section P-50 (plus spec section 1), the page header, those requirement rows, the header's endpoints in docs/api/openapi.yaml, frontend/README.md, and the props of the kit components you use. If the spec is not attached, stop and tell me.
+Copy the patterns in app/admin/accounts/page.tsx and accounts-table.tsx. For multipart forms and country/city selects, look at components/app/hotel-dashboard/hotel-profile-form.tsx (read only).
+
+Branch: feature/ACC-15-admin-providers-page from the latest develop.
+Files: app/admin/providers/page.tsx and components/app/admin/providers-table.tsx (create forms go in this component).
+
+- Keep the header comment. Admin only, DashboardShell, Dynamic SSR + Client Components.
+- List: GET /api/admin/providers (type is required: airline | hotel). Optional search, active, hasModerator and page. Keep them in the URL, reset page when a filter changes, use PaginationBar.
+- Deactivate/reactivate: the PATCH endpoints, with ConfirmDialog before both. The deactivate dialog explains that the provider is hidden from search and cannot be booked, existing Confirmed bookings stay valid, and affected parties are notified (spec P-50). The optional reason is at most 500 characters. Handle 404 and 409, then refresh.
+- Create airline: multipart POST /api/airlines with name (max 100), code (^[A-Z0-9]{2,3}$), optional logo (ImageUploader max 1). Handle the 409 duplicate code.
+- Create hotel: multipart POST /api/hotels with name, address, countryCode, cityId, description, starRating (1-5), amenities (one field per item), photos (max 5).
+- ImageUploader: keep the File objects and send them with the create request. Removing a selected file before submit must work; check the component's props for how.
+- Load all pages of reference lists with allPages. Never set the Content-Type header for FormData.
+- Field errors under fields, loading/empty/error/success states, and cancel on both forms.
+
+For the hotel form's cityId, use GET /api/cities: spec section 9 assigns it to the P-50 hotel forms, although the page header omits it.
+Before editing, send me ONE list of everything the spec and API do not answer (default type, columns, whether to ask for a reason, where the create forms appear). Then wait.
+When done: run npm run lint, npm run typecheck and npm run build in frontend/, fix errors in my files only (report any in other files), and draft the AI_PROMPTS.txt entry (Student: Abdallah Mahmoud Abou Hussein, Tool: GitHub Copilot) and the PR text. Do not commit or push until I ask. No tests.
+
+How the output was used:
+Used GitHub Copilot to build the Dynamic SSR admin page and client provider table/create dialogs, applying the clarified default type, columns, reason handling and dialog placement. API request fields and response data follow OpenAPI; selected images remain removable File-backed uploads. Frontend lint passed with four unrelated pre-existing warnings; typecheck, build, and Vitest passed (128 files, 1,253 tests). Backend non-mutating lint, build, and Jest passed (29 suites, 206 tests). No tests were added. Swagger UI loaded and the unauthenticated provider-list request returned the expected 401. Authenticated happy/error scenarios and browser/responsive verification remain outstanding because the local page stayed at login and no admin session was available.
+================================================
