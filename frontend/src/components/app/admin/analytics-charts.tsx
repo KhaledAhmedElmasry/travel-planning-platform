@@ -28,6 +28,14 @@ type AnalyticsChartsProps = {
   total: number;
 };
 
+// Khaled decision 1 Dec 2026: "X to Y", "From X", "Until Y", or "All dates" when no date was chosen.
+function periodLabel({ from, to }: AnalyticsChartsProps["period"]) {
+  if (from && to) return `${from} to ${to}`;
+  if (from) return `From ${from}`;
+  if (to) return `Until ${to}`;
+  return "All dates";
+}
+
 export function AnalyticsCharts({ items, currency, period, totalRevenue, page, total }: AnalyticsChartsProps) {
   const formatBookings = (value: number) => value.toLocaleString("en-US");
   const formatRevenue = (cents: number) => `${formatCents(cents, currency)} ${currency}`;
@@ -71,7 +79,7 @@ export function AnalyticsCharts({ items, currency, period, totalRevenue, page, t
           </thead>
           <tbody>
             <tr className="border-t border-border">
-              <td className="py-2">{period.from || period.to ? `${period.from ?? ""} to ${period.to ?? ""}` : "All dates"}</td>
+              <td className="py-2">{periodLabel(period)}</td>
               <td className="tabular py-2 text-right">{formatRevenue(totalRevenue)}</td>
             </tr>
           </tbody>
