@@ -126,15 +126,26 @@ test("the reviews section shows the rating summary and the reviews in API order,
   else await expect(section.locator("article")).toContainText(reviews.items.map((r) => r.author.name));
 });
 
-// source: Excel ACC-11 - unknown resources answer 404; openapi GET /api/hotels/{id} 404 "Hotel not found";
-// the id is the openapi example id, which no seeded hotel has. Like flight-details.spec.ts, the HTTP status is not
-// checked: hotels/loading.tsx streams the page, and Next.js then answers 200 with a noindex robots tag (notFound docs).
-test("an unknown hotel id shows the not-found page", async ({ page }) => {
+// source: Excel ACC-11 - unknown resources are rejected with 404; openapi GET /api/hotels/{id} 404 "Hotel not found";
+// the id is the openapi example id, which no seeded hotel has. Team leader 1 Dec: a real HTTP 404, not a streamed 200
+// (Next.js 16 docs, loading.js "Status codes": notFound() before streaming starts returns 404, with the noindex tag).
+test("an unknown hotel id answers 404 with the not-found page", async ({ page }) => {
   const id = "665f1c2a9b1e8a00123400a1";
   expect((await page.request.get(`/api/hotels/${id}`)).status()).toBe(404);
-  await page.goto(`/hotels/${id}`);
+  const response = await page.goto(`/hotels/${id}`);
+  expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
   await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Available rooms" })).toHaveCount(0);
+});
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; team leader 1 Dec: a malformed id (the backend
+// answers 400 for it) shows the not-found page, not the error page
+test("a malformed hotel id answers 404 with the not-found page", async ({ page }) => {
+  expect((await page.request.get("/api/hotels/not-a-hotel")).status()).toBe(400);
+  const response = await page.goto("/hotels/not-a-hotel");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Available rooms" })).toHaveCount(0);
 });
 
