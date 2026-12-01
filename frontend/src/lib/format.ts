@@ -14,6 +14,17 @@ export function formatCents(cents: number, currency: string): string {
 }
 
 /**
+ * The amount a moderator types -> integer cents (PAY-04), as the room and baggage forms do.
+ * "30.5" -> 3050, "30,5" -> 3050; null unless it is above 0 with at most 2 decimals.
+ */
+export function amountToCents(value: string): number | null {
+  const text = value.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const cents = Math.round(Number(text) * 100);
+  return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
+}
+
+/**
  * Itinerary budgets are decimals in any supported currency (ITN-14, ITN-18).
  * 1234.5 + "EGP" -> "EGP 1,234.50".
  */

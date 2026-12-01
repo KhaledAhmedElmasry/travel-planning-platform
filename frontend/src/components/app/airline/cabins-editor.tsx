@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, apiFetch } from "@/lib/api";
 import { fieldErrorMap } from "@/lib/api-error";
+import { amountToCents } from "@/lib/format";
 import { toast } from "sonner";
 
 export type FlightCabin = {
@@ -59,7 +60,7 @@ const emptyAddDraft: AddDraft = {
 function draftFor(cabin: FlightCabin): CabinDraft {
   return {
     seats: String(cabin.seats),
-    price: String(cabin.price),
+    price: (cabin.price / 100).toFixed(2),
     freeBags: String(cabin.freeBags),
     maxBagWeightKg: String(cabin.maxBagWeightKg),
   };
@@ -74,18 +75,29 @@ function readWholeNumber(value: string): number | undefined {
 function validateDraft(draft: CabinDraft, bookedAndHeld = 0): FieldErrors {
   const errors: FieldErrors = {};
   const seats = readWholeNumber(draft.seats);
-  const price = readWholeNumber(draft.price);
+  const price = amountToCents(draft.price);
   const freeBags = readWholeNumber(draft.freeBags);
   const weight = Number(draft.maxBagWeightKg);
 
   if (seats === undefined || seats < 1) errors.seats = "Enter a positive whole number of seats.";
   else if (seats < bookedAndHeld) errors.seats = `Enter at least ${bookedAndHeld} seats to cover booked and held seats.`;
-  if (price === undefined || price < 1) errors.price = "Enter a positive whole number of cents.";
+  if (price === null) errors.price = "Enter an amount above 0, with at most 2 decimals.";
   if (freeBags === undefined) errors.freeBags = "Enter a whole number of bags, 0 or more.";
   if (!draft.maxBagWeightKg || !Number.isFinite(weight) || weight <= 0) {
     errors.maxBagWeightKg = "Enter a weight greater than 0 kg.";
   }
   return errors;
+}
+
+/** The fields of the draft that differ from the saved cabin (PATCH sends only these, openapi UpdateCabinRequest). */
+function changedFields(cabin: FlightCabin, draft: CabinDraft): Partial<Record<keyof CabinDraft, number>> {
+  const next = {
+    seats: readWholeNumber(draft.seats),
+    price: amountToCents(draft.price) ?? undefined,
+    freeBags: readWholeNumber(draft.freeBags),
+    maxBagWeightKg: Number(draft.maxBagWeightKg),
+  };
+  return Object.fromEntries(Object.entries(next).filter(([field, value]) => value !== cabin[field as keyof CabinDraft]));
 }
 
 function apiMessage(error: unknown, fallback: string): string {
@@ -155,7 +167,7 @@ export function CabinsEditor({
         json: {
           cabinClass: addDraft.cabinClass,
           seats: readWholeNumber(addDraft.seats),
-          price: readWholeNumber(addDraft.price),
+          price: amountToCents(addDraft.price),
           freeBags: readWholeNumber(addDraft.freeBags),
           maxBagWeightKg: Number(addDraft.maxBagWeightKg),
         },
@@ -182,15 +194,7 @@ export function CabinsEditor({
       return;
     }
 
-    const next = {
-      seats: readWholeNumber(draft.seats)!,
-      price: readWholeNumber(draft.price)!,
-      freeBags: readWholeNumber(draft.freeBags)!,
-      maxBagWeightKg: Number(draft.maxBagWeightKg),
-    };
-    const body = Object.fromEntries(
-      Object.entries(next).filter(([field, value]) => value !== cabin[field as keyof FlightCabin]),
-    );
+    const body = changedFields(cabin, draft);
     if (Object.keys(body).length === 0) return;
 
     markBusy(key, true);
@@ -243,7 +247,7 @@ export function CabinsEditor({
       <div>
         <h2 id="cabins-heading" className="text-xl font-semibold">Cabin categories</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Cabin prices are integer cents in {currency}. Existing bookings keep the fare they originally paid.
+          Prices are in {currency}. Existing bookings keep the fare they originally paid.
         </p>
       </div>
 
@@ -264,12 +268,13 @@ export function CabinsEditor({
             const message = rowMessages[cabin.id];
             const label = CABIN_OPTIONS.find((option) => option.value === cabin.cabinClass)?.label ?? cabin.cabinClass;
             const isBusy = busy.has(cabin.id);
+            const changed = Object.keys(changedFields(cabin, draft)).length > 0;
 
             return (
-              <article key={cabin.id} className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+              <article key={cabin.id} aria-labelledby={`cabin-${cabin.id}-heading`} className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold">{label}</h3>
+                    <h3 id={`cabin-${cabin.id}-heading`} className="font-semibold">{label}</h3>
                     <Price cents={cabin.price} currency={currency} size="sm" />
                   </div>
                   <p className="text-sm text-muted-foreground">
@@ -283,28 +288,35 @@ export function CabinsEditor({
                     <div><dt className="text-muted-foreground">Max weight per bag</dt><dd>{cabin.maxBagWeightKg} kg</dd></div>
                   </dl>
                 ) : (
-                  <>
+                  <form
+                    noValidate
+                    className="grid gap-4"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void updateCabin(cabin);
+                    }}
+                  >
                     {message && <FormErrorSummary errors={errors} labels={FIELD_LABELS} message={message} />}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <FormField label="Total seats" name={`seats-${cabin.id}`} error={errors.seats} hint={`At least ${cabin.bookedSeats + cabin.heldSeats} seats are currently used or held.`}>
+                      <FormField label="Total seats" name="seats" error={errors.seats} hint={`At least ${cabin.bookedSeats + cabin.heldSeats} seats are currently used or held.`}>
                         <Input type="number" inputMode="numeric" min={1} step={1} value={draft.seats} onChange={(event) => updateDraft(cabin.id, "seats", event.target.value)} />
                       </FormField>
-                      <FormField label="Price (integer cents)" name={`price-${cabin.id}`} error={errors.price} hint={`Cents of ${currency}; existing bookings are not repriced.`}>
-                        <Input type="number" inputMode="numeric" min={1} step={1} value={draft.price} onChange={(event) => updateDraft(cabin.id, "price", event.target.value)} />
+                      <FormField label={`Price (${currency})`} name="price" error={errors.price} hint="A new price does not change existing bookings.">
+                        <Input inputMode="decimal" placeholder="250.00" value={draft.price} onChange={(event) => updateDraft(cabin.id, "price", event.target.value)} />
                       </FormField>
-                      <FormField label="Free baggage count" name={`freeBags-${cabin.id}`} error={errors.freeBags}>
+                      <FormField label="Free baggage count" name="freeBags" error={errors.freeBags}>
                         <Input type="number" inputMode="numeric" min={0} step={1} value={draft.freeBags} onChange={(event) => updateDraft(cabin.id, "freeBags", event.target.value)} />
                       </FormField>
-                      <FormField label="Maximum weight per bag (kg)" name={`maxBagWeightKg-${cabin.id}`} error={errors.maxBagWeightKg}>
+                      <FormField label="Maximum weight per bag (kg)" name="maxBagWeightKg" error={errors.maxBagWeightKg}>
                         <Input type="number" inputMode="decimal" min={0} step="any" value={draft.maxBagWeightKg} onChange={(event) => updateDraft(cabin.id, "maxBagWeightKg", event.target.value)} />
                       </FormField>
                     </div>
                     <div className="flex justify-end">
-                      <Button type="button" loading={isBusy} disabled={isBusy} onClick={() => void updateCabin(cabin)}>
+                      <Button type="submit" loading={isBusy} disabled={isBusy || !changed}>
                         Save cabin changes
                       </Button>
                     </div>
-                  </>
+                  </form>
                 )}
               </article>
             );
@@ -313,10 +325,18 @@ export function CabinsEditor({
       )}
 
       {editable && (
-        <div className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+        <form
+          noValidate
+          aria-labelledby="add-cabin-heading"
+          className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void addCabin();
+          }}
+        >
           <div>
-            <h3 className="font-semibold">Add a cabin category</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Each category can be added once. Price is entered in integer cents.</p>
+            <h3 id="add-cabin-heading" className="font-semibold">Add a cabin category</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Each category can be added once.</p>
           </div>
           {addMessage && <FormErrorSummary errors={addErrors} labels={FIELD_LABELS} message={addMessage} />}
           {availableClasses.length === 0 ? (
@@ -335,8 +355,8 @@ export function CabinsEditor({
                 <FormField label="Total seats" name="seats" required error={addErrors.seats}>
                   <Input type="number" inputMode="numeric" min={1} step={1} value={addDraft.seats} onChange={(event) => updateAddDraft("seats", event.target.value)} />
                 </FormField>
-                <FormField label="Price (integer cents)" name="price" required error={addErrors.price} hint={`Cents of ${currency}.`}>
-                  <Input type="number" inputMode="numeric" min={1} step={1} value={addDraft.price} onChange={(event) => updateAddDraft("price", event.target.value)} />
+                <FormField label={`Price (${currency})`} name="price" required error={addErrors.price}>
+                  <Input inputMode="decimal" placeholder="250.00" value={addDraft.price} onChange={(event) => updateAddDraft("price", event.target.value)} />
                 </FormField>
                 <FormField label="Free baggage count" name="freeBags" required error={addErrors.freeBags}>
                   <Input type="number" inputMode="numeric" min={0} step={1} value={addDraft.freeBags} onChange={(event) => updateAddDraft("freeBags", event.target.value)} />
@@ -346,13 +366,13 @@ export function CabinsEditor({
                 </FormField>
               </div>
               <div className="flex justify-end">
-                <Button type="button" loading={busy.has("add")} disabled={busy.has("add")} onClick={() => void addCabin()}>
+                <Button type="submit" loading={busy.has("add")} disabled={busy.has("add")}>
                   Add cabin
                 </Button>
               </div>
             </>
           )}
-        </div>
+        </form>
       )}
     </section>
   );
