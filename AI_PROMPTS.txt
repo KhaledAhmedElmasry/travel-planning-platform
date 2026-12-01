@@ -2516,3 +2516,30 @@ When done: run npm run lint, npm run typecheck and npm run build in frontend/, f
 How the output was used:
 Implemented the Dynamic SSR admin page with URL-backed filters, date-range validation, summary metrics, provider table, pagination, and provider-page bar charts. The analytics response has no revenue-by-date series, so the page states that limitation and shows the documented period total rather than inventing a trend. Frontend lint, typecheck, and build passed; backend lint, build, and tests were also checked to complete the PR checklist.
 ================================================
+
+================================================
+Date: 2026-12-01
+Student: Abdallah Mahmoud Abou Hussein
+Tool: GitHub Copilot
+Related Requirement: ACC-13 (P-49)
+
+Prompt:
+Build P-49 Create moderator (/admin/moderators/new, ACC-13).
+
+Follow AGENTS.md. Before coding, read only: my handout and spec section P-49 (plus spec section 1), the page header, the ACC-13 requirement, POST /api/admin/moderators and GET /api/admin/providers in docs/api/openapi.yaml, and frontend/README.md. If the spec is not attached, stop and tell me.
+Copy the patterns in app/admin/accounts/page.tsx and components/app/admin/accounts-table.tsx.
+
+Branch: feature/ACC-13-create-moderator-page from the latest develop.
+Files: app/admin/moderators/new/page.tsx and, for the client form, create-moderator-form.tsx next to it (mention the new file in the PR).
+
+- Keep the header comment; replace only the TODO line and the stub. Admin only, DashboardShell, Dynamic SSR.
+- Request fields: name, email, role (airline_moderator | hotel_moderator), providerId, temporaryPassword. Use PasswordInput.
+- The provider select follows the chosen role. GET /api/admin/providers requires type and returns 10 per page, so load every page with allPages from lib/all-pages.ts. Clear providerId when the role changes.
+- Show backend fieldErrors under their fields (fieldErrorMap). Handle 404 (provider does not exist) and 409 (email already registered), keeping the entered values.
+- Include loading, empty (no providers), error and success feedback, and a way to cancel.
+
+Before editing, send me ONE list of everything the spec and API do not answer (labels, which providers are selectable, what happens after success). Then wait.
+When done: run npm run lint, npm run typecheck and npm run build in frontend/, fix errors in my files only (report any in other files), and draft the AI_PROMPTS.txt entry (Student: Abdallah Mahmoud Abou Hussein, Tool: GitHub Copilot) and the PR text. Do not commit or push until I ask. No tests.
+How the output was used:
+Implemented the admin-only Dynamic SSR page and client form, including type-dependent provider loading across every page, inactive and already-assigned providers, inline API field errors, 404/409 handling, form reset and the confirmed success toast and cancel route. [Assumed] defaults were used for the initially unselected role, role/provider placeholders, Cancel button label, empty-state titles, accessible loading label, and generic create failure message; provider-load failures use the kit ErrorState defaults. Backend validation: npm run lint, npm run build and npm test passed (29 suites, 206 tests). Frontend validation: npm run lint passed with four pre-existing warnings in two hotel test files, npm run typecheck passed, and npm run build passed.
+================================================
