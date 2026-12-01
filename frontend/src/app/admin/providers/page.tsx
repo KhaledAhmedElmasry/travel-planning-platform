@@ -75,11 +75,9 @@ async function loadProviders(filters: ProviderFilters): Promise<ProviderState> {
     const response = await backendFetch(path);
     if (!response.ok) throw new Error(`GET ${path} failed with ${response.status}`);
     return { providers: (await response.json()) as ProviderList, error: null };
-  } catch (error) {
-    return {
-      providers: null,
-      error: error instanceof Error ? error.message : "We couldn't load providers. Please try again.",
-    };
+  } catch {
+    // The raw request and status stay out of the UI (GEN-16: understandable error messages).
+    return { providers: null, error: "We couldn't load providers. Please try again." };
   }
 }
 
@@ -98,16 +96,10 @@ async function loadReferences(): Promise<ReferenceState> {
       loadAll<Country>("/api/countries"),
       loadAll<City>("/api/cities"),
     ]);
-    if (countries.length === 0 || cities.length === 0) {
-      throw new Error("The country or city reference list is empty.");
-    }
+    if (countries.length === 0 || cities.length === 0) throw new Error("empty reference list");
     return { countries, cities, error: null };
-  } catch (error) {
-    return {
-      countries: [],
-      cities: [],
-      error: error instanceof Error ? error.message : "We couldn't load reference data. Please try again.",
-    };
+  } catch {
+    return { countries: [], cities: [], error: "We couldn't load the country and city lists. Please try again." };
   }
 }
 

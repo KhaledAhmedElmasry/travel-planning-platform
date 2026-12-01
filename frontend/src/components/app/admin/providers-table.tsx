@@ -111,11 +111,12 @@ function ProviderActions({ provider }: { provider: Provider }) {
       toast.success(isActive ? "Provider deactivated." : "Provider reactivated.");
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        // The row is stale: reload it and close the dialog, so it does not turn into the opposite action.
         toast.error(error.message);
         router.refresh();
-      } else {
-        toast.error(error instanceof ApiError ? error.message : "We couldn't update this provider. Please try again.");
+        return;
       }
+      toast.error(error instanceof ApiError ? error.message : "We couldn't update this provider. Please try again.");
       throw error;
     }
   }
