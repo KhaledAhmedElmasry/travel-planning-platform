@@ -242,6 +242,13 @@ export function CabinsEditor({
     setRowMessages((current) => ({ ...current, [cabinId]: "" }));
   }
 
+  /** GEN-14: back to this cabin's last saved values, without its messages. Other rows and the add form keep theirs. */
+  function discardDraft(cabin: FlightCabin) {
+    setDrafts((current) => ({ ...current, [cabin.id]: draftFor(cabin) }));
+    setRowErrors((current) => ({ ...current, [cabin.id]: {} }));
+    setRowMessages((current) => ({ ...current, [cabin.id]: "" }));
+  }
+
   return (
     <section className="grid gap-5" aria-labelledby="cabins-heading">
       <div>
@@ -311,7 +318,10 @@ export function CabinsEditor({
                         <Input type="number" inputMode="decimal" min={0} step="any" value={draft.maxBagWeightKg} onChange={(event) => updateDraft(cabin.id, "maxBagWeightKg", event.target.value)} />
                       </FormField>
                     </div>
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap justify-end gap-3">
+                      <Button type="button" variant="ghost" onClick={() => discardDraft(cabin)} disabled={isBusy || !changed}>
+                        Discard changes
+                      </Button>
                       <Button type="submit" loading={isBusy} disabled={isBusy || !changed}>
                         Save cabin changes
                       </Button>
