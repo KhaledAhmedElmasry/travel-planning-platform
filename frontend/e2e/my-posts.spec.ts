@@ -106,7 +106,7 @@ test("a malformed post id in the editor answers 404 with the not-found page", as
   await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
 });
 
-// source: Excel GEN-16 loading feedback - /my/posts keeps its loading skeleton (my/posts/(skeleton)/loading.tsx)
+// source: Excel GEN-16 loading feedback - /my/posts keeps its loading skeleton (my/posts/(list)/loading.tsx)
 test("the post list still answers 200 with its heading", async ({ page }) => {
   await loginAsDemo(page, "demo.user@yallaway.local");
   const response = await page.goto("/my/posts");
