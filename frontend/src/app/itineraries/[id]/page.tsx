@@ -80,7 +80,7 @@ export default async function Page({ params }: Props) {
     <PublicShell>
       <PublicItineraryView
         itinerary={it}
-        actions={<ItineraryActions itineraryId={it.id} />}
+        actions={<ItineraryActions itineraryId={it.id} authorId={it.author.id} />}
         countryNames={Object.fromEntries(countries.map((c) => [c.code, c.name]))}
         cityNames={Object.fromEntries(cities.map((c) => [c.cityId, c.name]))}
       />

@@ -7,7 +7,8 @@
 // countryNames: code -> name from GET /api/countries (the page builds it, e.g. { EG: "Egypt" }); full names
 // are shown (team leader, 24 Nov), a code missing from the map is shown as the code.
 // Shows title (link), countries, start date, number of days; visibility only in the owner's list (ITN-03);
-// "Hidden" badge for content an admin hid (GEN-10, author and admins only). `actions` for extra buttons.
+// "Hidden" badge for content an admin hid (GEN-10, author and admins only). `actions` for extra buttons;
+// `titleId` puts an id on the title so a repeated action can point at it (aria-describedby, e.g. P-24 BLG-13).
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
@@ -31,13 +32,14 @@ type ItineraryCardProps = {
   showVisibility?: boolean;
   hidden?: boolean;
   actions?: ReactNode;
+  titleId?: string;
 };
 
-export function ItineraryCard({ itinerary: it, countryNames, href, showVisibility = false, hidden = false, actions }: ItineraryCardProps) {
+export function ItineraryCard({ itinerary: it, countryNames, href, showVisibility = false, hidden = false, actions, titleId }: ItineraryCardProps) {
   return (
     <article className="grid gap-3 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="min-w-0 text-base font-semibold wrap-anywhere">
+        <h3 id={titleId} className="min-w-0 text-base font-semibold wrap-anywhere">
           <Link href={href} className="hover:underline">
             {it.title}
           </Link>

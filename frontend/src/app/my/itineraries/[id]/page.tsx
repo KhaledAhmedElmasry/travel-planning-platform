@@ -7,6 +7,7 @@
 // GET /api/countries supplies the predefined list for editing trip countries (ITN-01, GEN-12).
 // GET /api/airports supplies the airport options for itinerary flight search (FLT-02).
 // GET /api/itineraries/public/{id} supplies public clone attribution (ITN-21).
+// "Write about this trip" in the header actions opens the post editor with this itinerary (BLG-13, Khaled decision 1 Dec 2026).
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -14,6 +15,7 @@ import { BudgetCurrency, BudgetSummary, type Summary } from "@/components/app/it
 import type { CityGroup } from "@/components/app/itineraries/city-group-header";
 import type { Day } from "@/components/app/itineraries/day-card";
 import { ExportPdfButton } from "@/components/app/itineraries/export-pdf-button";
+import { WriteAboutTripLink } from "@/components/app/itineraries/write-about-trip-link";
 import { FindFlightsPanel } from "@/components/app/itineraries/find-flights-panel";
 import type { LinkedBooking } from "@/components/app/itineraries/link-booking-dialog";
 import type { Transport } from "@/components/app/itineraries/transport-row";
@@ -107,7 +109,10 @@ async function ItineraryDetails({ id, dayPage, budgetCurrency }: { id: string; d
           </span>
         }
         back={{ href: "/my/itineraries", label: "My itineraries" }}
-        actions={<ExportPdfButton itineraryId={itinerary.id} />}
+        actions={<>
+          <WriteAboutTripLink itineraryId={itinerary.id} />
+          <ExportPdfButton itineraryId={itinerary.id} />
+        </>}
       />
       {countries?.length
         ? <ItineraryActions itinerary={itinerary} countries={countries} />

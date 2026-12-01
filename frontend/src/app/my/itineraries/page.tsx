@@ -7,10 +7,13 @@
 // Built: the user's own itineraries, most recently updated first (the backend's order), as ItineraryCard
 // with title, countries (full names), start date, number of days and Private / Public (ITN-03), each
 // linking to P-26; 10 per page (?page=, GEN-05); "New itinerary" to P-25; the empty state (GEN-04).
+// Each card has "Write about this trip" to the post editor with that itinerary (BLG-13, Khaled decision 1 Dec 2026),
+// described by the card title (aria-describedby) because the link text repeats.
 // Registered users only: requireUser(["user"]) sends a guest to log in and back.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
+import { WriteAboutTripLink } from "@/components/app/itineraries/write-about-trip-link";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
@@ -69,11 +72,15 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
       ) : (
         <div className="grid gap-6">
           <ul className="grid gap-4 md:grid-cols-2">
-            {data.items.map((itinerary) => (
-              <li key={itinerary.id}>
-                <ItineraryCard itinerary={itinerary} countryNames={countryNames} href={`/my/itineraries/${itinerary.id}`} showVisibility />
-              </li>
-            ))}
+            {data.items.map((itinerary) => {
+              const titleId = `itinerary-title-${itinerary.id}`;
+              return (
+                <li key={itinerary.id}>
+                  <ItineraryCard itinerary={itinerary} countryNames={countryNames} href={`/my/itineraries/${itinerary.id}`} showVisibility
+                    titleId={titleId} actions={<WriteAboutTripLink itineraryId={itinerary.id} size="sm" describedBy={titleId} />} />
+                </li>
+              );
+            })}
           </ul>
           <PaginationBar
             page={data.page}

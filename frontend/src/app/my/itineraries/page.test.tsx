@@ -102,3 +102,30 @@ test("a page past the last one shows no cards and links back to page 1", async (
   expect(screen.queryByText(/So empty! Let's plan something\./)).toBeNull();
   expect(hrefs()).toContain("/my/itineraries");
 });
+
+// source: Excel BLG-13 (Bonus) "The system shall allow an author to attach an itinerary to a post";
+// Khaled decision 1 Dec 2026 - each card on P-24 gets "Write about this trip" to /my/posts/new?itineraryId=<id>;
+// the repeated link text gets the card title as its description (aria-describedby), like the reports list.
+test("each itinerary card links Write about this trip to the post editor with that itinerary, described by its title", async () => {
+  backendWith({ items: [NEWER, OLDER], page: 1, pageSize: 10, total: 2, totalPages: 1 });
+
+  render(await Page({ searchParams: Promise.resolve({}) }));
+
+  const cards = screen.getAllByRole("article");
+  const links = cards.map((card) => within(card).getByRole("link", { name: "Write about this trip" }));
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "/my/posts/new?itineraryId=it-new",
+    "/my/posts/new?itineraryId=it-old",
+  ]);
+  const described = links.map((a) => document.getElementById(a.getAttribute("aria-describedby") ?? "")?.textContent);
+  expect(described).toEqual(["Cairo and Dubai", "Nile week"]);
+});
+
+// source: Khaled decision 1 Dec 2026 (BLG-13) - the id is put in the URL encoded (URLSearchParams)
+test("the itinerary id in a card's Write about this trip link is URL-encoded", async () => {
+  backendWith({ items: [{ ...OLDER, id: "a b&c/d?e" }], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+
+  render(await Page({ searchParams: Promise.resolve({}) }));
+
+  expect(screen.getByRole("link", { name: "Write about this trip" }).getAttribute("href")).toBe("/my/posts/new?itineraryId=a+b%26c%2Fd%3Fe");
+});
