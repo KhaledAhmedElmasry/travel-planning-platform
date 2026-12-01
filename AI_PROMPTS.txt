@@ -2487,3 +2487,32 @@ Next T4 part in its own pull request: P-32 public author page (/authors/[id]) wi
 How the output was used:
 Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
 ================================================
+
+================================================
+Date: 2026-12-01
+Student: Abdallah Mahmoud Abou Hussein
+Tool: GitHub Copilot
+Related Requirement: BON-01
+
+Prompt:
+Build the Analytics bonus page (/admin/analytics, BON-01).
+
+Follow AGENTS.md. Before coding, read only: my handout and the spec's analytics section (plus spec section 1), the page header, the BON-01 row, GET /api/admin/analytics and its schemas in docs/api/openapi.yaml, frontend/README.md, and the props of BarChart, StatCard and DataTable. If the spec is not attached, stop and tell me.
+Copy the filter, URL and Suspense pattern in app/admin/bookings/page.tsx.
+
+Branch: feature/BON-01-admin-analytics-page from the latest develop.
+Files: app/admin/analytics/page.tsx and components/app/admin/analytics-charts.tsx.
+
+- Keep the header comment. Admin only, DashboardShell, Dynamic SSR (server fetch with backendJson).
+- Query: type, providerId, status, from, to, dateBy (created | travel, default created), page. Filters stay in the URL; changing one resets page. If from is after to, show an error without calling the API.
+- Show the summary and the per-provider items using only documented fields. Paginate with PaginationBar. Empty state when there are no items.
+- Revenue is integer cents: use Price, or formatCents for chart values. Never convert currency.
+- Use the kit BarChart, one series per chart; add no chart library. BarChart is a Client Component and format is a function, so AnalyticsCharts must start with "use client" and define format itself. The server page passes it only plain data.
+- items is one page of 10, so a chart must not suggest it shows all providers.
+
+Before editing, send me ONE list of everything the spec and API do not answer (which charts, cards and columns, how to pick providerId, which filters to show). Then wait.
+When done: run npm run lint, npm run typecheck and npm run build in frontend/, fix errors in my files only (report any in other files), and draft the AI_PROMPTS.txt entry (Student: Abdallah Mahmoud Abou Hussein, Tool: GitHub Copilot) and the PR text. Do not commit or push until I ask. No tests.
+
+How the output was used:
+Implemented the Dynamic SSR admin page with URL-backed filters, date-range validation, summary metrics, provider table, pagination, and provider-page bar charts. The analytics response has no revenue-by-date series, so the page states that limitation and shows the documented period total rather than inventing a trend. Frontend lint, typecheck, and build passed; backend lint, build, and tests were also checked to complete the PR checklist.
+================================================
