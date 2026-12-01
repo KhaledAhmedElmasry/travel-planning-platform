@@ -41,6 +41,11 @@ const hotel = (id: string, name: string) => ({
 const providerPage = (items: unknown[], page: number, totalPages: number) =>
   json(200, { items, page, pageSize: 10, total: items.length, totalPages });
 
+// source: Mock Data UPDATED.xlsx, Countries.csv (EG Egypt) and Cities.csv (cairo Cairo), as loaded by the page
+// from GET /api/countries and GET /api/cities
+const COUNTRY_NAMES = { EG: "Egypt" };
+const CITY_NAMES = { cairo: "Cairo" };
+
 // openapi CreateModeratorRequest examples (name "Omar Fathy", email, temporaryPassword "Temp2026x")
 const VALID = { name: "Omar Fathy", email: "omar.moderator@example.com", temporaryPassword: "Temp2026x" };
 
@@ -76,7 +81,7 @@ function typeDetails(values = VALID) {
 
 /** Fills every field with VALID, an airline moderator for Nile Air, and submits. */
 async function fillAndSubmit() {
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
   typeDetails();
   await choose("Role", "Airline moderator");
   await choose("Airline", /Nile Air/);
@@ -89,7 +94,7 @@ const oneAirline = () => providerPage([airline("665f1c2a9b1e8a0012345678", "Nile
 // each select is reachable by its visible label, like the text inputs
 test("the role and provider selects are named by their labels", async () => {
   stubFetch({ providers: oneAirline });
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
 
   expect(screen.getByRole("combobox", { name: "Role" })).toBeTruthy();
   await choose("Role", "Airline moderator");
@@ -100,7 +105,7 @@ test("the role and provider selects are named by their labels", async () => {
 // openapi CreateModeratorRequest.role enum [airline_moderator, hotel_moderator]
 test("the role offers exactly an airline moderator and a hotel moderator", async () => {
   stubFetch({ providers: oneAirline });
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
 
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Role" }), { key: "Enter" });
   const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
@@ -118,7 +123,7 @@ test("an airline moderator picks from the airlines of every page of the provider
         : providerPage([airline("a3", "Delta Nile", "DN")], 2, 2);
     },
   });
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
   await choose("Role", "Airline moderator");
 
   await waitFor(() => expect(providerCalls(fetchMock)).toHaveLength(2));
@@ -142,7 +147,7 @@ test("a hotel moderator picks from the hotels, and switching the role clears the
         ? providerPage([hotel("h1", "Nile View Hotel")], 1, 1)
         : oneAirline(),
   });
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
   typeDetails();
   await choose("Role", "Airline moderator");
   await choose("Airline", /Nile Air/);
@@ -158,6 +163,42 @@ test("a hotel moderator picks from the hotels, and switching the role clears the
   fireEvent.keyDown(hotelSelect, { key: "Enter" });
   const options = (await screen.findAllByRole("option")).map((option) => option.textContent!.split(" (")[0]);
   expect(options).toEqual(["Nile View Hotel"]);
+});
+
+// source: Khaled decision 1 Dec 2026 - hotel options show the full city and country names, e.g.
+// "Nile View (Cairo, Egypt)", not the raw ids (same rule as the team leader's 24 Nov favourites decision)
+test("a hotel option shows the hotel with its full city and country names", async () => {
+  stubFetch({ providers: () => providerPage([hotel("h1", "Nile View")], 1, 1) });
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
+  await choose("Role", "Hotel moderator");
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Hotel" }).hasAttribute("disabled")).toBe(false));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Hotel" }), { key: "Enter" });
+  const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+  expect(options).toEqual(["Nile View (Cairo, Egypt)"]);
+});
+
+// source: Khaled decision 1 Dec 2026 - a name missing from the lists falls back to the raw id, as the
+// favourites list does (team leader 24 Nov)
+test("a hotel whose city or country name is unknown shows the raw ids", async () => {
+  stubFetch({ providers: () => providerPage([hotel("h1", "Nile View")], 1, 1) });
+  render(<CreateModeratorForm countryNames={{}} cityNames={{}} />);
+  await choose("Role", "Hotel moderator");
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Hotel" }).hasAttribute("disabled")).toBe(false));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Hotel" }), { key: "Enter" });
+  const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+  expect(options).toEqual(["Nile View (cairo, EG)"]);
+});
+
+// source: Khaled decision 1 Dec 2026 - after a successful create (toast) the admin goes to /admin/accounts
+test("after a successful create the admin is taken to /admin/accounts", async () => {
+  stubFetch({
+    providers: oneAirline,
+    create: () => json(201, { id: "u9", name: VALID.name, email: VALID.email, role: "airline_moderator", status: "active" }),
+  });
+  await fillAndSubmit();
+
+  await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+  expect(push.mock.calls).toEqual([["/admin/accounts"]]);
 });
 
 // source: Excel ACC-13 (name, email, role, exactly one provider, temporary password set by the admin);
@@ -256,7 +297,7 @@ test("when the backend cannot be reached, an error is shown and the entered valu
 // source: Excel GEN-04 (friendly empty state when a list has no results); ACC-13 (exactly one provider needed)
 test("without airlines an empty state is shown and the form cannot be sent", async () => {
   const fetchMock = stubFetch({ providers: () => providerPage([], 1, 0) });
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
   typeDetails();
   await choose("Role", "Airline moderator");
 
@@ -272,7 +313,7 @@ test("a failed provider list shows an error, and Try again reloads it without se
     providers: () => (answers++ === 0 ? json(500, { statusCode: 500, error: "INTERNAL", message: "Server error" }) : oneAirline()),
     create: () => json(201, {}),
   });
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
   typeDetails();
   await choose("Role", "Airline moderator");
 
@@ -287,7 +328,7 @@ test("a failed provider list shows an error, and Try again reloads it without se
 // pattern ^(?=.*[A-Za-z])(?=.*\d).{8,}$ (Excel ACC-01 password rule: 8+ characters, 1 letter, 1 digit)
 test("the name stops at 100 characters and the temporary password is required", () => {
   stubFetch({ providers: oneAirline });
-  render(<CreateModeratorForm />);
+  render(<CreateModeratorForm countryNames={COUNTRY_NAMES} cityNames={CITY_NAMES} />);
 
   expect(screen.getByRole("textbox", { name: "Name" }).getAttribute("maxlength")).toBe("100");
   expect(screen.getByLabelText(/^Temporary password/).hasAttribute("required")).toBe(true);
