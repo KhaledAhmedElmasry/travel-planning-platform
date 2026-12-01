@@ -7,6 +7,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AnalyticsCharts, type AnalyticsChartItem } from "@/components/app/admin/analytics-charts";
+// Same label as the Create Moderator provider select (Khaled decision 1 Dec 2026).
+import { providerLabel, type Provider } from "@/components/app/admin/provider-label";
 import { DataTable } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { FormField } from "@/components/app/form-field";
@@ -51,21 +53,6 @@ type Filters = {
   page: number;
 };
 type ProviderOption = { id: string; label: string };
-// GET /api/admin/providers item (openapi ProviderListItem): code for airlines, cityId/countryCode for hotels.
-type Provider =
-  | { id: string; type: "airline"; name: string; code: string; active: boolean }
-  | { id: string; type: "hotel"; name: string; cityId: string; countryCode: string; active: boolean };
-type LocationNames = { countryNames: Record<string, string>; cityNames: Record<string, string> };
-
-// Same label as the Create Moderator provider select (Khaled decision 1 Dec 2026): "Name (code)" or
-// "Name (City, Country)", "(inactive)" when deactivated; a name missing from the lists shows the raw id.
-function providerLabel(provider: Provider, { countryNames, cityNames }: LocationNames): string {
-  const details =
-    provider.type === "airline"
-      ? provider.code
-      : `${cityNames[provider.cityId] ?? provider.cityId}, ${countryNames[provider.countryCode] ?? provider.countryCode}`;
-  return `${provider.name} (${details})${provider.active ? "" : " (inactive)"}`;
-}
 type ProviderAnalyticsItem = AnalyticsChartItem & {
   confirmedBookings: number;
   completedBookings: number;
