@@ -74,7 +74,9 @@ export function ReportsList({ reports, errorMessage }: ReportsListProps) {
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "We couldn't resolve this report. Please try again.");
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        // The report is stale: reload the list and let the confirmation close (it would act on a closed report).
         router.refresh();
+        return;
       }
       if (keepDialogOpen) throw error;
     } finally {
