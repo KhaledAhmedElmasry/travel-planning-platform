@@ -31,6 +31,7 @@ import { existsSync } from 'fs';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { join } from 'path';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Types, type Connection } from 'mongoose';
@@ -1253,6 +1254,11 @@ if (require.main === module) {
       logger: ['error', 'warn'],
     });
     configureApp(app);
+    // ConfigModule.forRoot() read process.env when app.module was imported, before the secret above
+    // was set, so it still has the one of backend/.env: the webhook would get 400 (invalid signature).
+    if (webhookSecret.startsWith('whsec_')) {
+      app.get(ConfigService).set('STRIPE_WEBHOOK_SECRET', webhookSecret);
+    }
     await app.listen(0, '127.0.0.1');
     const server = app.getHttpServer() as Server;
     const port = (server.address() as AddressInfo).port;
