@@ -2627,3 +2627,27 @@ FlightForm was not modified. Frontend lint passed with four existing unused-
 variable warnings in hotel-dashboard tests; typecheck, production build, and
 git diff --check passed. No automated or manual browser tests were run.
 ================================================
+
+================================================
+Date: 2026-12-01
+Student: Khaled Ahmed
+Tool: Claude (Claude Code)
+Related Requirement: BON-01, ACC-13, ACC-15, FLT-01, HTL-01, GEN-12, FLT-04, FLT-05, FLT-06, FLT-30, GEN-09, GEN-10
+
+Prompt:
+Summary: "Check all open PRs, review each one in a separate agent against the requirements,
+the project description, the API contract and the Milestone 2 spec; if correct merge it, if not
+fix it, check again and merge; add the tests."
+
+How the output was used:
+I reviewed the reports and merged five frontend PRs after fixes and lead tests:
+- #379 Analytics: a 400 now shows the backend message instead of crashing the page.
+- #378 Create moderator: removed committed private files; fixed the select labels and a
+  "Try again" button that submitted the form.
+- #380 Providers: no raw request text in errors; the confirm dialog closes on 404/409.
+- #376 Flight management: added "Discard changes"; cabin prices are typed as amounts, not cents.
+- #381 Reports: the same two fixes as #380.
+I closed #377 as a duplicate of #379. I resolved the AI_PROMPTS.txt merge conflicts keeping both
+sides. 162 new Vitest tests; verified on the merged code: 1416/1416 Vitest, lint 0 errors.
+I answered the open review questions; they become follow-up PRs.
+================================================

@@ -185,6 +185,24 @@ test("confirming reactivation of a hotel sends PATCH .../hotel/{id}/reactivate",
   expect(apiFetch.mock.calls).toEqual([["/api/admin/providers/hotel/h1/reactivate", { method: "PATCH" }]]);
 });
 
+// source: Khaled decision 1 Dec 2026 - the hotel Location shows the full city and country names
+// (same rule as the team leader's 24 Nov favourites decision); names from Mock Data UPDATED.xlsx
+// Cities.csv (cairo -> Cairo) and Countries.csv (EG -> Egypt)
+test("a hotel row shows its location as the full city and country names", () => {
+  const hotel = { id: "h1", type: "hotel" as const, name: "Nile View Hotel", cityId: "cairo", countryCode: "EG", active: true, moderators: [], createdAt: "2026-11-01T10:00:00.000Z" };
+  show({ filters: { ...AIRLINE_FILTERS, type: "hotel" }, providers: { items: [hotel], page: 1, pageSize: 10, total: 1, totalPages: 1 } });
+  expect(within(rowOf("Nile View Hotel")).getByText("Cairo, Egypt")).toBeTruthy();
+  expect(within(rowOf("Nile View Hotel")).queryByText("cairo, EG")).toBeNull();
+});
+
+// source: Khaled decision 1 Dec 2026 - a name missing from the lists falls back to the raw id, as the
+// favourites list does (team leader 24 Nov); "alex" and "ZZ" are not in Mock Data Cities.csv / Countries.csv here
+test("a hotel whose city or country is not in the lists shows the raw id instead", () => {
+  const hotel = { id: "h2", type: "hotel" as const, name: "Unknown Inn", cityId: "alex", countryCode: "ZZ", active: true, moderators: [], createdAt: "2026-11-01T10:00:00.000Z" };
+  show({ filters: { ...AIRLINE_FILTERS, type: "hotel" }, providers: { items: [hotel], page: 1, pageSize: 10, total: 1, totalPages: 1 } });
+  expect(within(rowOf("Unknown Inn")).getByText("alex, ZZ")).toBeTruthy();
+});
+
 // source: openapi deactivate 409 "The provider is already deactivated." (example message); Excel GEN-16
 // ("understandable error messages", "prevent common input errors"): the list is reloaded, so the
 // confirmation closes instead of turning into the opposite action for the same row.

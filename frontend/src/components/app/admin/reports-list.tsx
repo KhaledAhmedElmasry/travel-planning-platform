@@ -6,6 +6,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
@@ -16,14 +17,17 @@ import { PaginationBar } from "@/components/app/pagination-bar";
 import { Button } from "@/components/ui/button";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { reportsHref, type ReportFilters } from "./report-filters";
 
 type ContentType = "post" | "comment" | "review" | "itinerary";
 type Report = {
   id: string;
   contentType: ContentType;
+  contentId?: string;
   contentPreview?: string;
-  content?: { preview?: string };
+  content?: { id?: string; preview?: string };
   reason?: string;
+  status?: string;
   reporter?: { name?: string; email?: string };
   date?: string;
   createdAt?: string;
@@ -37,12 +41,8 @@ export type ReportListData = {
   totalPages: number;
 };
 
-type ReportsListProps = { reports?: ReportListData; errorMessage?: string };
+type ReportsListProps = { reports?: ReportListData; errorMessage?: string; filters?: ReportFilters };
 type ResolveAction = "dismiss" | "hide" | "delete";
-
-function pageHref(page: number): string {
-  return `/admin/reports?page=${page}`;
-}
 
 function successMessage(action: ResolveAction): string {
   if (action === "dismiss") return "Report dismissed.";
@@ -50,23 +50,39 @@ function successMessage(action: ResolveAction): string {
   return "Content deleted.";
 }
 
+/**
+ * The page where an admin hides or deletes the content directly (GEN-10): the post (P-30) or the itinerary.
+ * A comment (no post id) or a review (no hotel or flight id) cannot be reached from ReportItem: no link.
+ */
+function contentHref(report: Report): string | null {
+  const id = report.contentId ?? report.content?.id;
+  if (!id) return null;
+  if (report.contentType === "post") return `/blog/${id}`;
+  if (report.contentType === "itinerary") return `/itineraries/${id}`;
+  return null;
+}
+
 function reportDate(report: Report): string {
   const date = report.date ?? report.createdAt;
   return date ? formatDate(date) : "—";
 }
 
-export function ReportsList({ reports, errorMessage }: ReportsListProps) {
+const OPEN_REPORTS: ReportFilters = { page: 1, status: "open", contentType: "" };
+
+export function ReportsList({ reports, errorMessage, filters = OPEN_REPORTS }: ReportsListProps) {
   const router = useRouter();
-  const [busyReportId, setBusyReportId] = useState<string | null>(null);
+  const pageHref = (page: number) => reportsHref(filters, page);
+  // The report being resolved and the clicked action: only that button shows the spinner.
+  const [busy, setBusy] = useState<{ reportId: string; action: ResolveAction } | null>(null);
 
   useEffect(() => {
     if (reports && reports.items.length === 0 && reports.page > 1 && reports.totalPages > 0) {
-      router.replace(pageHref(Math.min(reports.page - 1, reports.totalPages)));
+      router.replace(reportsHref(filters, Math.min(reports.page - 1, reports.totalPages)));
     }
-  }, [reports, router]);
+  }, [reports, router, filters]);
 
   async function resolveReport(report: Report, action: ResolveAction, keepDialogOpen = false): Promise<void> {
-    setBusyReportId(report.id);
+    setBusy({ reportId: report.id, action });
     try {
       await apiFetch(`/api/admin/reports/${report.id}`, { method: "PATCH", json: { action } });
       toast.success(successMessage(action));
@@ -80,7 +96,7 @@ export function ReportsList({ reports, errorMessage }: ReportsListProps) {
       }
       if (keepDialogOpen) throw error;
     } finally {
-      setBusyReportId(null);
+      setBusy(null);
     }
   }
 
@@ -94,19 +110,36 @@ export function ReportsList({ reports, errorMessage }: ReportsListProps) {
     );
   }
 
-  const disabled = busyReportId !== null;
+  const disabled = busy !== null;
+  const showsOpen = filters.status === "open";
+  const previewId = (report: Report) => `report-preview-${report.id}`;
+  const spinning = (report: Report, action: ResolveAction) => busy?.reportId === report.id && busy.action === action;
 
   return (
     <div className="grid gap-6">
       <DataTable
-        caption="Open reports"
+        caption={showsOpen ? "Open reports" : "Reports"}
         rows={reports.items}
         rowKey={(report) => report.id}
         columns={[
           { header: "Content type", cell: (report) => report.contentType },
           {
             header: "Content preview",
-            cell: (report) => report.contentPreview ?? report.content?.preview ?? "—",
+            cell: (report) => {
+              const preview = report.contentPreview ?? report.content?.preview ?? "—";
+              const href = contentHref(report);
+              return (
+                <span id={previewId(report)}>
+                  {href ? (
+                    <Link href={href} className="font-medium text-link hover:underline">
+                      {preview}
+                    </Link>
+                  ) : (
+                    preview
+                  )}
+                </span>
+              );
+            },
           },
           { header: "Reason", cell: (report) => report.reason ?? "—" },
           {
@@ -119,46 +152,58 @@ export function ReportsList({ reports, errorMessage }: ReportsListProps) {
             ),
           },
           { header: "Date", cell: reportDate },
+          { header: "Status", cell: (report) => report.status?.replaceAll("_", " ") ?? "—" },
           {
             header: "Actions",
-            cell: (report) => (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={disabled}
-                  loading={busyReportId === report.id}
-                  onClick={() => void resolveReport(report, "dismiss")}
-                >
-                  Dismiss
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={disabled}
-                  loading={busyReportId === report.id}
-                  onClick={() => void resolveReport(report, "hide")}
-                >
-                  Hide content
-                </Button>
-                <ConfirmDialog
-                  trigger={
-                    <Button type="button" size="sm" variant="destructive" disabled={disabled}>
-                      Delete content
-                    </Button>
-                  }
-                  title="Delete this content?"
-                  description="The content will be deleted. This cannot be undone."
-                  confirmLabel="Delete content"
-                  onConfirm={() => resolveReport(report, "delete", true)}
-                />
-              </div>
-            ),
+            cell: (report) =>
+              (report.status ?? "open") !== "open" ? (
+                "—"
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={disabled}
+                    loading={spinning(report, "dismiss")}
+                    aria-describedby={previewId(report)}
+                    onClick={() => void resolveReport(report, "dismiss")}
+                  >
+                    Dismiss
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={disabled}
+                    loading={spinning(report, "hide")}
+                    aria-describedby={previewId(report)}
+                    onClick={() => void resolveReport(report, "hide")}
+                  >
+                    Hide content
+                  </Button>
+                  <ConfirmDialog
+                    trigger={
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        disabled={disabled}
+                        aria-describedby={previewId(report)}
+                      >
+                        Delete content
+                      </Button>
+                    }
+                    title="Delete this content?"
+                    description="The content will be deleted. This cannot be undone."
+                    confirmLabel="Delete content"
+                    onConfirm={() => resolveReport(report, "delete", true)}
+                  />
+                </div>
+              ),
           },
         ]}
-        empty={<EmptyState title="No open reports" />}
+        empty={<EmptyState title={showsOpen ? "No open reports" : "No reports match these filters"} />}
       />
       <PaginationBar
         page={reports.page}

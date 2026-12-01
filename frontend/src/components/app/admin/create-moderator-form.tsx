@@ -36,12 +36,19 @@ const FIELD_LABELS = {
   temporaryPassword: "Temporary password",
 };
 
-function providerLabel(provider: Provider): string {
-  const details = provider.type === "airline" ? provider.code : `${provider.cityId}, ${provider.countryCode}`;
+/** code -> name from GET /api/countries and cityId -> name from GET /api/cities (full names, team leader 1 Dec). */
+type Props = { countryNames: Record<string, string>; cityNames: Record<string, string> };
+
+// A name missing from the lists falls back to the raw id, as on the favourites list (team leader 24 Nov).
+function providerLabel(provider: Provider, { countryNames, cityNames }: Props): string {
+  const details =
+    provider.type === "airline"
+      ? provider.code
+      : `${cityNames[provider.cityId] ?? provider.cityId}, ${countryNames[provider.countryCode] ?? provider.countryCode}`;
   return `${provider.name} (${details})${provider.active ? "" : " (inactive)"}`;
 }
 
-export function CreateModeratorForm() {
+export function CreateModeratorForm({ countryNames, cityNames }: Props) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -112,14 +119,8 @@ export function CreateModeratorForm() {
         method: "POST",
         json: { name, email, role, providerId, temporaryPassword },
       });
-      setName("");
-      setEmail("");
-      setRole("");
-      setProviderId("");
-      setTemporaryPassword("");
-      setProviderState({ status: "idle" });
-      router.refresh();
       toast.success("Moderator account created.");
+      router.push("/admin/accounts");
     } catch (error) {
       const fieldErrors = error instanceof ApiError ? fieldErrorMap(error.body) : {};
       if (error instanceof ApiError && error.status === 404 && !fieldErrors.providerId) {
@@ -212,7 +213,7 @@ export function CreateModeratorForm() {
             <SelectContent>
               {loadedProviders.map((provider) => (
                 <SelectItem key={provider.id} value={provider.id}>
-                  {providerLabel(provider)}
+                  {providerLabel(provider, { countryNames, cityNames })}
                 </SelectItem>
               ))}
             </SelectContent>
