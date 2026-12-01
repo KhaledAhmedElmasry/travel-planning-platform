@@ -278,12 +278,26 @@ test("an itinerary report's preview links to the itinerary page", () => {
   expect(within(rowOf("Cairo week")).getByRole("link", { name: "Cairo week" }).getAttribute("href")).toBe("/itineraries/665f1c2a9b1e8a00123400a7");
 });
 
-// source: openapi ReportItem (only contentType, contentId, contentPreview: no post id for a comment, no hotel or flight id
-// for a review); Khaled decision 1 Dec 2026 (no guessed link: plain text)
+// source: openapi ReportItem (postId and hotelId are absent when the comment, review or its parent no longer exists);
+// Khaled decision 1 Dec 2026 (no guessed link: plain text)
 test("comment and review previews are plain text, not links", () => {
   show({ ...ONE_PAGE, items: [{ ...COMMENT_REPORT, contentId: "c1" }, { ...REPORT, id: "r9", contentType: "review", contentId: "v1", contentPreview: "Bad review" }], total: 2 });
   expect(within(rowOf("Spam link")).queryByRole("link")).toBeNull();
   expect(within(rowOf("Bad review")).queryByRole("link")).toBeNull();
+});
+
+// source: Excel GEN-10 "hide or delete any ... comment ... directly"; Khaled decision 1 Dec 2026 (comments link to their post);
+// openapi ReportItem.postId; route /blog/[id], comments section id "comments" (comments-section.tsx)
+test("a comment report's preview links to the comments of its post", () => {
+  show({ ...ONE_PAGE, items: [{ ...COMMENT_REPORT, contentId: "c1", postId: "665f1c2a9b1e8a00123400c3" }], total: 1 });
+  expect(within(rowOf("Spam link")).getByRole("link", { name: "Spam link" }).getAttribute("href")).toBe("/blog/665f1c2a9b1e8a00123400c3#comments");
+});
+
+// source: Excel GEN-10 "hide or delete any ... review ... directly"; HTL-23 (a review belongs to a hotel reservation);
+// Khaled decision 1 Dec 2026; openapi ReportItem.hotelId; route /hotels/[id], reviews heading id "hotel-reviews"
+test("a review report's preview links to the reviews of its hotel", () => {
+  show({ ...ONE_PAGE, items: [{ ...REPORT, id: "r9", contentType: "review", contentId: "v1", contentPreview: "Bad review", hotelId: "665f1c2a9b1e8a00123400d4" }], total: 1 });
+  expect(within(rowOf("Bad review")).getByRole("link", { name: "Bad review" }).getAttribute("href")).toBe("/hotels/665f1c2a9b1e8a00123400d4#hotel-reviews");
 });
 
 // source: Khaled decision 1 Dec 2026 (each row's buttons are named with the row context; visible labels stay the same)
