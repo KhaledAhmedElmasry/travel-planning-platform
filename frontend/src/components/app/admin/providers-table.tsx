@@ -545,12 +545,16 @@ export function ProvidersTable({
     router.push(hrefFor({ type, page: 1, search: search.trim(), active, hasModerator }, 1));
   }
 
+  // Full city and country names, raw id when a name is missing (team leader 1 Dec, as favourites 24 Nov).
+  const cityNames: Record<string, string> = Object.fromEntries(cities.map((city) => [city.cityId, city.name]));
+  const countryNames: Record<string, string> = Object.fromEntries(countries.map((country) => [country.code, country.name]));
   const providerColumn: Column<Provider> =
     filters.type === "airline"
       ? { header: "Code", cell: (provider) => provider.code ?? "" }
       : {
           header: "Location",
-          cell: (provider) => `${provider.cityId ?? ""}, ${provider.countryCode ?? ""}`,
+          cell: (provider) =>
+            `${cityNames[provider.cityId ?? ""] ?? provider.cityId ?? ""}, ${countryNames[provider.countryCode ?? ""] ?? provider.countryCode ?? ""}`,
         };
   const columns: Column<Provider>[] = [
     { header: "Name", cell: (provider) => <span className="font-medium">{provider.name}</span> },
