@@ -180,42 +180,43 @@ export function CreateModeratorForm() {
         />
       </FormField>
 
-      <FormField label="Role" name="role" required error={errors.role}>
-        <Select value={role} onValueChange={changeRole} disabled={saving} required>
+      {/* FormField wraps the trigger, so the label, name and error reach the focusable combobox (GEN-02) */}
+      <Select value={role} onValueChange={changeRole} disabled={saving} required>
+        <FormField label="Role" name="role" required error={errors.role}>
           <SelectTrigger className="w-full">
             <SelectValue placeholder="Select a role" />
           </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="airline_moderator">Airline moderator</SelectItem>
-            <SelectItem value="hotel_moderator">Hotel moderator</SelectItem>
-          </SelectContent>
-        </Select>
-      </FormField>
+        </FormField>
+        <SelectContent>
+          <SelectItem value="airline_moderator">Airline moderator</SelectItem>
+          <SelectItem value="hotel_moderator">Hotel moderator</SelectItem>
+        </SelectContent>
+      </Select>
 
       {role && (
         <div className="grid gap-3">
-          <FormField label={providerFieldLabel} name="providerId" required error={errors.providerId}>
-            <Select
-              value={providerId}
-              onValueChange={(value) => {
-                setProviderId(value);
-                clearFieldError("providerId");
-              }}
-              disabled={saving || providerState.status !== "loaded" || loadedProviders.length === 0}
-              required
-            >
+          <Select
+            value={providerId}
+            onValueChange={(value) => {
+              setProviderId(value);
+              clearFieldError("providerId");
+            }}
+            disabled={saving || providerState.status !== "loaded" || loadedProviders.length === 0}
+            required
+          >
+            <FormField label={providerFieldLabel} name="providerId" required error={errors.providerId}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={providerType === "airline" ? "Select an airline" : "Select a hotel"} />
               </SelectTrigger>
-              <SelectContent>
-                {loadedProviders.map((provider) => (
-                  <SelectItem key={provider.id} value={provider.id}>
-                    {providerLabel(provider)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
+            </FormField>
+            <SelectContent>
+              {loadedProviders.map((provider) => (
+                <SelectItem key={provider.id} value={provider.id}>
+                  {providerLabel(provider)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           {providerState.status === "loading" && (
             <div className="grid gap-2" role="status" aria-label="Loading providers">
