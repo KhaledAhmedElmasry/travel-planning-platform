@@ -3,9 +3,20 @@
 // availability ranges and other runs may hold rooms, so the dates are scanned instead of fixed.
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-type Room = { id: string; roomNumber: string; type: string };
+type Room = { id: string; roomNumber: string; type: string; beds: number; maxOccupancy: number; pricePerNight: number; nights: number; totalPrice: number; currency: string };
 
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+// The 3 rooms every demo hotel gets (backend/src/database/seed-demo.ts ROOMS).
+const SEED_ROOMS: Record<string, Pick<Room, "type" | "beds" | "maxOccupancy" | "pricePerNight">> = {
+  "101": { type: "Single", beds: 1, maxOccupancy: 1, pricePerNight: 8000 },
+  "102": { type: "Double", beds: 2, maxOccupancy: 2, pricePerNight: 12000 },
+  "201": { type: "Family", beds: 3, maxOccupancy: 4, pricePerNight: 20000 },
+};
+
+/** Integer cents of the platform currency (PAY-04, openapi) as <Price> shows them (src/lib/format.ts formatCents). */
+const money = (cents: number, currency: string) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(cents / 100);
+
+const day =(offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
 /** Demo Hotel Cairo and the first 2-night stay in the next 120 days with at least `count` free rooms (HTL-15). */
 async function freeStay(request: APIRequestContext, count: number) {
@@ -26,6 +37,23 @@ test("lists every free room for the dates", async ({ page }) => {
   const { hotelId, checkIn, checkOut, rooms } = await freeStay(page.request, 1);
   await page.goto(`/hotels/${hotelId}?checkIn=${checkIn}&checkOut=${checkOut}`);
   for (const room of rooms.slice(0, 10)) await expect(page.getByLabel(`Room ${room.roomNumber} · ${room.type}`)).toBeVisible();
+});
+
+// source: Excel HTL-15 - each free room shows type, beds, maximum occupancy, price per night and total stay price;
+// openapi GET /api/hotels/{id}/rooms/available - totalPrice = pricePerNight x nights, in cents (PAY-04);
+// values: the demo rooms of seed-demo.ts ROOMS
+test("each free room shows type, beds, max occupancy, price per night and total stay price", async ({ page }) => {
+  const { hotelId, checkIn, checkOut, rooms } = await freeStay(page.request, 1);
+  await page.goto(`/hotels/${hotelId}?checkIn=${checkIn}&checkOut=${checkOut}`);
+  await expect(page.getByText(`Rooms for ${checkIn} to ${checkOut}.`)).toBeVisible();
+  for (const room of rooms) {
+    expect(room).toMatchObject({ ...SEED_ROOMS[room.roomNumber], nights: 2, totalPrice: SEED_ROOMS[room.roomNumber].pricePerNight * 2 });
+    const card = page.locator("article").filter({ hasText: `Room ${room.roomNumber} · ${room.type}` });
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    await expect(card).toContainText(`${plural(room.beds, "bed")} · up to ${plural(room.maxOccupancy, "guest")}`);
+    await expect(card).toContainText(`2 nights · ${money(room.pricePerNight, room.currency)} per night`);
+    await expect(card).toContainText(`${money(room.totalPrice, room.currency)}${room.currency}Total stay`);
+  }
 });
 
 // source: team leader 26 Nov (P-18) - several rooms are ticked, "Book selected rooms" opens P-19 with
@@ -62,13 +90,52 @@ test("without dates the page links to hotel search", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Search hotels" })).toHaveAttribute("href", "/hotels");
 });
 
-// source: Excel HTL-24 / GEN-04 - reviews are listed; team leader 26 Nov: empty list says "No reviews yet"
-test("the reviews section shows the reviews or No reviews yet", async ({ page }) => {
+// source: Excel HTL-02 - the details page shows the hotel profile, check-in and check-out times (HTL-09), cancellation
+// policy (HTL-10) and average rating; openapi GET /api/hotels/{id} 200; Excel GEN-12 + Mock Data cities/countries -
+// city "cairo" is Cairo, country EG is Egypt; values: Demo Hotel Cairo in seed-demo.ts (address, description,
+// starRating 4, policies 14:00 / 12:00, TIERS)
+test("shows the hotel profile, times, cancellation policy and rating", async ({ page }) => {
   const { hotelId } = await freeStay(page.request, 1);
-  const total = ((await (await page.request.get(`/api/hotels/${hotelId}/reviews?page=1`)).json()) as { total: number }).total;
+  const hotel = (await (await page.request.get(`/api/hotels/${hotelId}`)).json()) as { averageRating: number; ratingCount: number };
   await page.goto(`/hotels/${hotelId}`);
-  if (total === 0) await expect(page.getByText("No reviews yet")).toBeVisible();
-  else await expect(page.getByText("No reviews yet")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Demo Hotel Cairo" })).toBeVisible();
+  await expect(page.getByText("1 Demo Street · Cairo, Egypt")).toBeVisible();
+  await expect(page.getByText("Demo data: a hotel in Cairo for testing the platform.")).toBeVisible();
+  await expect(page.getByText("4-star hotel")).toBeVisible();
+  await expect(page.getByText("Check-in: 14:00")).toBeVisible();
+  await expect(page.getByText("Check-out: 12:00")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Cancellation policy" })).toBeVisible();
+  for (const tier of ["14 days before check-in: 100% refund", "7 days before check-in: 50% refund", "2 days before check-in: 25% refund"])
+    await expect(page.getByText(tier)).toBeVisible();
+  await expect(page.getByLabel(`${hotel.averageRating} out of 5 stars`)).toContainText(`${hotel.averageRating.toFixed(1)}(${hotel.ratingCount} ratings)`);
+});
+
+// source: Excel HTL-24 - average rating, number of ratings and reviews newest first (openapi GET /api/hotels/{id}/reviews
+// lists them in that order); Excel GEN-04 + team leader 26 Nov - an empty list says "No reviews yet"
+test("the reviews section shows the rating summary and the reviews in API order, or No reviews yet", async ({ page }) => {
+  const { hotelId } = await freeStay(page.request, 1);
+  const reviews = (await (await page.request.get(`/api/hotels/${hotelId}/reviews?page=1`)).json()) as {
+    items: { author: { name: string } }[];
+    averageRating: number;
+    ratingCount: number;
+  };
+  await page.goto(`/hotels/${hotelId}`);
+  const section = page.locator('section[aria-labelledby="hotel-reviews"]');
+  await expect(section).toContainText(`${reviews.averageRating.toFixed(1)} average from ${reviews.ratingCount} ratings.`);
+  if (reviews.items.length === 0) await expect(section.getByText("No reviews yet")).toBeVisible();
+  else await expect(section.locator("article")).toContainText(reviews.items.map((r) => r.author.name));
+});
+
+// source: Excel ACC-11 - unknown resources answer 404; openapi GET /api/hotels/{id} 404 "Hotel not found";
+// the id is the openapi example id, which no seeded hotel has. Like flight-details.spec.ts, the HTTP status is not
+// checked: hotels/loading.tsx streams the page, and Next.js then answers 200 with a noindex robots tag (notFound docs).
+test("an unknown hotel id shows the not-found page", async ({ page }) => {
+  const id = "665f1c2a9b1e8a00123400a1";
+  expect((await page.request.get(`/api/hotels/${id}`)).status()).toBe(404);
+  await page.goto(`/hotels/${id}`);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+  await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Available rooms" })).toHaveCount(0);
 });
 
 // source: Excel GEN-16 - responsive on desktop and mobile

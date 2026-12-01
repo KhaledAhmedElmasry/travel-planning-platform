@@ -8,6 +8,8 @@
 // /forbidden). The form is PostEditor (Client Component): title, body, tags, images, Publish / Save as draft.
 // BLG-13 picker: the author's itineraries come from GET /api/itineraries (ITN-03), read on the server; it is
 // not in the endpoint list above, but the spec's picker of "the author's own itineraries" needs it.
+// ?itineraryId=<id> (Khaled decision 1 Dec 2026): a post written from an itinerary starts with it preselected,
+// only when it is one of the author's itineraries above.
 import type { Metadata } from "next";
 import { loadMyItineraries } from "@/components/app/blog/my-itineraries";
 import { PostEditor } from "@/components/app/blog/post-editor";
@@ -17,8 +19,11 @@ import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "New post", robots: { index: false } };
 
-export default async function Page() {
+type SearchParams = { [key: string]: string | string[] | undefined };
+
+export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireUser(["user"]);
+  const { itineraryId } = await searchParams;
   const [itineraries, unreadNotifications] = await Promise.all([loadMyItineraries(), getUnreadCount()]);
 
   return (
@@ -29,7 +34,7 @@ export default async function Page() {
           description="Share a travel story. Publish it now, or save it as a draft and finish it later."
           back={{ href: "/my/posts", label: "My posts" }}
         />
-        <PostEditor itineraries={itineraries} />
+        <PostEditor itineraries={itineraries} itineraryId={typeof itineraryId === "string" ? itineraryId : undefined} />
       </div>
     </AppShell>
   );
