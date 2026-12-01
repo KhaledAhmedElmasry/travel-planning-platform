@@ -29,3 +29,9 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Private M2 spec, handouts and test accounts (kept in .claude/m2/, never pushed)
+/MILESTONE2_FRONTEND_SPEC.md
+/handout-*.pdf
+/handout-*.md
+/test-accounts.xlsx
