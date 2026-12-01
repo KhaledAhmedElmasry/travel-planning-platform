@@ -64,7 +64,12 @@ async function resolve(node: ReactNode): Promise<ReactNode> {
 function respond(status: number, body: unknown) {
   fetchMock.mockImplementation(async (input: string) => {
     const url = new URL(input);
-    if (url.pathname === "/api/admin/providers") return json(200, providerPage(url));
+    if (url.pathname === "/api/admin/providers") {
+      return providersStatus === 200 ? json(200, providerPage(url)) : json(providersStatus, { statusCode: providersStatus });
+    }
+    // source: Mock Data countries (EG, Egypt) and cities (cairo, Cairo, EG), one page each
+    if (url.pathname === "/api/countries") return json(200, { items: [{ code: "EG", name: "Egypt", currency: "EGP" }], totalPages: 1 });
+    if (url.pathname === "/api/cities") return json(200, { items: [{ cityId: "cairo", name: "Cairo", countryCode: "EG" }], totalPages: 1 });
     return json(status, body);
   });
 }
@@ -74,12 +79,16 @@ function json(status: number, body: unknown) {
 }
 
 // GET /api/admin/providers answers from this list, 10 per page (GEN-05); empty unless a test sets it.
-let providers: { id: string; type: "airline" | "hotel"; name: string }[] = [];
-afterEach(() => { providers = []; });
+type FakeProvider =
+  | { id: string; type: "airline"; name: string; code: string; active?: boolean }
+  | { id: string; type: "hotel"; name: string; cityId: string; countryCode: string; active?: boolean };
+let providers: FakeProvider[] = [];
+let providersStatus = 200;
+afterEach(() => { providers = []; providersStatus = 200; });
 function providerPage(url: URL) {
   const ofType = providers
     .filter((p) => p.type === url.searchParams.get("type"))
-    .map((p) => ({ ...p, active: true, moderators: [], createdAt: "2026-11-01T10:00:00.000Z" }));
+    .map((p) => ({ active: true, ...p, moderators: [], createdAt: "2026-11-01T10:00:00.000Z" }));
   const page = Number(url.searchParams.get("page") ?? "1");
   return {
     items: ofType.slice((page - 1) * 10, page * 10), page, pageSize: 10,
@@ -250,9 +259,10 @@ test("a 500 from the backend fails the page so the error page is shown", async (
 // ---- Provider select (Khaled decision 1 Dec 2026) ----
 // source: openapi ProviderListItem example name "Nile Air"; openapi ProviderAnalyticsItem example
 // (EgyptAir, id 665f1c2a9b1e8a0012340001); openapi hotel id example 665f1c2a9b1e8a00123400a1
-const EGYPTAIR_PROVIDER = { id: "665f1c2a9b1e8a0012340001", type: "airline" as const, name: "EgyptAir" };
-const NILE_AIR = { id: "665f1c2a9b1e8a0012340002", type: "airline" as const, name: "Nile Air" };
-const HOTEL = { id: "665f1c2a9b1e8a00123400a1", type: "hotel" as const, name: "Nile Hotel" };
+// ProviderListItem example code "NA", cityId "cairo", countryCode "EG" (Mock Data: Cairo, Egypt)
+const EGYPTAIR_PROVIDER = { id: "665f1c2a9b1e8a0012340001", type: "airline" as const, name: "EgyptAir", code: "MS" };
+const NILE_AIR = { id: "665f1c2a9b1e8a0012340002", type: "airline" as const, name: "Nile Air", code: "NA" };
+const HOTEL = { id: "665f1c2a9b1e8a00123400a1", type: "hotel" as const, name: "Nile Hotel", cityId: "cairo", countryCode: "EG" };
 
 async function providerOptions() {
   const form = document.querySelector("form") as HTMLFormElement;
@@ -261,15 +271,37 @@ async function providerOptions() {
 }
 
 // source: Khaled decision 1 Dec 2026 "a select filled from GET /api/admin/providers ... keep an All providers option";
-// openapi /api/admin/providers type is required (ProviderType hotel, airline): with no Type chosen both are listed
-test("the provider filter is a select of every airline and hotel plus All providers", async () => {
-  providers = [EGYPTAIR_PROVIDER, NILE_AIR, HOTEL];
+// labels as on the create-moderator form: airline "Name (code)", hotel "Name (City, Country)" with full names
+// from GET /api/countries and GET /api/cities; with Type All one merged A-to-Z list (Khaled decision 1 Dec 2026)
+test("with no Type chosen airlines and hotels are one A-to-Z list with full labels", async () => {
+  providers = [HOTEL, { ...HOTEL, id: "665f1c2a9b1e8a00123400a2", name: "Cairo Inn" }, NILE_AIR, EGYPTAIR_PROVIDER];
   respond(200, dashboard([]));
   await renderPage({});
-  // The order across the two types is not in the sources (open question), so only the members are checked.
-  const [allOption, ...rest] = await providerOptions();
-  expect(allOption).toBe("All providers");
-  expect(rest.sort()).toEqual(["EgyptAir", "Nile Air", "Nile Hotel"]);
+  expect(await providerOptions()).toEqual([
+    "All providers", "Cairo Inn (Cairo, Egypt)", "EgyptAir (MS)", "Nile Air (NA)", "Nile Hotel (Cairo, Egypt)",
+  ]);
+});
+
+// source: Khaled decision 1 Dec 2026 "add (inactive) for inactive providers; inactive providers stay listed"
+test("an inactive provider stays listed and is marked (inactive)", async () => {
+  providers = [{ ...NILE_AIR, active: false }];
+  respond(200, dashboard([]));
+  await renderPage({ type: "airline" });
+  expect(await providerOptions()).toEqual(["All providers", "Nile Air (NA) (inactive)"]);
+});
+
+// source: Khaled decision 1 Dec 2026 "provider list fails to load: the page must not throw; only All providers
+// plus a small notice; the analytics still load"
+test("when the provider list fails the select keeps only All providers, shows a notice and the analytics still load", async () => {
+  providers = [NILE_AIR];
+  providersStatus = 500;
+  respond(200, dashboard([EGYPTAIR]));
+  await renderPage({});
+  expect(backendUrl().pathname).toBe("/api/admin/analytics");
+  expect(screen.getByRole("table", { name: "Analytics by provider" })).toBeTruthy();
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByText("We couldn't load the provider list.")).toBeTruthy();
+  expect(await providerOptions()).toEqual(["All providers"]);
 });
 
 // source: Khaled decision 1 Dec 2026 "filtered by the chosen Type when one is set"
@@ -278,13 +310,13 @@ test("with a Type chosen only providers of that type are listed", async () => {
   respond(200, dashboard([]));
   await renderPage({ type: "hotel" });
   expect(calls("/api/admin/providers").map((url) => url.searchParams.get("type"))).toEqual(["hotel"]);
-  expect(await providerOptions()).toEqual(["All providers", "Nile Hotel"]);
+  expect(await providerOptions()).toEqual(["All providers", "Nile Hotel (Cairo, Egypt)"]);
 });
 
 // source: Khaled decision 1 Dec 2026 "load all pages"; GEN-05 page size 10: 11 airlines = 2 pages
 test("all pages of providers are loaded (11 airlines = 2 pages)", async () => {
   providers = Array.from({ length: 11 }, (_, i) => ({
-    id: `665f1c2a9b1e8a00123401${String(i).padStart(2, "0")}`, type: "airline" as const, name: `Airline ${String(i + 1).padStart(2, "0")}`,
+    id: `665f1c2a9b1e8a00123401${String(i).padStart(2, "0")}`, type: "airline" as const, name: `Airline ${String(i + 1).padStart(2, "0")}`, code: `A${i}`,
   }));
   respond(200, dashboard([]));
   await renderPage({ type: "airline" });
@@ -298,7 +330,7 @@ test("the provider in the URL is preselected in the select", async () => {
   respond(200, dashboard([]));
   await renderPage({ providerId: NILE_AIR.id });
   const form = document.querySelector("form") as HTMLFormElement;
-  expect(within(form).getByRole("combobox", { name: "Provider" }).textContent).toBe("Nile Air");
+  expect(within(form).getByRole("combobox", { name: "Provider" }).textContent).toBe("Nile Air (NA)");
   expect((form.querySelector("select[name=providerId]") as HTMLSelectElement).value).toBe(NILE_AIR.id);
 });
 

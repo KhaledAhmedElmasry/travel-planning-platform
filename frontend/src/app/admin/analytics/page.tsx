@@ -1,7 +1,7 @@
 // - (Bonus) Analytics: /admin/analytics
 // Part: T7 Admin dashboard
 // Requirements: BON-01
-// Endpoints: GET /api/admin/analytics; GET /api/admin/providers (provider select)
+// Endpoints: GET /api/admin/analytics; GET /api/admin/providers, GET /api/countries, GET /api/cities (provider select)
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page - (Bonus)). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";
@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/app/empty-state";
 import { FormField } from "@/components/app/form-field";
 import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
+import type { City, Country } from "@/components/app/search/hotel-search-form";
 import { Price } from "@/components/app/price";
 import { StatCard } from "@/components/app/stat-card";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
@@ -22,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { allPages } from "@/lib/all-pages";
 import { isApiError } from "@/lib/api-error";
 import { formatCents } from "@/lib/format";
-import { backendFetch } from "@/lib/server/backend";
+import { backendFetch, backendJson } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Analytics", robots: { index: false } };
@@ -49,7 +50,22 @@ type Filters = {
   dateBy: "created" | "travel";
   page: number;
 };
-type ProviderOption = { id: string; name: string };
+type ProviderOption = { id: string; label: string };
+// GET /api/admin/providers item (openapi ProviderListItem): code for airlines, cityId/countryCode for hotels.
+type Provider =
+  | { id: string; type: "airline"; name: string; code: string; active: boolean }
+  | { id: string; type: "hotel"; name: string; cityId: string; countryCode: string; active: boolean };
+type LocationNames = { countryNames: Record<string, string>; cityNames: Record<string, string> };
+
+// Same label as the Create Moderator provider select (Khaled decision 1 Dec 2026): "Name (code)" or
+// "Name (City, Country)", "(inactive)" when deactivated; a name missing from the lists shows the raw id.
+function providerLabel(provider: Provider, { countryNames, cityNames }: LocationNames): string {
+  const details =
+    provider.type === "airline"
+      ? provider.code
+      : `${cityNames[provider.cityId] ?? provider.cityId}, ${countryNames[provider.countryCode] ?? provider.countryCode}`;
+  return `${provider.name} (${details})${provider.active ? "" : " (inactive)"}`;
+}
 type ProviderAnalyticsItem = AnalyticsChartItem & {
   confirmedBookings: number;
   completedBookings: number;
@@ -113,19 +129,33 @@ function query(filters: Filters, page = filters.page) {
 }
 
 // Every provider for the select, all pages (GEN-05), only of the chosen Type when one is set;
-// GET /api/admin/providers requires a type, so "All" loads airlines and hotels.
-async function loadProviders(type: Filters["type"]): Promise<ProviderOption[]> {
-  const lists = await Promise.all(
-    (type ? [type] : providerTypes).map((providerType) =>
-      allPages(async (page) => {
-        const path = `/api/admin/providers?type=${providerType}&page=${page}`;
-        const res = await backendFetch(path);
-        if (!res.ok) throw new Error(`GET ${path} failed with ${res.status}`);
-        return (await res.json()) as { items: ProviderOption[]; totalPages: number };
-      }),
-    ),
-  );
-  return lists.flat();
+// GET /api/admin/providers requires a type, so "All" loads airlines and hotels as one A-to-Z list.
+// Labels as on Create Moderator (Khaled decision 1 Dec 2026); a failed list leaves only "All providers" (null).
+async function loadProviders(type: Filters["type"]): Promise<ProviderOption[] | null> {
+  const [lists, countries, cities] = await Promise.all([
+    Promise.all(
+      (type ? [type] : providerTypes).map((providerType) =>
+        allPages(async (page) => {
+          const path = `/api/admin/providers?type=${providerType}&page=${page}`;
+          const res = await backendFetch(path);
+          if (!res.ok) throw new Error(`GET ${path} failed with ${res.status}`);
+          return (await res.json()) as { items: Provider[]; totalPages: number };
+        }),
+      ),
+    ).catch(() => null),
+    // A failed name list leaves the raw ids, as on Create Moderator.
+    allPages((p) => backendJson<{ items: Country[]; totalPages: number }>(`/api/countries?page=${p}`)).catch(() => []),
+    allPages((p) => backendJson<{ items: City[]; totalPages: number }>(`/api/cities?page=${p}`)).catch(() => []),
+  ]);
+  if (!lists) return null;
+  const names = {
+    countryNames: Object.fromEntries(countries.map((c) => [c.code, c.name])),
+    cityNames: Object.fromEntries(cities.map((c) => [c.cityId, c.name])),
+  };
+  return lists
+    .flat()
+    .map((provider) => ({ id: provider.id, label: providerLabel(provider, names) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 function Loading() {
@@ -228,12 +258,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               </SelectContent>
             </Select>
           </FormField>
-          <FormField label="Provider" name="providerId">
+          <FormField label="Provider" name="providerId" hint={providers ? undefined : "We couldn't load the provider list."}>
             <Select name="providerId" defaultValue={filters.providerId || "all"}>
               <SelectTrigger aria-label="Provider"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All providers</SelectItem>
-                {providers.map((provider) => <SelectItem key={provider.id} value={provider.id}>{provider.name}</SelectItem>)}
+                {providers?.map((provider) => <SelectItem key={provider.id} value={provider.id}>{provider.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </FormField>
