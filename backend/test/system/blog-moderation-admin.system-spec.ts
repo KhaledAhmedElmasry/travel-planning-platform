@@ -593,6 +593,28 @@ describe('Blog, moderation and administration', () => {
       expect((await report(reader, 'post', draft.id)).status).toBe(404);
     });
 
+    // GEN-10 (row of GEN-10) + Khaled decision 1 Dec 2026: the admin reaches a reported comment
+    // through its post, so the report list returns the post id.
+    it('the admin report list gives the post id of a reported comment', async () => {
+      const admin = await t.admin();
+      const mine = await post(author);
+      const c = await comment(author, mine.id, 'Comment with a link');
+      const created = (await report(reader, 'comment', c.id)).body;
+      const all = [];
+      for (let page = 1, pages = 1; page <= pages; page++) {
+        const res = await admin.get('/api/admin/reports', {
+          query: { contentType: 'comment', page },
+        });
+        pages = res.body.totalPages;
+        all.push(...(res.body.items as any[]));
+      }
+      expect(all.find((r) => r.id === created.id)).toMatchObject({
+        contentType: 'comment',
+        contentId: c.id,
+        postId: mine.id,
+      });
+    });
+
     it('the admin lists open reports and dismisses one: the content stays, the action is audited', async () => {
       const admin = await t.admin();
       const mine = await post(author);

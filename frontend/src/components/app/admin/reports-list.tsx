@@ -26,6 +26,8 @@ type Report = {
   contentId?: string;
   contentPreview?: string;
   content?: { id?: string; preview?: string };
+  postId?: string;
+  hotelId?: string;
   reason?: string;
   status?: string;
   reporter?: { name?: string; email?: string };
@@ -51,10 +53,13 @@ function successMessage(action: ResolveAction): string {
 }
 
 /**
- * The page where an admin hides or deletes the content directly (GEN-10): the post (P-30) or the itinerary.
- * A comment (no post id) or a review (no hotel or flight id) cannot be reached from ReportItem: no link.
+ * The page where an admin hides or deletes the content directly (GEN-10): the post (P-30), the itinerary,
+ * the comments of the comment's post or the reviews of the review's hotel (Khaled decision 1 Dec 2026).
+ * No postId or hotelId (the content or its parent no longer exists): no link.
  */
 function contentHref(report: Report): string | null {
+  if (report.contentType === "comment") return report.postId ? `/blog/${report.postId}#comments` : null;
+  if (report.contentType === "review") return report.hotelId ? `/hotels/${report.hotelId}#hotel-reviews` : null;
   const id = report.contentId ?? report.content?.id;
   if (!id) return null;
   if (report.contentType === "post") return `/blog/${id}`;
