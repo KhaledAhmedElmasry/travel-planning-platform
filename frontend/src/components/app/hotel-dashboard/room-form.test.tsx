@@ -79,6 +79,24 @@ test("a price per night of 0 is refused before sending, with a message on the pr
   expect(screen.getByLabelText(/price per night/i).getAttribute("aria-invalid")).toBe("true");
 });
 
+// source: Khaled decision 1 Dec 2026 (the room form uses the shared amountToCents); Excel HTL-03 "price per night (>0)";
+// the message is the room/baggage text "Enter an amount above 0, with at most 2 decimals." (Khaled decision 29 Nov)
+test("a price per night too large to be a whole number of cents is refused before sending, with the amount message", () => {
+  const fetchMock = stubFetch(() => jsonResponse(201, {}));
+  render(<RoomForm hotelId="h1" onDone={vi.fn()} onCancel={vi.fn()} />);
+
+  fillNewRoom({ price: "99999999999999999999" });
+  fireEvent.click(screen.getByRole("button", { name: /add room/i }));
+
+  expect(fetchMock).not.toHaveBeenCalled();
+  const input = screen.getByLabelText(/price per night/i);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  const ids = (input.getAttribute("aria-describedby") ?? "").split(" ");
+  expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain(
+    "Enter an amount above 0, with at most 2 decimals.",
+  );
+});
+
 // source: Excel HTL-03 "maximum occupancy (>=1)"; GEN-02 "field-level validation messages on all forms"
 test("a maximum occupancy of 0 is refused before sending, with a message on that field", () => {
   const fetchMock = stubFetch(() => jsonResponse(201, {}));
