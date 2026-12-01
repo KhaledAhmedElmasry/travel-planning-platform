@@ -1,7 +1,7 @@
 // (Bonus) Analytics server page (BON-01). The page is rendered directly (it is an async function);
 // the session and the shell are faked, and the backend is faked at the network edge (fetch),
 // so the test does not depend on which backend helper the page uses.
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -15,7 +15,14 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 
 import Page from "./page";
 
-beforeEach(() => vi.stubGlobal("fetch", fetchMock));
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+  // jsdom has no layout: the Radix Select needs these to open its options.
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  Element.prototype.scrollIntoView = () => {};
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => {};
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -55,8 +62,32 @@ async function resolve(node: ReactNode): Promise<ReactNode> {
 }
 
 function respond(status: number, body: unknown) {
-  fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+  fetchMock.mockImplementation(async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname === "/api/admin/providers") return json(200, providerPage(url));
+    return json(status, body);
+  });
 }
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+// GET /api/admin/providers answers from this list, 10 per page (GEN-05); empty unless a test sets it.
+let providers: { id: string; type: "airline" | "hotel"; name: string }[] = [];
+afterEach(() => { providers = []; });
+function providerPage(url: URL) {
+  const ofType = providers
+    .filter((p) => p.type === url.searchParams.get("type"))
+    .map((p) => ({ ...p, active: true, moderators: [], createdAt: "2026-11-01T10:00:00.000Z" }));
+  const page = Number(url.searchParams.get("page") ?? "1");
+  return {
+    items: ofType.slice((page - 1) * 10, page * 10), page, pageSize: 10,
+    total: ofType.length, totalPages: Math.ceil(ofType.length / 10),
+  };
+}
+const calls = (pathname: string) =>
+  fetchMock.mock.calls.map((call) => new URL(call[0] as string)).filter((url) => url.pathname === pathname);
 
 async function renderPage(searchParams: Record<string, string>) {
   requireUser.mockResolvedValue(ADMIN);
@@ -65,8 +96,9 @@ async function renderPage(searchParams: Record<string, string>) {
 }
 
 function backendUrl() {
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  return new URL(fetchMock.mock.calls[0][0] as string);
+  const analytics = calls("/api/admin/analytics");
+  expect(analytics).toHaveLength(1);
+  return analytics[0];
 }
 
 // source: Excel Bonus BON-01 actor "Admin" (admin analytics dashboard); openapi /api/admin/analytics "Access: admin"
@@ -114,7 +146,8 @@ test("a one-day period (from equals to) is sent to the backend", async () => {
 test("a from date after the to date is not sent and the To field is marked invalid", async () => {
   respond(200, dashboard([EGYPTAIR]));
   await renderPage({ from: "2026-12-31", to: "2026-01-01" });
-  expect(fetchMock).not.toHaveBeenCalled();
+  // The provider select still loads its options (Khaled decision 1 Dec 2026); only the analytics are not requested.
+  expect(calls("/api/admin/analytics")).toHaveLength(0);
   const form = document.querySelector("form") as HTMLFormElement;
   expect(within(form).getByLabelText("To").getAttribute("aria-invalid")).toBe("true");
   expect(screen.getByRole("alert")).toBeTruthy();
@@ -212,4 +245,73 @@ test("a 500 from the backend fails the page so the error page is shown", async (
   requireUser.mockResolvedValue(ADMIN);
   getUnreadCount.mockResolvedValue(0);
   await expect(resolve(await Page({ searchParams: Promise.resolve({}) }))).rejects.toThrow();
+});
+
+// ---- Provider select (Khaled decision 1 Dec 2026) ----
+// source: openapi ProviderListItem example name "Nile Air"; openapi ProviderAnalyticsItem example
+// (EgyptAir, id 665f1c2a9b1e8a0012340001); openapi hotel id example 665f1c2a9b1e8a00123400a1
+const EGYPTAIR_PROVIDER = { id: "665f1c2a9b1e8a0012340001", type: "airline" as const, name: "EgyptAir" };
+const NILE_AIR = { id: "665f1c2a9b1e8a0012340002", type: "airline" as const, name: "Nile Air" };
+const HOTEL = { id: "665f1c2a9b1e8a00123400a1", type: "hotel" as const, name: "Nile Hotel" };
+
+async function providerOptions() {
+  const form = document.querySelector("form") as HTMLFormElement;
+  fireEvent.keyDown(within(form).getByRole("combobox", { name: "Provider" }), { key: "Enter" });
+  return (await screen.findAllByRole("option")).map((option) => option.textContent);
+}
+
+// source: Khaled decision 1 Dec 2026 "a select filled from GET /api/admin/providers ... keep an All providers option";
+// openapi /api/admin/providers type is required (ProviderType hotel, airline): with no Type chosen both are listed
+test("the provider filter is a select of every airline and hotel plus All providers", async () => {
+  providers = [EGYPTAIR_PROVIDER, NILE_AIR, HOTEL];
+  respond(200, dashboard([]));
+  await renderPage({});
+  // The order across the two types is not in the sources (open question), so only the members are checked.
+  const [allOption, ...rest] = await providerOptions();
+  expect(allOption).toBe("All providers");
+  expect(rest.sort()).toEqual(["EgyptAir", "Nile Air", "Nile Hotel"]);
+});
+
+// source: Khaled decision 1 Dec 2026 "filtered by the chosen Type when one is set"
+test("with a Type chosen only providers of that type are listed", async () => {
+  providers = [EGYPTAIR_PROVIDER, NILE_AIR, HOTEL];
+  respond(200, dashboard([]));
+  await renderPage({ type: "hotel" });
+  expect(calls("/api/admin/providers").map((url) => url.searchParams.get("type"))).toEqual(["hotel"]);
+  expect(await providerOptions()).toEqual(["All providers", "Nile Hotel"]);
+});
+
+// source: Khaled decision 1 Dec 2026 "load all pages"; GEN-05 page size 10: 11 airlines = 2 pages
+test("all pages of providers are loaded (11 airlines = 2 pages)", async () => {
+  providers = Array.from({ length: 11 }, (_, i) => ({
+    id: `665f1c2a9b1e8a00123401${String(i).padStart(2, "0")}`, type: "airline" as const, name: `Airline ${String(i + 1).padStart(2, "0")}`,
+  }));
+  respond(200, dashboard([]));
+  await renderPage({ type: "airline" });
+  expect(calls("/api/admin/providers").map((url) => url.searchParams.get("page"))).toEqual(["1", "2"]);
+  expect(await providerOptions()).toHaveLength(12);
+});
+
+// source: Khaled decision 1 Dec 2026 "the value is still sent as the providerId query param" (URL-backed filter)
+test("the provider in the URL is preselected in the select", async () => {
+  providers = [EGYPTAIR_PROVIDER, NILE_AIR];
+  respond(200, dashboard([]));
+  await renderPage({ providerId: NILE_AIR.id });
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByRole("combobox", { name: "Provider" }).textContent).toBe("Nile Air");
+  expect((form.querySelector("select[name=providerId]") as HTMLSelectElement).value).toBe(NILE_AIR.id);
+});
+
+// source: Khaled decision 1 Dec 2026 "keep an All providers option (no providerId)"
+test("All providers is selected by default and sends no providerId to the backend", async () => {
+  providers = [EGYPTAIR_PROVIDER];
+  respond(200, dashboard([]));
+  await renderPage({});
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByRole("combobox", { name: "Provider" }).textContent).toBe("All providers");
+  cleanup();
+  fetchMock.mockClear();
+  respond(200, dashboard([]));
+  await renderPage({ providerId: (form.querySelector("select[name=providerId]") as HTMLSelectElement).value });
+  expect(backendUrl().searchParams.has("providerId")).toBe(false);
 });

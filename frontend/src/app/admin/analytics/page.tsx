@@ -1,7 +1,7 @@
 // - (Bonus) Analytics: /admin/analytics
 // Part: T7 Admin dashboard
 // Requirements: BON-01
-// Endpoints: GET /api/admin/analytics
+// Endpoints: GET /api/admin/analytics; GET /api/admin/providers (provider select)
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page - (Bonus)). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { allPages } from "@/lib/all-pages";
 import { isApiError } from "@/lib/api-error";
 import { formatCents } from "@/lib/format";
 import { backendFetch } from "@/lib/server/backend";
@@ -48,6 +49,7 @@ type Filters = {
   dateBy: "created" | "travel";
   page: number;
 };
+type ProviderOption = { id: string; name: string };
 type ProviderAnalyticsItem = AnalyticsChartItem & {
   confirmedBookings: number;
   completedBookings: number;
@@ -64,7 +66,7 @@ type AnalyticsData = {
     pendingBookings: number;
     totalRevenue: number;
     currency: string;
-    period: { from: string; to: string };
+    period: { from?: string; to?: string };
   };
   items: ProviderAnalyticsItem[];
   page: number;
@@ -88,7 +90,8 @@ function filtersFrom(search: SearchParams): Filters {
 
   return {
     type: providerTypes.find((type) => type === typeValue) ?? "",
-    providerId: first(search.providerId).trim(),
+    // "all" is the "All providers" option of the select: no providerId (Khaled decision 1 Dec 2026).
+    providerId: first(search.providerId).trim().replace(/^all$/, ""),
     status: statuses.find((status) => status === statusValue) ?? "",
     from: date(first(search.from)),
     to: date(first(search.to)),
@@ -107,6 +110,22 @@ function query(filters: Filters, page = filters.page) {
   params.set("dateBy", filters.dateBy);
   params.set("page", String(page));
   return params.toString();
+}
+
+// Every provider for the select, all pages (GEN-05), only of the chosen Type when one is set;
+// GET /api/admin/providers requires a type, so "All" loads airlines and hotels.
+async function loadProviders(type: Filters["type"]): Promise<ProviderOption[]> {
+  const lists = await Promise.all(
+    (type ? [type] : providerTypes).map((providerType) =>
+      allPages(async (page) => {
+        const path = `/api/admin/providers?type=${providerType}&page=${page}`;
+        const res = await backendFetch(path);
+        if (!res.ok) throw new Error(`GET ${path} failed with ${res.status}`);
+        return (await res.json()) as { items: ProviderOption[]; totalPages: number };
+      }),
+    ),
+  );
+  return lists.flat();
 }
 
 function Loading() {
@@ -188,7 +207,7 @@ async function Content({ filters, reversed }: { filters: Filters; reversed: bool
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireUser(["admin"]);
   const filters = filtersFrom(await searchParams);
-  const unread = await getUnreadCount();
+  const [unread, providers] = await Promise.all([getUnreadCount(), loadProviders(filters.type)]);
   const reversed = Boolean(filters.from && filters.to && filters.from > filters.to);
 
   return (
@@ -209,8 +228,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               </SelectContent>
             </Select>
           </FormField>
-          <FormField label="Provider ID" name="providerId">
-            <Input type="text" name="providerId" defaultValue={filters.providerId} />
+          <FormField label="Provider" name="providerId">
+            <Select name="providerId" defaultValue={filters.providerId || "all"}>
+              <SelectTrigger aria-label="Provider"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All providers</SelectItem>
+                {providers.map((provider) => <SelectItem key={provider.id} value={provider.id}>{provider.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </FormField>
           <FormField label="Status" name="status">
             <Select name="status" defaultValue={filters.status || "all"}>
