@@ -310,6 +310,81 @@ describe("edit a cabin (FLT-05)", () => {
   });
 });
 
+describe("discard the changes of a cabin (FLT-05)", () => {
+  const rowDiscard = (name = "Economy") => row(name).getByRole("button", { name: "Discard changes" }) as HTMLButtonElement;
+  const BUSINESS: FlightCabin = { ...ECONOMY, id: "c2", cabinClass: "business", seats: 20, price: 90000 };
+
+  // source: Khaled decision 1 Dec 2026 (each cabin row gets the FlightForm "Discard changes" button,
+  // disabled when nothing changed); Excel GEN-14 "cancel actions where applicable without losing unrelated data"
+  test("with nothing changed there is nothing to discard", () => {
+    renderEditor();
+    expect(rowDiscard().disabled).toBe(true);
+  });
+
+  // source: Khaled decision 1 Dec 2026 (restores the row's last saved values and clears that row's errors);
+  // saved values from the openapi example cabin: 150 seats, 25000 cents shown as 250.00, 1 bag, 23 kg
+  test("discarding restores the saved values, removes the errors and sends nothing", () => {
+    renderEditor();
+    type(rowField(/^total seats/i), "2");
+    type(rowField(/^price/i), "300");
+    type(rowField(/^free baggage count/i), "4");
+    type(rowField(/^maximum weight per bag/i), "30");
+    fireEvent.click(rowSave());
+    expect(row().queryByRole("alert")).not.toBeNull();
+    fireEvent.click(rowDiscard());
+    expect(rowField(/^total seats/i).value).toBe("150");
+    expect(rowField(/^price/i).value).toBe("250.00");
+    expect(rowField(/^free baggage count/i).value).toBe("1");
+    expect(rowField(/^maximum weight per bag/i).value).toBe("23");
+    expect(row().queryByRole("alert")).toBeNull();
+    expect(rowField(/^total seats/i).getAttribute("aria-invalid")).toBeNull();
+    expect(rowSave().disabled).toBe(true);
+    expect(rowDiscard().disabled).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // source: Khaled decision 1 Dec 2026 ("restores the row's last saved values"): after a save the new values are the saved ones
+  test("discarding after a save goes back to the last saved values", async () => {
+    fetchMock.mockResolvedValue(json(200, { ...FLIGHT, cabins: [{ ...ECONOMY, price: 27000 }] }));
+    renderEditor();
+    type(rowField(/^price/i), "270");
+    fireEvent.click(rowSave());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(rowSave().getAttribute("aria-busy")).toBeNull());
+    type(rowField(/^price/i), "300");
+    fireEvent.click(rowDiscard());
+    expect(rowField(/^price/i).value).toBe("270.00");
+  });
+
+  // source: Khaled decision 1 Dec 2026 ("disabled ... while saving"); Excel GEN-16 (no double actions)
+  test("the changes of a cabin cannot be discarded while they are being saved", () => {
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    renderEditor();
+    type(rowField(/^total seats/i), "160");
+    fireEvent.click(rowSave());
+    expect(rowDiscard().disabled).toBe(true);
+  });
+
+  // source: Khaled decision 1 Dec 2026 ("It must not affect other rows or the add form");
+  // Excel GEN-14 "without losing unrelated data"
+  test("discarding one cabin keeps the other cabin's changes and errors and the add form", async () => {
+    renderEditor({ cabins: [ECONOMY, BUSINESS] });
+    type(rowField(/^total seats/i, "Business"), "2");
+    fireEvent.click(rowSave("Business"));
+    await chooseCategory("First");
+    type(addField(/^total seats/i), "8");
+    type(rowField(/^total seats/i), "160");
+    fireEvent.click(rowDiscard());
+    expect(rowField(/^total seats/i).value).toBe("150");
+    expect(rowField(/^total seats/i, "Business").value).toBe("2");
+    expect(rowField(/^total seats/i, "Business").getAttribute("aria-invalid")).toBe("true");
+    expect(row("Business").queryByRole("alert")).not.toBeNull();
+    expect(rowDiscard("Business").disabled).toBe(false);
+    expect(addField(/^total seats/i).value).toBe("8");
+    expect(addForm().getByRole("combobox", { name: /^cabin category/i }).textContent).toContain("First");
+  });
+});
+
 describe("cabins of a flight that is not Scheduled (FLT-30)", () => {
   // source: Excel FLT-30 "only Scheduled flights are searchable, editable or bookable"
   test("no field, save or add action is offered", () => {
