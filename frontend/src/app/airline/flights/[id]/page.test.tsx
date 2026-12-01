@@ -91,15 +91,19 @@ async function page(user: object = MODERATOR, id = "f1") {
   getUnreadCount.mockResolvedValue(0);
   return Page({ params: Promise.resolve({ id }) });
 }
-/** Renders what the page streams in after loading. */
+/** Renders what the page streams in after loading (or the page itself when it has no Suspense boundary). */
 async function showLoaded(id = "f1") {
-  const child = suspenseOf(await page(MODERATOR, id))!.props.children;
+  const tree = await page(MODERATOR, id);
+  const boundary = suspenseOf(tree);
+  if (!boundary) return void render(tree);
+  const child = boundary.props.children;
   render(await (child.type as (p: unknown) => Promise<ReactNode>)(child.props));
 }
 const button = (name: string) => screen.queryByRole("button", { name });
 
 // source: PDF .md roles table "Airline Moderator"; Excel FLT-04/05/06 actor
 test("only airline moderators open the page", async () => {
+  backend();
   await page();
   expect(requireUser.mock.calls).toEqual([[["airline_moderator"]]]);
 });
@@ -184,26 +188,28 @@ test.each([
   expect(backendFetch.mock.calls.map(([path]) => path)).not.toContain("/api/airports?page=1");
 });
 
-// source: openapi GET /api/flights/{id} 404 "Flight not found."
+// source: openapi GET /api/flights/{id} 404 "Flight not found."; Khaled decision 1 Dec 2026: a real HTTP 404, so the
+// page calls notFound() itself, before any Suspense boundary (Next.js 16 docs, streaming guide "The HTTP contract")
 test("an unknown flight shows the not found page", async () => {
   backend({ details: json({ statusCode: 404, message: "Flight not found." }, 404) });
-  await expect(showLoaded()).rejects.toThrow("NEXT_NOT_FOUND");
+  await expect(page()).rejects.toThrow("NEXT_NOT_FOUND");
   expect(notFound).toHaveBeenCalledTimes(1);
 });
 
-// source: Excel ACC-13 (a moderator manages exactly one airline): a flight of another airline is not in the list
+// source: Excel ACC-13 (a moderator manages exactly one airline): a flight of another airline is not in the list;
+// Khaled decision 1 Dec 2026: a real HTTP 404, before any Suspense boundary
 test("a flight that is not in the airline's list shows the not found page", async () => {
   backend({ list: () => json({ items: [], page: 1, totalPages: 1 }) });
-  await expect(showLoaded()).rejects.toThrow("NEXT_NOT_FOUND");
+  await expect(page()).rejects.toThrow("NEXT_NOT_FOUND");
   expect(notFound).toHaveBeenCalledTimes(1);
 });
 
-// source: openapi GET /api/flights/{id} 400 "The id is not a valid id"; Excel GEN-16 error with recovery
-test("an invalid flight id shows an error and a way back", async () => {
+// source: openapi GET /api/flights/{id} 400 "The id is not a valid id"; Khaled decision 1 Dec 2026: a malformed id
+// (this call has no query, so its 400 can only come from the id) shows the not-found page with a real HTTP 404
+test("an invalid flight id shows the not found page", async () => {
   backend({ details: json({ statusCode: 400, message: "Invalid ObjectId" }, 400) });
-  await showLoaded("abc");
-  expect(screen.getByRole("alert")).not.toBeNull();
-  expect(screen.getByRole("link", { name: "Back to all flights" }).getAttribute("href")).toBe("/airline/flights");
+  await expect(page(MODERATOR, "abc")).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(notFound).toHaveBeenCalledTimes(1);
 });
 
 // source: Excel GEN-16 error feedback with recovery
@@ -229,6 +235,7 @@ test("an account without an airline sees a message and nothing is loaded", async
 
 // source: Excel GEN-16 loading feedback
 test("a loading state is shown while the flight loads", async () => {
+  backend();
   render(suspenseOf(await page())!.props.fallback);
   expect(screen.queryByRole("status", { name: "Loading flight details" })).not.toBeNull();
 });
