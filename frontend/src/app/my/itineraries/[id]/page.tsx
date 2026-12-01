@@ -1,12 +1,13 @@
 // P-25, P-26 Itinerary editor: /my/itineraries/[id]
 // Part: T3 Itinerary editor
-// Requirements: ITN-01, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-25, ITN-26, ITN-27, ITN-28, GEN-12, FLT-02
+// Requirements: ITN-01, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-25, ITN-26, ITN-27, ITN-28, GEN-12, FLT-02, BLG-13 (Bonus)
 // Endpoints: GET /api/flights/search; GET, PATCH, DELETE /api/itineraries/{id}; POST /api/itineraries/{id}/days; PATCH, DELETE /api/itineraries/{id}/days/{dayId}; PATCH /api/itineraries/{id}/days/reorder; POST /api/itineraries/{id}/days/{dayId}/activities; PATCH, DELETE /api/activities/{id}; POST /api/activities/{id}/images; DELETE /api/activities/{id}/images/{imageId}; POST /api/itineraries/{id}/days/{dayId}/budgets; PATCH, DELETE /api/budgets/{id}; POST /api/itineraries/{id}/transport-costs; PATCH, DELETE /api/transport-costs/{id}; GET /api/itineraries/{id}/budget-summary; GET /api/itineraries/{id}/hotels; GET /api/itineraries/{id}/flights; POST /api/itineraries/{id}/bookings; DELETE /api/itineraries/{id}/bookings/{linkId}; GET /api/flight-bookings?group=upcoming|past; GET /api/hotel-bookings?group=upcoming|past; GET /api/itineraries/{id}/pdf; GET /api/currencies; GET /api/cities
 // Rendering: Dynamic SSR + Client Components. Source: .md section 9 "Private Itinerary Detail" and Source: .md section 9 "Itinerary Editor".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-25, P-26). Use a shell and kit components (frontend/README.md).
 // GET /api/countries supplies the predefined list for editing trip countries (ITN-01, GEN-12).
 // GET /api/airports supplies the airport options for itinerary flight search (FLT-02).
 // GET /api/itineraries/public/{id} supplies public clone attribution (ITN-21).
+// "Write about this trip" in the header actions opens the post editor with this itinerary (BLG-13, Khaled decision 1 Dec 2026).
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -14,6 +15,7 @@ import { BudgetCurrency, BudgetSummary, type Summary } from "@/components/app/it
 import type { CityGroup } from "@/components/app/itineraries/city-group-header";
 import type { Day } from "@/components/app/itineraries/day-card";
 import { ExportPdfButton } from "@/components/app/itineraries/export-pdf-button";
+import { WriteAboutTripLink } from "@/components/app/itineraries/write-about-trip-link";
 import { FindFlightsPanel } from "@/components/app/itineraries/find-flights-panel";
 import type { LinkedBooking } from "@/components/app/itineraries/link-booking-dialog";
 import type { Transport } from "@/components/app/itineraries/transport-row";
@@ -107,7 +109,10 @@ async function ItineraryDetails({ id, dayPage, budgetCurrency }: { id: string; d
           </span>
         }
         back={{ href: "/my/itineraries", label: "My itineraries" }}
-        actions={<ExportPdfButton itineraryId={itinerary.id} />}
+        actions={<>
+          <WriteAboutTripLink itineraryId={itinerary.id} />
+          <ExportPdfButton itineraryId={itinerary.id} />
+        </>}
       />
       {countries?.length
         ? <ItineraryActions itinerary={itinerary} countries={countries} />
