@@ -19,8 +19,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isApiError } from "@/lib/api-error";
 import { formatCents } from "@/lib/format";
-import { backendJson } from "@/lib/server/backend";
+import { backendFetch } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Analytics", robots: { index: false } };
@@ -125,8 +126,15 @@ function Loading() {
 async function Content({ filters, reversed }: { filters: Filters; reversed: boolean }) {
   if (reversed) return <p role="alert" className="text-sm text-error">{dateRangeError}</p>;
 
-  const data = await backendJson<AnalyticsData>(`/api/admin/analytics?${query(filters)}`);
-  if (!data) throw new Error("Could not load analytics");
+  const res = await backendFetch(`/api/admin/analytics?${query(filters)}`);
+  if (res.status === 400) {
+    // GEN-02/GEN-16: a filter the backend rejects (e.g. a malformed provider ID) is shown, the form stays usable.
+    const body: unknown = await res.json().catch(() => null);
+    const messages = isApiError(body) ? body.fieldErrors?.flatMap((f) => f.messages) ?? [body.message] : [];
+    return <p role="alert" className="text-sm text-error">{messages.join(" ")}</p>;
+  }
+  if (!res.ok) throw new Error(`Could not load analytics (${res.status})`);
+  const data = (await res.json()) as AnalyticsData;
 
   const filtered = Boolean(filters.type || filters.providerId || filters.status || filters.from || filters.to || filters.dateBy !== "created");
   return (
