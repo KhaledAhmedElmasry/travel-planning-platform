@@ -80,3 +80,12 @@ test("two providers with the same name get two separate bars", () => {
   renderCharts([EGYPTAIR, hotel]);
   expect(within(bookingsChart()).getAllByRole("listitem")).toHaveLength(2);
 });
+
+// source: Khaled decision 1 Dec 2026: with no from/to date chosen the backend returns `period: {}`,
+// and the "Selected period" cell shows exactly "All dates" (not " to ")
+test("with no period chosen the selected period cell shows All dates", () => {
+  render(<AnalyticsCharts items={[EGYPTAIR]} currency="USD" period={{}} totalRevenue={250000} page={1} total={1} />);
+  const table = screen.getByRole("table", { name: /selected period/i });
+  const cell = within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0];
+  expect(cell.textContent).toBe("All dates");
+});

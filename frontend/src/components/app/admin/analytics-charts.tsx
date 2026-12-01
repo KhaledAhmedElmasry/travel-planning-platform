@@ -21,7 +21,8 @@ export type AnalyticsChartItem = {
 type AnalyticsChartsProps = {
   items: AnalyticsChartItem[];
   currency: string;
-  period: { from: string; to: string };
+  // `{}` when no from/to date was chosen (Khaled decision 1 Dec 2026: shown as "All dates").
+  period: { from?: string; to?: string };
   totalRevenue: number;
   page: number;
   total: number;
@@ -70,7 +71,7 @@ export function AnalyticsCharts({ items, currency, period, totalRevenue, page, t
           </thead>
           <tbody>
             <tr className="border-t border-border">
-              <td className="py-2">{period.from} to {period.to}</td>
+              <td className="py-2">{period.from || period.to ? `${period.from ?? ""} to ${period.to ?? ""}` : "All dates"}</td>
               <td className="tabular py-2 text-right">{formatRevenue(totalRevenue)}</td>
             </tr>
           </tbody>
