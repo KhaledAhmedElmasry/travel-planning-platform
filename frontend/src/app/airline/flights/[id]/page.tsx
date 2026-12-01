@@ -89,22 +89,27 @@ function FlightLoadError({ message }: { message: string }) {
   );
 }
 
-async function FlightContent({ flightId, airlineId }: { flightId: string; airlineId: string }) {
+/**
+ * The flight and its entry in the airline's list, or an error message. Calls notFound() for an unknown flight (404),
+ * a malformed id (400: this call has no query, so only the id can be wrong) and another airline's flight. The page
+ * awaits this before its Suspense boundary, so these answer a real HTTP 404 (Khaled decision 1 Dec 2026; Next.js 16
+ * docs, streaming guide "The HTTP contract").
+ */
+async function loadFlight(flightId: string, airlineId: string): Promise<{ details: FlightDetails; flight: ManagedFlight } | { error: string }> {
   let detailResponse: Response;
   try {
     detailResponse = await backendFetch(`/api/flights/${encodeURIComponent(flightId)}`);
   } catch {
-    return <FlightLoadError message="We couldn't reach the flight service. Check your connection and try again." />;
+    return { error: "We couldn't reach the flight service. Check your connection and try again." };
   }
-  if (detailResponse.status === 404) notFound();
-  if (detailResponse.status === 400) return <FlightLoadError message="This flight link is invalid." />;
-  if (!detailResponse.ok) return <FlightLoadError message="We couldn't load this flight. Check your connection and try again." />;
+  if (detailResponse.status === 404 || detailResponse.status === 400) notFound();
+  if (!detailResponse.ok) return { error: "We couldn't load this flight. Check your connection and try again." };
   const details = (await detailResponse.json()) as FlightDetails;
 
   const date = /^\d{4}-\d{2}-\d{2}T/.test(details.departureLocal)
     ? details.departureLocal.slice(0, 10)
     : undefined;
-  if (!date) return <FlightLoadError message="The flight response did not contain a valid local departure date." />;
+  if (!date) return { error: "The flight response did not contain a valid local departure date." };
 
   let flights: ManagedFlight[];
   try {
@@ -112,12 +117,15 @@ async function FlightContent({ flightId, airlineId }: { flightId: string; airlin
       `/api/airlines/${encodeURIComponent(airlineId)}/flights?from=${encodeURIComponent(date)}&to=${encodeURIComponent(date)}&page=${page}`,
     );
   } catch {
-    return <FlightLoadError message="We couldn't load the airline's flight list. Check your connection and try again." />;
+    return { error: "We couldn't load the airline's flight list. Check your connection and try again." };
   }
 
   const flight = flights.find((item) => item.id.toLowerCase() === flightId.toLowerCase());
   if (!flight) notFound();
+  return { details, flight };
+}
 
+async function FlightContent({ details, flight }: { details: FlightDetails; flight: ManagedFlight }) {
   const scheduled = flight.status === "scheduled";
   let airports: FlightFormAirport[] = [];
   if (scheduled) {
@@ -195,14 +203,18 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const user = await requireUser(["airline_moderator"]);
   const unread = await getUnreadCount();
   const { id } = await params;
+  // Before the Suspense boundary, so notFound() answers HTTP 404; the airports still load behind the skeleton.
+  const loaded = user.airlineId ? await loadFlight(id, user.airlineId) : null;
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
-      {!user.airlineId ? (
+      {!loaded ? (
         <FlightLoadError message="This airline moderator account is not linked to an airline." />
+      ) : "error" in loaded ? (
+        <FlightLoadError message={loaded.error} />
       ) : (
         <Suspense fallback={<PageSkeleton />}>
-          <FlightContent flightId={id} airlineId={user.airlineId} />
+          <FlightContent details={loaded.details} flight={loaded.flight} />
         </Suspense>
       )}
     </DashboardShell>

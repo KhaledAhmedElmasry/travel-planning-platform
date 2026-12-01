@@ -57,6 +57,16 @@ test("an unknown flight id answers 404 with the not-found page", async ({ page }
   await expect(page.getByRole("region", { name: "Cabins and fares" })).toHaveCount(0);
 });
 
+// source: Excel ACC-11 - unknown resources are rejected with 404; Khaled decision 1 Dec 2026 (P-13: FLT-17): a malformed
+// id (the backend answers 400 for the id path param) shows the not-found page with a real HTTP 404
+test("a malformed flight id answers 404 with the not-found page", async ({ page }) => {
+  expect((await page.request.get("/api/flights/not-a-flight")).status()).toBe(400);
+  const response = await page.goto("/flights/not-a-flight");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByText("Error 404")).toBeVisible(); // the app's not-found page (spec 3.12)
+  await expect(page.getByRole("region", { name: "Cabins and fares" })).toHaveCount(0);
+});
+
 // source: Excel GEN-16 responsive
 test("no horizontal overflow at 375 px", async ({ page }) => {
   const flight = await demoFlight(page.request);

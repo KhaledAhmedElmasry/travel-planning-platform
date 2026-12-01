@@ -1,5 +1,5 @@
-// P-44 server page (HTL-04, HTL-05, HTL-06). The session, the backend call and the shell are faked; the async
-// component inside <Suspense> is found in the returned tree and awaited here.
+// P-44 server page (HTL-04, HTL-05, HTL-06). The session, the backend call and the shell are faked; an async
+// component in the returned tree, if any, is found and awaited here.
 import { cleanup, render, screen } from "@testing-library/react";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -58,8 +58,7 @@ async function renderRoom(roomId: string) {
   getUnreadCount.mockResolvedValue(0);
   const tree = await Page({ params: Promise.resolve({ roomId }) });
   const child = findAsyncChild(tree);
-  if (!child) throw new Error("room content not found");
-  render(await (child.type as AsyncComponent)(child.props));
+  render(child ? await (child.type as AsyncComponent)(child.props) : tree);
 }
 
 // source: Excel HTL-04 actor "Hotel Moderator"
@@ -85,4 +84,13 @@ test("shows the ranges of the chosen room, also when it is on the second page of
 test("a room that is not in the moderator's hotel shows the not-found page", async () => {
   backendJson.mockResolvedValue({ items: [room("r1", "101")], totalPages: 1 });
   await expect(renderRoom("other")).rejects.toThrow("NOT_FOUND");
+});
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; Khaled decision 1 Dec 2026: a real HTTP 404, so the
+// page itself calls notFound() before any Suspense boundary (Next.js 16 docs, streaming guide "The HTTP contract")
+test.each(["665f1c2a9b1e8a00123400a1", "not-a-room"])("an unknown or malformed room id (%s) makes the page itself call notFound()", async (roomId) => {
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  backendJson.mockResolvedValue({ items: [room("r1", "101")], totalPages: 1 });
+  await expect(Page({ params: Promise.resolve({ roomId }) })).rejects.toThrow("NOT_FOUND");
 });

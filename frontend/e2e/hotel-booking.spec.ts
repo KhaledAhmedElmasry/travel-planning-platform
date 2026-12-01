@@ -80,3 +80,24 @@ test("the chosen rooms go through Guests and Summary, are held together, and the
   await page.reload();
   await expect(page).toHaveURL(new RegExp(`/checkout/hotel/${booking.id}$`));
 });
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; openapi GET /api/hotels/{id} 404 "Hotel not found";
+// Khaled decision 1 Dec 2026 (P-19: HTL-16): a real HTTP 404. The id is the openapi example id, which no seeded hotel has.
+test("an unknown hotel id on the booking page answers 404 with the not-found page", async ({ page }) => {
+  const { checkIn, checkOut, rooms } = await freeStay(page.request, 1);
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  const response = await page.goto(`/hotels/665f1c2a9b1e8a00123400a1/book?checkIn=${checkIn}&checkOut=${checkOut}&roomIds=${rooms[0].id}`);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+});
+
+// source: Excel ACC-11; Khaled decision 1 Dec 2026 - a malformed id (the backend answers 400 for the id path param)
+// shows the not-found page with a real HTTP 404, not the error page
+test("a malformed hotel id on the booking page answers 404 with the not-found page", async ({ page }) => {
+  const { checkIn, checkOut, rooms } = await freeStay(page.request, 1);
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  expect((await page.request.get(`/api/hotels/not-a-hotel?checkIn=${checkIn}&checkOut=${checkOut}`)).status()).toBe(400);
+  const response = await page.goto(`/hotels/not-a-hotel/book?checkIn=${checkIn}&checkOut=${checkOut}&roomIds=${rooms[0].id}`);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+});

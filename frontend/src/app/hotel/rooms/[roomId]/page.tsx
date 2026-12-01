@@ -6,15 +6,14 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-44). Use a shell and kit components (frontend/README.md).
 // Built (27 Nov): the server page finds the room in GET /api/hotels/{id}/rooms (all pages; there is no single-room GET,
 // spec section 8) and shows its bookable and blocked ranges; the Client Component AvailabilityRangesEditor adds, removes,
-// blocks and unblocks dates. A room that is not in this hotel shows the not-found page. Loading skeleton.
-import { Suspense } from "react";
+// blocks and unblocks dates. A room that is not in this hotel shows the not-found page with a real HTTP 404: the rooms
+// are read before anything streams (Khaled decision 1 Dec 2026), so the page has no loading skeleton any more.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
 import { AvailabilityRangesEditor, type RoomWithRanges } from "@/components/app/hotel-dashboard/availability-ranges-editor";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { Skeleton } from "@/components/ui/skeleton";
 import { allPages } from "@/lib/all-pages";
 import { backendJson } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
@@ -23,12 +22,16 @@ export const metadata: Metadata = { title: "Room availability", robots: { index:
 
 type RoomPage = { items: RoomWithRanges[]; totalPages: number };
 
-async function RoomAvailability({ hotelId, roomId }: { hotelId: string; roomId: string }) {
+/** The room from the hotel's list (there is no single-room GET); notFound() when it is not in this hotel. */
+async function loadRoom(hotelId: string, roomId: string): Promise<RoomWithRanges> {
   const hotel = `/api/hotels/${encodeURIComponent(hotelId)}`;
   const rooms = await allPages((page) => backendJson<RoomPage>(`${hotel}/rooms?page=${page}`));
   const room = rooms.find((item) => item.id === roomId);
   if (!room) notFound();
+  return room;
+}
 
+function RoomAvailability({ hotelId, room }: { hotelId: string; room: RoomWithRanges }) {
   return (
     <div className="grid gap-6">
       <PageHeader
@@ -42,29 +45,17 @@ async function RoomAvailability({ hotelId, roomId }: { hotelId: string; roomId: 
   );
 }
 
-function RoomAvailabilitySkeleton() {
-  return (
-    <div className="grid gap-6" role="status" aria-label="Loading room">
-      <Skeleton className="h-9 w-64" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    </div>
-  );
-}
-
 export default async function Page({ params }: { params: Promise<{ roomId: string }> }) {
   const user = await requireUser(["hotel_moderator"]);
   if (!user.hotelId) throw new Error("This moderator account has no hotel");
   const { roomId } = await params;
-  const unread = await getUnreadCount();
+  // Before anything streams, so notFound() answers HTTP 404 (Next.js 16 docs, streaming guide "The HTTP contract").
+  const [room, unread] = await Promise.all([loadRoom(user.hotelId, roomId), getUnreadCount()]);
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
-      <Suspense key={roomId} fallback={<RoomAvailabilitySkeleton />}>
-        <RoomAvailability hotelId={user.hotelId} roomId={roomId} />
-      </Suspense>
+      {/* The key resets the editor when another room opens, as the Suspense key did. */}
+      <RoomAvailability key={roomId} hotelId={user.hotelId} room={room} />
     </DashboardShell>
   );
 }

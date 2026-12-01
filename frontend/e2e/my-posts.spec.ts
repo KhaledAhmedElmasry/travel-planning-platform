@@ -83,3 +83,33 @@ test("screen readers hear the like and comment counts as words", async ({ page }
     await expect(card.locator(".sr-only", { hasText: new RegExp(`^${comments}$`) })).toHaveCount(1);
   }
 });
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; openapi GET /api/posts/{id} 404; Khaled decision
+// 1 Dec 2026 (P-34: BLG-04): a real HTTP 404 (Next.js 16 docs, loading.js "Status codes": my/posts/loading.tsx no
+// longer wraps the editor). The id is the openapi example id, which no seeded post has.
+test("an unknown post id in the editor answers 404 with the not-found page", async ({ page }) => {
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  const id = "665f1c2a9b1e8a00123400a1";
+  expect((await page.request.get(`/api/posts/${id}`)).status()).toBe(404);
+  const response = await page.goto(`/my/posts/${id}/edit`);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+});
+
+// source: Excel ACC-11; Khaled decision 1 Dec 2026 - a malformed id (the backend answers 400 for the id path param)
+// shows the not-found page with a real HTTP 404
+test("a malformed post id in the editor answers 404 with the not-found page", async ({ page }) => {
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  expect((await page.request.get("/api/posts/not-a-post")).status()).toBe(400);
+  const response = await page.goto("/my/posts/not-a-post/edit");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+});
+
+// source: Excel GEN-16 loading feedback - /my/posts keeps its loading skeleton (my/posts/(list)/loading.tsx)
+test("the post list still answers 200 with its heading", async ({ page }) => {
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  const response = await page.goto("/my/posts");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1, name: "My posts" })).toBeVisible();
+});
