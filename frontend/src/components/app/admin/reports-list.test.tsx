@@ -226,3 +226,84 @@ test("an empty page 1 never moves to a page below 1, even when the backend still
   show({ items: [], page: 1, pageSize: 10, total: 1, totalPages: 1 });
   expect(router.replace).not.toHaveBeenCalled();
 });
+
+// ---------- Filters, links, accessible names, spinner (Khaled decision 1 Dec 2026) ----------
+
+// source: Khaled decision 1 Dec 2026 (filters kept in the URL); Excel GEN-05 (move back to the last page that exists)
+test("an empty page after the last page moves back with the content type and status filters kept", async () => {
+  render(<ReportsList reports={{ items: [], page: 3, pageSize: 10, total: 20, totalPages: 2 }} filters={{ page: 3, status: "dismissed", contentType: "review" }} />);
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/admin/reports?status=dismissed&contentType=review&page=2"));
+});
+
+// source: openapi ReportStatus (dismissed, content_hidden, content_deleted are resolved, only `open` can be resolved;
+// PATCH 409 "The report is already resolved."); Khaled decision 1 Dec 2026 (no resolve buttons on resolved reports)
+test("a resolved report has no Dismiss, Hide content or Delete content buttons", () => {
+  show({ ...ONE_PAGE, items: [{ ...REPORT, status: "dismissed" }], total: 1 });
+  const row = rowOf(REPORT.contentPreview);
+  expect(within(row).queryByRole("button", { name: "Dismiss" })).toBeNull();
+  expect(within(row).queryByRole("button", { name: "Hide content" })).toBeNull();
+  expect(within(row).queryByRole("button", { name: "Delete content" })).toBeNull();
+});
+
+// source: openapi ReportItem.status (ReportStatus: the resolution of the report); Khaled decision 1 Dec 2026
+// ("if the contract has a resolution field, show it")
+test("a resolved report shows its resolution", () => {
+  show({ ...ONE_PAGE, items: [{ ...REPORT, status: "content_hidden" }], total: 1 });
+  expect(within(rowOf(REPORT.contentPreview)).getByText("content hidden")).toBeTruthy();
+});
+
+// source: Khaled decision 1 Dec 2026 (empty-state text "No open reports" accepted for open reports)
+test("no open reports shows the empty state No open reports", () => {
+  show({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  expect(screen.getByText("No open reports")).toBeTruthy();
+});
+
+// source: Khaled decision 1 Dec 2026 (the empty-state text depends on the filter; "No open reports" is only for open reports)
+test("no dismissed reports does not say No open reports", () => {
+  render(<ReportsList reports={{ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 }} filters={{ page: 1, status: "dismissed", contentType: "" }} />);
+  expect(screen.queryByText("No open reports")).toBeNull();
+});
+
+// source: Excel GEN-10 "hide or delete any post ... directly"; openapi ReportItem.contentId; route /blog/[id] (P-30, AdminContentActions)
+test("a post report's preview links to the post page", () => {
+  // source: openapi ReportItem.contentId example
+  show({ ...ONE_PAGE, items: [{ ...REPORT, contentId: "665f1c2a9b1e8a00123400a1" }], total: 1 });
+  const link = within(rowOf(REPORT.contentPreview)).getByRole("link", { name: REPORT.contentPreview });
+  expect(link.getAttribute("href")).toBe("/blog/665f1c2a9b1e8a00123400a1");
+});
+
+// source: Excel GEN-10 "hide or delete any ... itinerary directly"; openapi ReportItem.contentId; route /itineraries/[id] (AdminContentActions)
+test("an itinerary report's preview links to the itinerary page", () => {
+  show({ ...ONE_PAGE, items: [{ ...REPORT, contentType: "itinerary", contentId: "665f1c2a9b1e8a00123400a7", contentPreview: "Cairo week" }], total: 1 });
+  expect(within(rowOf("Cairo week")).getByRole("link", { name: "Cairo week" }).getAttribute("href")).toBe("/itineraries/665f1c2a9b1e8a00123400a7");
+});
+
+// source: openapi ReportItem (only contentType, contentId, contentPreview: no post id for a comment, no hotel or flight id
+// for a review); Khaled decision 1 Dec 2026 (no guessed link: plain text)
+test("comment and review previews are plain text, not links", () => {
+  show({ ...ONE_PAGE, items: [{ ...COMMENT_REPORT, contentId: "c1" }, { ...REPORT, id: "r9", contentType: "review", contentId: "v1", contentPreview: "Bad review" }], total: 2 });
+  expect(within(rowOf("Spam link")).queryByRole("link")).toBeNull();
+  expect(within(rowOf("Bad review")).queryByRole("link")).toBeNull();
+});
+
+// source: Khaled decision 1 Dec 2026 (each row's buttons are named with the row context; visible labels stay the same)
+test("each row's resolve buttons keep their labels and are described by that row's preview", () => {
+  show();
+  const row = rowOf("Spam link");
+  for (const name of ["Dismiss", "Hide content", "Delete content"]) {
+    expect(within(row).getByRole("button", { name, description: "Spam link" })).toBeTruthy();
+  }
+});
+
+// source: Khaled decision 1 Dec 2026 (only the clicked button shows the spinner; all of the row's buttons stay disabled)
+test("while Dismiss runs only Dismiss shows the spinner and the row's buttons are disabled", async () => {
+  apiFetch.mockReturnValue(new Promise(() => {}));
+  show();
+  const row = rowOf(REPORT.contentPreview);
+  fireEvent.click(within(row).getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(within(row).getByRole("button", { name: "Dismiss" }).getAttribute("aria-busy")).toBe("true"));
+  const hide = within(row).getByRole("button", { name: "Hide content" }) as HTMLButtonElement;
+  expect(hide.getAttribute("aria-busy")).toBeNull();
+  expect(hide.disabled).toBe(true);
+  expect((within(row).getByRole("button", { name: "Delete content" }) as HTMLButtonElement).disabled).toBe(true);
+});

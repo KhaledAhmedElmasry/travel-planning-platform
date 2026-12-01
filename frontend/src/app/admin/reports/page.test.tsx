@@ -1,6 +1,6 @@
 // P-52 Reports server page (GEN-09, GEN-10). The page is rendered directly (it is an async function);
 // the session, the backend call, the router and the shell are faked.
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -49,19 +49,19 @@ function answer(reports: object | number = { items: [REPORT], page: 1, pageSize:
   );
 }
 
-/** Vitest cannot render the async child inside <Suspense>: find it and await it directly. */
+/** Vitest cannot render the async child inside <Suspense>: replace each Suspense with its awaited child and
+ * leave every other element to React (the filter form's FormField uses hooks, so it must not be called directly;
+ * same helper as admin/bookings/page.test.tsx). */
 async function resolve(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map(resolve));
   if (!isValidElement(node)) return node;
   const el = node as ReactElement<{ children?: ReactNode }>;
   if (el.type === Suspense) {
     const child = el.props.children as ReactElement;
     return (child.type as (p: unknown) => Promise<ReactNode>)(child.props);
   }
-  if (typeof el.type === "function") return resolve((el.type as (p: unknown) => ReactNode)(el.props));
-  const kids = el.props.children;
-  if (kids === undefined) return el;
-  const resolved = await Promise.all((Array.isArray(kids) ? kids : [kids]).map(resolve));
-  return { ...el, props: { ...el.props, children: resolved } };
+  if (el.props.children === undefined) return el;
+  return { ...el, props: { ...el.props, children: await resolve(el.props.children) } };
 }
 
 async function show(searchParams: Record<string, string>) {
@@ -119,4 +119,56 @@ test("Try again reloads the report list", async () => {
   await show({});
   screen.getByRole("button", { name: "Try again" }).click();
   expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+// ---------- Filters (Khaled decision 1 Dec 2026: contentType and status filters kept in the URL) ----------
+
+// source: openapi GET /api/admin/reports query `status` (ReportStatus enum: open, dismissed, content_hidden,
+// content_deleted); Khaled decision 1 Dec 2026 (status filter kept in the URL)
+test("the status filter in the URL is sent to GET /api/admin/reports", async () => {
+  answer();
+  await show({ status: "dismissed" });
+  expect(sentQuery().query.status).toBe("dismissed");
+});
+
+// source: openapi GET /api/admin/reports `status` "Defaults to `open`." and ReportStatus enum (no value "all")
+test("a status outside the ReportStatus enum asks for the default open reports", async () => {
+  answer();
+  await show({ status: "all" });
+  expect(sentQuery().query.status).toBe("open");
+});
+
+// source: openapi GET /api/admin/reports query `contentType` (ContentType enum: post, comment, review, itinerary);
+// Khaled decision 1 Dec 2026 (contentType filter kept in the URL)
+test("the content type filter in the URL is sent to GET /api/admin/reports", async () => {
+  answer();
+  await show({ contentType: "comment" });
+  expect(sentQuery().query.contentType).toBe("comment");
+});
+
+// source: openapi ContentType enum (post, comment, review, itinerary); `contentType` is optional (no default)
+test("a content type outside the ContentType enum is not sent", async () => {
+  answer();
+  await show({ contentType: "hotel" });
+  expect(sentQuery().query).toEqual({ status: "open", page: "1" });
+});
+
+// source: Khaled decision 1 Dec 2026 (contentType and status filters, kept in the URL; same pattern as /admin/bookings)
+test("the page offers content type and status filter controls in a GET form", async () => {
+  answer();
+  await show({});
+  const form = document.querySelector("form");
+  expect(form?.getAttribute("method")).toBe("get");
+  expect(within(form!).getByLabelText("Content type")).toBeTruthy();
+  expect(within(form!).getByLabelText("Status")).toBeTruthy();
+});
+
+// source: Excel GEN-05 (page size 10, 11 reports = 2 pages); Khaled decision 1 Dec 2026 (the filters are kept in the URL)
+test("the next page link keeps the content type and status filters", async () => {
+  answer({ items: [{ ...REPORT, status: "dismissed" }], page: 1, pageSize: 10, total: 11, totalPages: 2 });
+  await show({ status: "dismissed", contentType: "post" });
+  const next = within(screen.getByRole("navigation", { name: "Pagination" })).getByRole("link", { name: "Next page" });
+  const href = new URL(next.getAttribute("href") as string, "http://x");
+  expect(href.pathname).toBe("/admin/reports");
+  expect(Object.fromEntries(href.searchParams)).toEqual({ status: "dismissed", contentType: "post", page: "2" });
 });
