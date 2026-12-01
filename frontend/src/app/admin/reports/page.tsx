@@ -41,14 +41,15 @@ function ReportsLoading() {
 
 type ReportsResult = { reports: ReportListData } | { errorMessage: string };
 
+const LOAD_ERROR = "We couldn't load reports. Please try again.";
+
 async function loadReports(page: number): Promise<ReportsResult> {
   try {
     const reports = await backendJson<ReportListData>(reportsPath(page));
-    return reports ? { reports } : { errorMessage: "We couldn't load reports. Please try again." };
-  } catch (error) {
-    return {
-      errorMessage: error instanceof Error ? error.message : "We couldn't load reports. Please try again.",
-    };
+    return reports ? { reports } : { errorMessage: LOAD_ERROR };
+  } catch {
+    // The raw request and status stay out of the UI (GEN-16: understandable error messages).
+    return { errorMessage: LOAD_ERROR };
   }
 }
 
