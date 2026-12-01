@@ -2575,3 +2575,31 @@ When done: run npm run lint, npm run typecheck and npm run build in frontend/, f
 How the output was used:
 Used GitHub Copilot to build the Dynamic SSR admin page and client provider table/create dialogs, applying the clarified default type, columns, reason handling and dialog placement. API request fields and response data follow OpenAPI; selected images remain removable File-backed uploads. Frontend lint passed with four unrelated pre-existing warnings; typecheck, build, and Vitest passed (128 files, 1,253 tests). Backend non-mutating lint, build, and Jest passed (29 suites, 206 tests). No tests were added. Swagger UI loaded and the unauthenticated provider-list request returned the expected 401. Authenticated happy/error scenarios and browser/responsive verification remain outstanding because the local page stayed at login and no admin session was available.
 ================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-04 / FLT-05 / FLT-06 / FLT-30 (P-38)
+
+Prompt:
+Implement P-38 Manage Flight on feature/FLT-04-manage-flight. Follow AGENTS.md,
+frontend/README.md, the P-38 specification, OpenAPI and backend DTO/service behavior.
+Modify only the P-38 page, cabins-editor.tsx and AI_PROMPTS.txt. Use the existing
+FlightForm without changing it; identify a flight through public details then
+the authenticated airline's paginated flight list, use hasBookings to lock route
+selectors, and handle stale 409 conflicts. Add/edit the four documented cabin
+classes with exact validation and integer-cent prices, and cancel Scheduled
+flights only after a confirmation that explains refunds, released holds and
+passenger notifications. Display status, loading/empty/error/success states,
+keep non-Scheduled flights read-only, and do not add cabin deletion, tests,
+dependencies, backend/API changes or unrelated files. Run frontend lint,
+typecheck, build and git diff --check; report actual results and manual checks.
+
+How the output was used:
+Used Codex to implement the P-38 server-rendered flight page and its cabin and
+cancellation controls using existing APIs and UI components. The shared
+FlightForm was not modified. Frontend lint passed with four existing unused-
+variable warnings in hotel-dashboard tests; typecheck, production build, and
+git diff --check passed. No automated or manual browser tests were run.
+================================================

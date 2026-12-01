@@ -122,6 +122,17 @@ export function FlightForm(props: FlightFormProps) {
     setMessage(undefined);
   }
 
+  /** GEN-14: back to the last saved flight, without its messages. */
+  function discard() {
+    if (!saved) return;
+    setDepartureAirport(saved.departureAirport);
+    setArrivalAirport(saved.arrivalAirport);
+    setDepartureLocal(saved.departureLocal);
+    setArrivalLocal(saved.arrivalLocal);
+    setErrors({});
+    setMessage(undefined);
+  }
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (savingRef.current) return;
@@ -345,6 +356,11 @@ export function FlightForm(props: FlightFormProps) {
       </div>
 
       <div className="flex flex-wrap justify-end gap-3">
+        {!isCreate && (
+          <Button type="button" variant="ghost" onClick={discard} disabled={saving || !hasEditChanges}>
+            Discard changes
+          </Button>
+        )}
         <Button type="submit" loading={saving} disabled={saving || !hasEditChanges}>
           {isCreate ? "Create flight" : "Save flight changes"}
         </Button>

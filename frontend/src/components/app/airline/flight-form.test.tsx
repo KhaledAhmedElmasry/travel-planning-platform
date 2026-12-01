@@ -508,4 +508,52 @@ describe("edit (FLT-05)", () => {
     expect(messagesOf(screen.getByRole("combobox", { name: TO }))).toEqual(["Choose an arrival airport."]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  const discardButton = () => screen.getByRole("button", { name: "Discard changes" }) as HTMLButtonElement;
+  const times = () => screen.getAllByLabelText("Time").map((input) => (input as HTMLInputElement).value);
+
+  // source: Excel GEN-14 "cancel actions where applicable without losing unrelated data"; lead note (P-38 "Discard changes")
+  test("with nothing changed there is nothing to discard", () => {
+    renderEdit();
+    expect(discardButton().disabled).toBe(true);
+  });
+
+  // source: Excel GEN-14 (cancel an edit): the saved flight comes back, the errors go, nothing is sent
+  test("discarding restores the saved airports and times and removes the messages", async () => {
+    renderEdit();
+    await choose(FROM, /DXB/);
+    setTime(1, "21:00");
+    fireEvent.click(saveButton());
+    expect(screen.queryByRole("alert")).not.toBeNull();
+    fireEvent.click(discardButton());
+    expect(screen.getByRole("combobox", { name: FROM }).textContent).toContain("CAI");
+    expect(screen.getByRole("combobox", { name: TO }).textContent).toContain("DXB");
+    expect(times()).toEqual(["14:30", "20:05"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+    expect(discardButton().disabled).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // source: Excel GEN-14 - after a save, discard goes back to what was saved last
+  test("discarding after a save goes back to the last saved times", async () => {
+    fetchMock.mockResolvedValue(json(200, { ...FLIGHT, departureLocal: "2027-03-01T15:00" }));
+    renderEdit();
+    setTime(0, "15:00");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(saveButton().getAttribute("aria-busy")).toBeNull());
+    setTime(1, "21:00");
+    fireEvent.click(discardButton());
+    expect(times()).toEqual(["15:00", "20:05"]);
+  });
+
+  // source: Excel GEN-16 (no double actions while saving): the edit on its way cannot be discarded
+  test("the changes cannot be discarded while they are being saved", () => {
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    renderEdit();
+    setTime(0, "15:00");
+    fireEvent.click(saveButton());
+    expect(discardButton().disabled).toBe(true);
+  });
 });
