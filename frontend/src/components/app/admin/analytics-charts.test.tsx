@@ -80,3 +80,33 @@ test("two providers with the same name get two separate bars", () => {
   renderCharts([EGYPTAIR, hotel]);
   expect(within(bookingsChart()).getAllByRole("listitem")).toHaveLength(2);
 });
+
+// source: Khaled decision 1 Dec 2026: with no from/to date chosen the backend returns `period: {}`,
+// and the "Selected period" cell shows exactly "All dates" (not " to ")
+test("with no period chosen the selected period cell shows All dates", () => {
+  render(<AnalyticsCharts items={[EGYPTAIR]} currency="USD" period={{}} totalRevenue={250000} page={1} total={1} />);
+  const table = screen.getByRole("table", { name: /selected period/i });
+  const cell = within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0];
+  expect(cell.textContent).toBe("All dates");
+});
+
+// source: Khaled decision 1 Dec 2026 "only one date chosen: From 2026-01-01 or Until 2026-12-31"
+test("with only a from date the selected period cell shows From and the date", () => {
+  render(<AnalyticsCharts items={[EGYPTAIR]} currency="USD" period={{ from: "2026-01-01" }} totalRevenue={250000} page={1} total={1} />);
+  const table = screen.getByRole("table", { name: /selected period/i });
+  expect(within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0].textContent).toBe("From 2026-01-01");
+});
+
+// source: Khaled decision 1 Dec 2026 "only one date chosen: From 2026-01-01 or Until 2026-12-31"
+test("with only a to date the selected period cell shows Until and the date", () => {
+  render(<AnalyticsCharts items={[EGYPTAIR]} currency="USD" period={{ to: "2026-12-31" }} totalRevenue={250000} page={1} total={1} />);
+  const table = screen.getByRole("table", { name: /selected period/i });
+  expect(within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0].textContent).toBe("Until 2026-12-31");
+});
+
+// source: Khaled decision 1 Dec 2026 "both dates keep X to Y"
+test("with both dates the selected period cell shows from to to", () => {
+  renderCharts([EGYPTAIR]);
+  const table = screen.getByRole("table", { name: /selected period/i });
+  expect(within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0].textContent).toBe("2026-01-01 to 2026-12-31");
+});

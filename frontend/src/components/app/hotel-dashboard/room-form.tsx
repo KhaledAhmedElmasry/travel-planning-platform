@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api";
 import { fieldErrorMap } from "@/lib/api-error";
+import { amountToCents } from "@/lib/format";
 
 /** One item of GET /api/hotels/{id}/rooms (openapi HotelRoomListItem). Prices are integer cents. */
 export type HotelRoom = {
@@ -40,14 +41,6 @@ const LABELS = {
   maxOccupancy: "Maximum guests",
   pricePerNight: "Price per night",
 };
-
-/** "120.5" -> 12050; null when it is not an amount above 0 with at most 2 decimals. */
-function toCents(value: string): number | null {
-  const text = value.trim().replace(",", ".");
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
-  const cents = Math.round(Number(text) * 100);
-  return cents > 0 ? cents : null;
-}
 
 function wholeNumber(value: string): number | null {
   const number = Number(value);
@@ -87,7 +80,7 @@ export function RoomForm({ hotelId, room, currency, onDone, onCancel }: RoomForm
     }
     const bedsValue = wholeNumber(beds);
     const occupancyValue = wholeNumber(maxOccupancy);
-    const cents = toCents(price);
+    const cents = amountToCents(price);
     if (bedsValue === null) fields.beds = "Enter a whole number, 1 or more.";
     if (occupancyValue === null) fields.maxOccupancy = "Enter a whole number, 1 or more.";
     if (cents === null) fields.pricePerNight = "Enter an amount above 0, with at most 2 decimals.";

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api";
 import { fieldErrorMap } from "@/lib/api-error";
+import { amountToCents } from "@/lib/format";
 
 /** baggagePolicy of GET /api/airlines/{id} (openapi AirlineBaggagePolicy). The price is in integer cents (PAY-04). */
 export type BaggagePolicy = {
@@ -25,14 +26,6 @@ const FIELD_LABELS = {
   extraBagPrice: "Extra bag price",
   maxExtraBagsPerPassenger: "Maximum extra bags per passenger",
 };
-
-/** "30.5" -> 3050; null when it is not an amount above 0 with at most 2 decimals. */
-function toCents(value: string): number | null {
-  const text = value.trim().replace(",", ".");
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
-  const cents = Math.round(Number(text) * 100);
-  return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
-}
 
 /** 3050 -> "30.50", the amount the moderator types; empty until a price is set. */
 function toAmount(cents: number | null): string {
@@ -75,7 +68,7 @@ export function BaggagePolicyForm({
     setErrors(null);
 
     const fields: Record<string, string> = {};
-    const price = toCents(extraBagPrice);
+    const price = amountToCents(extraBagPrice);
     const maxExtraBagsPerPassenger = Number(maxExtraBags);
 
     if (price === null) {

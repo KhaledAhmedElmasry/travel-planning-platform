@@ -8,10 +8,13 @@
 // /my/itineraries/{newId}; guest -> /login?returnTo=<this page> (ACC-10); admins and moderators: the backend
 // refuses them (POST /api/itineraries/{id}/clone is @Roles(Role.User)), so no button.
 // Admins also get Hide / Unhide / Delete (GEN-10: hide or delete any itinerary directly; team leader 26 Nov).
+// Its owner also gets "Write about this trip" (BLG-13, Khaled decision 1 Dec 2026): known only here in the
+// browser (GET /api/auth/me id === authorId), so the cached HTML never holds it.
 import { useEffect, useState } from "react";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ReportButton } from "@/components/app/report-button";
+import { WriteAboutTripLink } from "@/components/app/itineraries/write-about-trip-link";
 import { AdminContentActions } from "@/components/app/shared/admin-content-actions";
 import { FavouriteButton } from "@/components/app/shared/favourite-button";
 import { Button } from "@/components/ui/button";
@@ -19,14 +22,17 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { loginPath } from "@/lib/return-to";
 import type { Role, SessionUser } from "@/lib/session";
 
-type Viewer = { role: Role | null; favouriteId: string | null };
+type Viewer = { role: Role | null; userId: string | null; favouriteId: string | null };
 
 export function ItineraryActions({
   itineraryId,
+  authorId,
   hidden = false,
   navigate = (path) => window.location.assign(path),
 }: {
   itineraryId: string;
+  /** the itinerary's author: that user gets "Write about this trip" (BLG-13). */
+  authorId?: string;
   /** true when an admin hid it (only its author and admins can open it then, GEN-10). */
   hidden?: boolean;
   navigate?: (path: string) => void;
@@ -37,10 +43,10 @@ export function ItineraryActions({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let next: Viewer = { role: null, favouriteId: null };
+      let next: Viewer = { role: null, userId: null, favouriteId: null };
       try {
         const me = await apiFetch<SessionUser>("/api/auth/me", { redirectOnAuthFail: false });
-        next = { role: me.role, favouriteId: null };
+        next = { role: me.role, userId: me.id, favouriteId: null };
         if (me.role === "user") {
           const saved = await apiFetch<{ items: { id: string }[] }>(
             `/api/favourites?type=itinerary&targetId=${itineraryId}`,
@@ -59,7 +65,7 @@ export function ItineraryActions({
   }, [itineraryId]);
 
   if (viewer === undefined) return null;
-  const { role, favouriteId } = viewer;
+  const { role, userId, favouriteId } = viewer;
 
   async function clone() {
     if (role === null) {
@@ -87,6 +93,7 @@ export function ItineraryActions({
       )}
       <FavouriteButton type="itinerary" targetId={itineraryId} favouriteId={favouriteId} role={role} navigate={navigate} />
       <ReportButton contentType="itinerary" contentId={itineraryId} />
+      {userId !== null && userId === authorId && <WriteAboutTripLink itineraryId={itineraryId} size="sm" />}
       {role === "admin" && (
         <AdminContentActions type="itinerary" id={itineraryId} hidden={hidden} onDeleted={() => navigate("/itineraries")} />
       )}

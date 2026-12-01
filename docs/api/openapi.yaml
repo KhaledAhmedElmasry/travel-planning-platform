@@ -8116,6 +8116,20 @@ components:
               type: string
             preview:
               type: string
+        postId:
+          type: string
+          description: >-
+            Only for a reported comment: the id of its post, so the admin can open the post page
+            (/blog/{postId}) where the comment is shown and hide or delete it (GEN-10). Absent when
+            the comment or its post no longer exists. Returned by GET /api/admin/reports.
+          example: '665f1c2a9b1e8a00123400c3'
+        hotelId:
+          type: string
+          description: >-
+            Only for a reported review: the id of its hotel, so the admin can open the hotel page
+            (/hotels/{hotelId}) where the review is shown and hide or delete it (GEN-10, HTL-23).
+            Absent when the review or its hotel no longer exists. Returned by GET /api/admin/reports.
+          example: '665f1c2a9b1e8a00123400d4'
         reporter:
           type: object
           properties:

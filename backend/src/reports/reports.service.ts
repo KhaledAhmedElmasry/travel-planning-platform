@@ -45,6 +45,10 @@ export interface ReportItem {
     id: string;
     preview?: string;
   };
+  // GEN-10 (Khaled decision 1 Dec 2026): the parent the admin opens the content through.
+  // A comment's post, a review's hotel; absent when the content or its parent no longer exists.
+  postId?: string;
+  hotelId?: string;
   reporter: ReportReporter;
   reason: string;
   status: ReportStatus;
@@ -356,8 +360,55 @@ export class ReportsService {
       this.reportModel.countDocuments(filter).exec(),
     ]);
 
-    const items = reports.map((r) => this.mapReportItem(r));
+    const [postIds, hotelIds] = await Promise.all([
+      this.findParentIds(reports, ContentType.Comment, 'post', 'posts'),
+      this.findParentIds(reports, ContentType.Review, 'hotel', 'hotels'),
+    ]);
+    const items = reports.map((r) => {
+      const postId = postIds.get(r.contentId.toString());
+      const hotelId = hotelIds.get(r.contentId.toString());
+      return {
+        ...this.mapReportItem(r),
+        ...(postId && { postId }),
+        ...(hotelId && { hotelId }),
+      };
+    });
     return paginate(items, total, page, DEFAULT_PAGE_SIZE);
+  }
+
+  // GEN-10 (Khaled decision 1 Dec 2026): the parent id of each reported comment (its post) or
+  // review (its hotel) on this page, keyed by content id. A content or parent that no longer
+  // exists gets no entry. Two queries for the whole page, not one per row.
+  private async findParentIds(
+    reports: LeanReport[],
+    type: ContentType,
+    parentField: string,
+    parentCollection: string,
+  ): Promise<Map<string, string>> {
+    const parents = new Map<string, string>();
+    const db = this.connection.db;
+    const ids = reports
+      .filter((r) => r.contentType === type)
+      .map((r) => r.contentId);
+    if (ids.length === 0 || !db) return parents;
+    const docs = await db
+      .collection(this.getCollectionName(type))
+      .find({ _id: { $in: ids } }, { projection: { [parentField]: 1 } })
+      .toArray();
+    const parentIds = docs
+      .map((doc) => doc[parentField] as Types.ObjectId | undefined)
+      .filter((id) => id != null);
+    if (parentIds.length === 0) return parents;
+    const existing = await db
+      .collection(parentCollection)
+      .find({ _id: { $in: parentIds } }, { projection: { _id: 1 } })
+      .toArray();
+    const existingIds = new Set(existing.map((doc) => doc._id.toString()));
+    for (const doc of docs) {
+      const parentId = String(doc[parentField]);
+      if (existingIds.has(parentId)) parents.set(doc._id.toString(), parentId);
+    }
+    return parents;
   }
 
   // GEN-10: Admin resolves a report (dismiss, hide, or delete)

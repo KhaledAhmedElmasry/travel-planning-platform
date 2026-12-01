@@ -131,3 +131,48 @@ test("registered users and guests get no admin buttons", async () => {
   expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
 });
+
+// source: Excel BLG-13 (Bonus) "The system shall allow an author to attach an itinerary to a post";
+// Khaled decision 1 Dec 2026 - "Write about this trip" on the public itinerary page, only for its owner,
+// going to /my/posts/new?itineraryId=<id>. The page is cached for everyone (ISR), so the browser decides.
+const WRITE = "Write about this trip";
+const EMPTY_FAVS = json(200, { items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+
+// source: Khaled decision 1 Dec 2026 (BLG-13) - the owner sees the link to the post editor with this itinerary
+test("the itinerary's owner gets Write about this trip, linking to the post editor with this itinerary", async () => {
+  backend({ "GET /api/auth/me": me("user"), [FAV]: EMPTY_FAVS });
+  render(<ItineraryActions itineraryId={ID} authorId="u1" />);
+
+  const link = await screen.findByRole("link", { name: WRITE });
+
+  expect(link.getAttribute("href")).toBe(`/my/posts/new?itineraryId=${ID}`);
+});
+
+// source: Khaled decision 1 Dec 2026 (BLG-13) - never shown to guests
+test("a guest does not get Write about this trip", async () => {
+  backend({ "GET /api/auth/me": () => json(401, { message: "Unauthorized" }), "POST /api/auth/refresh": () => json(401) });
+  render(<ItineraryActions itineraryId={ID} authorId="u1" />);
+
+  await screen.findByRole("button", { name: "Clone" });
+  expect(screen.queryByRole("link", { name: WRITE })).toBeNull();
+});
+
+// source: Khaled decision 1 Dec 2026 (BLG-13) - never shown to other users
+test("another registered user does not get Write about this trip", async () => {
+  backend({ "GET /api/auth/me": me("user"), [FAV]: EMPTY_FAVS });
+  render(<ItineraryActions itineraryId={ID} authorId="someone-else" />);
+
+  await screen.findByRole("button", { name: "Clone" });
+  expect(screen.queryByRole("link", { name: WRITE })).toBeNull();
+});
+
+// source: Khaled decision 1 Dec 2026 (BLG-13) - the id is put in the URL encoded (URLSearchParams)
+test("the itinerary id in the Write about this trip link is URL-encoded", async () => {
+  const odd = "a b&c/d?e";
+  backend({ "GET /api/auth/me": me("user"), [`GET /api/favourites?type=itinerary&targetId=${odd}`]: EMPTY_FAVS });
+  render(<ItineraryActions itineraryId={odd} authorId="u1" />);
+
+  const link = await screen.findByRole("link", { name: WRITE });
+
+  expect(link.getAttribute("href")).toBe("/my/posts/new?itineraryId=a+b%26c%2Fd%3Fe");
+});
