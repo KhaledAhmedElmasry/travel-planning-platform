@@ -7,7 +7,7 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md sections 3 and 6. Build it from kit parts (design-system/yallaway/MASTER.md 6.2).
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { bookingHref, type FlightSearchResult } from "@/app/flights/flight-search";
+import { bookingHref, type FlightSearchResult } from "@/app/flights/(search)/flight-search";
 import { DatePicker } from "@/components/app/date-picker";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";

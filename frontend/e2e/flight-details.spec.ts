@@ -48,9 +48,11 @@ test("Book on a cabin opens P-14 with that cabin", async ({ page }) => {
   );
 });
 
-// source: Excel GEN-16 understandable errors (unknown flight -> the app's not-found page)
-test("an unknown flight id shows the not-found page", async ({ page }) => {
-  await page.goto("/flights/665f1c2a9b1e8a00123400a1");
+// source: Excel GEN-16 understandable errors (unknown flight -> the app's not-found page); Excel ACC-11 unknown
+// resources are rejected with 404; team leader 1 Dec: a real HTTP 404 (Next.js 16 docs, loading.js "Status codes")
+test("an unknown flight id answers 404 with the not-found page", async ({ page }) => {
+  const response = await page.goto("/flights/665f1c2a9b1e8a00123400a1");
+  expect(response?.status()).toBe(404);
   await expect(page.getByText("Error 404")).toBeVisible(); // the app's not-found page (spec 3.12)
   await expect(page.getByRole("region", { name: "Cabins and fares" })).toHaveCount(0);
 });
