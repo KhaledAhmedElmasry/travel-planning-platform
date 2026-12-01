@@ -7,6 +7,7 @@
 // FLT-09, FLT-11, HTL-03, HTL-04, HTL-09, HTL-10, HTL-11.
 import { Client, TestApp, day } from '../support/harness';
 import { seedDemo } from '../../src/database/seed-demo';
+import { HotelBookingLifecycleService } from '../../src/hotel-bookings/hotel-booking-lifecycle.service';
 
 const DEMO_PASSWORD = 'Dem0Passw0rd';
 const DOMAIN = '@yallaway.local';
@@ -32,6 +33,8 @@ describe('Demo data (npm run seed:demo)', () => {
       adminEmail: process.env.ADMIN_EMAIL as string,
       adminPassword: process.env.ADMIN_PASSWORD as string,
       demoPassword: DEMO_PASSWORD,
+      completeStays: () =>
+        t.service(HotelBookingLifecycleService).completeStays(),
     });
 
   async function logIn(email: string): Promise<{ client: Client; me: any }> {
@@ -243,6 +246,55 @@ describe('Demo data (npm run seed:demo)', () => {
     }
   });
 
+  // source: Excel HTL-23 - a review (rating 1-5, optional text up to 1000 characters) needs a Completed reservation;
+  // Excel HTL-24 - reviews are listed newest first; team leader 1 Dec: demo reviews for one demo hotel from
+  // completed demo stays (values: seed-demo.ts REVIEWS, created in that order)
+  test('Demo Hotel Cairo has two reviews from completed demo stays, newest first (HTL-23, HTL-24)', async () => {
+    const hotel = await t
+      .collection('hotels')
+      .findOne({ name: 'Demo Hotel Cairo' });
+    const res = await t
+      .guest()
+      .get(`/api/hotels/${String(hotel?._id)}/reviews`, {
+        query: { page: '1' },
+      });
+    expect(res.status).toBe(200);
+    expect(
+      (
+        res.body.items as {
+          author: { name: string };
+          rating: number;
+          text: string;
+        }[]
+      ).map((r) => ({ author: r.author.name, rating: r.rating, text: r.text })),
+    ).toEqual([
+      {
+        author: 'Demo Traveler Two',
+        rating: 4,
+        text: 'Demo review: a good stay, and breakfast could start earlier.',
+      },
+      {
+        author: 'Demo Traveler One',
+        rating: 5,
+        text: 'Demo review: quiet rooms and a friendly front desk.',
+      },
+    ]);
+    expect(res.body.ratingCount).toBe(2);
+    expect(res.body.averageRating).toBe(4.5);
+    for (const handle of ['demo.traveler1', 'demo.traveler2']) {
+      const { client } = await logIn(`${handle}${DOMAIN}`);
+      const past = await client.get('/api/hotel-bookings', {
+        query: { group: 'past' },
+      });
+      expect(past.status).toBe(200);
+      expect(
+        (past.body.items as { hotel: { name: string }; status: string }[]).map(
+          (b) => ({ hotel: b.hotel.name, status: b.status }),
+        ),
+      ).toEqual([{ hotel: 'Demo Hotel Cairo', status: 'completed' }]);
+    }
+  });
+
   test('the admin sees open demo reports (GEN-09)', async () => {
     const admin = await t.admin();
     const res = await admin.get('/api/admin/reports', {
@@ -302,6 +354,9 @@ describe('Demo data (npm run seed:demo)', () => {
       favourites: await t
         .collection('favourites')
         .countDocuments({ userId: { $in: demoUsers } }),
+      reviews: await t
+        .collection('reviews')
+        .countDocuments({ user: { $in: demoUsers } }),
     });
     const before = await count();
     // 4 travellers + 1 airline moderator + 8 hotel moderators; 8 hotels x 3 rooms.
@@ -312,14 +367,16 @@ describe('Demo data (npm run seed:demo)', () => {
       hotels: 8,
       rooms: 24,
     });
-    // 6 itineraries, 4 published posts + 1 draft, 1 paid flight, 1 paid stay, 2 favourites.
+    // 6 itineraries, 4 published posts + 1 draft, 1 paid flight, 1 paid stay + 2 completed stays, 2 favourites,
+    // 2 reviews.
     const contentBefore = await content();
     expect(contentBefore).toEqual({
       itineraries: 6,
       posts: 5,
       flightBookings: 1,
-      hotelBookings: 1,
+      hotelBookings: 3,
       favourites: 2,
+      reviews: 2,
     });
     await run();
     expect(await count()).toEqual(before);

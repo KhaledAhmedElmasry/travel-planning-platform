@@ -26,24 +26,8 @@ import { getSessionUser, getUnreadCount } from "@/lib/server/session";
 import { HotelGallery } from "@/components/app/hotels/hotel-gallery";
 import { RoomSelectionList, type AvailableRoom } from "@/components/app/hotels/room-selection-list";
 import { BackLink } from "./back-link";
+import { getHotel } from "./hotel";
 import { ReviewAdminActions } from "./review-admin-actions";
-
-type HotelDetails = {
-  id: string;
-  name: string;
-  address: string;
-  cityId: string;
-  countryCode: string;
-  description: string;
-  starRating: number;
-  photos: { id: string; url: string }[];
-  amenities: string[];
-  checkInTime: string;
-  checkOutTime: string;
-  cancellationTiers: { daysBefore: number; refundPercentage: number }[];
-  averageRating: number;
-  ratingCount: number;
-};
 
 /** GET /api/hotels/{id}/reviews item: `hidden` is true for a review an admin hid (GEN-10). */
 type ListedReview = HotelReview & { hidden: boolean };
@@ -56,7 +40,7 @@ const asDate = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/.te
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const hotel = await backendJson<Pick<HotelDetails, "name" | "description">>(`/api/hotels/${encodeURIComponent(id)}`);
+  const hotel = await getHotel(id);
   return hotel ? { title: hotel.name, description: hotel.description } : { title: "Hotel details" };
 }
 
@@ -79,7 +63,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const checkOut = asDate(one(search.checkOut));
   const reviewPage = Number(one(search.page)) > 0 ? Math.floor(Number(one(search.page))) : 1;
 
-  const [hotel, user] = await Promise.all([backendJson<HotelDetails>(`/api/hotels/${encodeURIComponent(id)}`), getSessionUser()]);
+  // Before any Suspense boundary or loading.tsx, so notFound() answers HTTP 404 (Next.js 16 docs, streaming
+  // "The HTTP contract"); a malformed id is not found too (team leader 1 Dec).
+  const [hotel, user] = await Promise.all([getHotel(id), getSessionUser()]);
   if (!hotel) notFound();
 
   const [found, reviews, countries, cities, favourites, unread] = await Promise.all([

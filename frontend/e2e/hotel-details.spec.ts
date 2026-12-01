@@ -126,15 +126,46 @@ test("the reviews section shows the rating summary and the reviews in API order,
   else await expect(section.locator("article")).toContainText(reviews.items.map((r) => r.author.name));
 });
 
-// source: Excel ACC-11 - unknown resources answer 404; openapi GET /api/hotels/{id} 404 "Hotel not found";
-// the id is the openapi example id, which no seeded hotel has. Like flight-details.spec.ts, the HTTP status is not
-// checked: hotels/loading.tsx streams the page, and Next.js then answers 200 with a noindex robots tag (notFound docs).
-test("an unknown hotel id shows the not-found page", async ({ page }) => {
+// source: Excel HTL-24 - reviews newest first, each with its rating (HTL-23: 1-5) and text; team leader 1 Dec - demo
+// reviews of Demo Hotel Cairo from completed stays; values: seed-demo.ts REVIEWS (traveler1 reviewed first, so it is
+// listed after traveler2)
+test("shows the seeded review cards newest first with author, rating and text", async ({ page }) => {
+  const { hotelId } = await freeStay(page.request, 1);
+  await page.goto(`/hotels/${hotelId}`);
+  const cards = page.locator('section[aria-labelledby="hotel-reviews"] article');
+  const two = cards.filter({ hasText: "Demo Traveler Two" });
+  const one = cards.filter({ hasText: "Demo Traveler One" });
+  await expect(two).toHaveCount(1);
+  await expect(one).toHaveCount(1);
+  await expect(two.getByRole("img", { name: "Rated 4 out of 5" })).toBeVisible();
+  await expect(two).toContainText("Demo review: a good stay, and breakfast could start earlier.");
+  await expect(one.getByRole("img", { name: "Rated 5 out of 5" })).toBeVisible();
+  await expect(one).toContainText("Demo review: quiet rooms and a friendly front desk.");
+  const authors = await cards.allTextContents();
+  const at = (name: string) => authors.findIndex((text) => text.includes(name));
+  expect(at("Demo Traveler Two")).toBeLessThan(at("Demo Traveler One"));
+});
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; openapi GET /api/hotels/{id} 404 "Hotel not found";
+// the id is the openapi example id, which no seeded hotel has. Team leader 1 Dec: a real HTTP 404, not a streamed 200
+// (Next.js 16 docs, loading.js "Status codes": notFound() before streaming starts returns 404, with the noindex tag).
+test("an unknown hotel id answers 404 with the not-found page", async ({ page }) => {
   const id = "665f1c2a9b1e8a00123400a1";
   expect((await page.request.get(`/api/hotels/${id}`)).status()).toBe(404);
-  await page.goto(`/hotels/${id}`);
+  const response = await page.goto(`/hotels/${id}`);
+  expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
   await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Available rooms" })).toHaveCount(0);
+});
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; team leader 1 Dec: a malformed id (the backend
+// answers 400 for it) shows the not-found page, not the error page
+test("a malformed hotel id answers 404 with the not-found page", async ({ page }) => {
+  expect((await page.request.get("/api/hotels/not-a-hotel")).status()).toBe(400);
+  const response = await page.goto("/hotels/not-a-hotel");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Available rooms" })).toHaveCount(0);
 });
 
