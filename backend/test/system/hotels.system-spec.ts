@@ -1401,6 +1401,12 @@ describe('Hotels, reservations and reviews', () => {
           (r) => r.id === reported.body.id && r.contentType === 'review',
         ),
       ).toBe(true);
+      // GEN-10 + Khaled decision 1 Dec 2026: the admin reaches a reported review through its hotel.
+      expect(
+        (openReports.body.items as any[]).find(
+          (r) => r.id === reported.body.id,
+        ),
+      ).toMatchObject({ hotelId: hotel.hotelId });
 
       // HTL-24: average, number of ratings, reviews newest first.
       let page = await t.guest().get(`/api/hotels/${hotel.hotelId}/reviews`);
