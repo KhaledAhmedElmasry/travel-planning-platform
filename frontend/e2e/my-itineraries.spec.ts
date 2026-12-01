@@ -77,3 +77,25 @@ test("a page past the last one shows no cards and links back to page 1", async (
   await expect(page).toHaveURL(/\/my\/itineraries$/);
   await expect(page.getByRole("article").first()).toBeVisible();
 });
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; openapi GET /api/itineraries/{id} 404; Khaled decision
+// 1 Dec 2026 (P-25, P-26: ITN-01, ITN-05): a real HTTP 404 (Next.js 16 docs, streaming guide "The HTTP contract":
+// notFound() before the Suspense boundary). The id is the openapi example id, which no seeded itinerary has.
+test("an unknown itinerary id answers 404 with the not-found page", async ({ page }) => {
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  const id = "665f1c2a9b1e8a00123400a1";
+  expect((await page.request.get(`/api/itineraries/${id}`)).status()).toBe(404);
+  const response = await page.goto(`/my/itineraries/${id}`);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+});
+
+// source: Excel ACC-11; Khaled decision 1 Dec 2026 - a malformed id (the backend answers 400 for the id path param)
+// shows the not-found page with a real HTTP 404
+test("a malformed itinerary id answers 404 with the not-found page", async ({ page }) => {
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  expect((await page.request.get("/api/itineraries/not-an-itinerary")).status()).toBe(400);
+  const response = await page.goto("/my/itineraries/not-an-itinerary");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+});

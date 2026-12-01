@@ -12,7 +12,13 @@ const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendFetch, backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
 vi.mock("@/components/layout/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
-vi.mock("./itinerary-actions", () => ({ ItineraryActions: () => null, ItineraryLoadError: () => null }));
+vi.mock("./itinerary-actions", () => ({ ItineraryActions: () => null, ItineraryLoadError: ({ title }: { title?: string }) => <p>Load error: {title ?? "itinerary"}</p> }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
 vi.mock("./itinerary-days", () => ({ ItineraryDays: () => null }));
 vi.mock("@/components/app/itineraries/find-flights-panel", () => ({ FindFlightsPanel: () => null }));
 vi.mock("@/components/app/itineraries/export-pdf-button", () => ({ ExportPdfButton: () => <button type="button">Export PDF</button> }));
@@ -73,4 +79,46 @@ test("the itinerary id in the editor's Write about this trip link is URL-encoded
   await renderEditor("a b&c/d?e");
 
   expect(screen.getByRole("link", { name: "Write about this trip" }).getAttribute("href")).toBe("/my/posts/new?itineraryId=a+b%26c%2Fd%3Fe");
+});
+
+function arrange(itinerary: Response | Promise<Response>) {
+  requireUser.mockResolvedValue(USER);
+  getUnreadCount.mockResolvedValue(0);
+  backendFetch.mockImplementation(() => Promise.resolve(itinerary));
+  backendJson.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 1 });
+}
+const open = (id: string) => Page({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status });
+
+// source: Excel ACC-11 - unknown resources are rejected with 404; openapi GET /api/itineraries/{id} 404 and 400 (the
+// id is not a valid id; the call has no query, so a 400 can only come from the id). Khaled decision 1 Dec 2026 (ITN-01,
+// ITN-05): a real HTTP 404, so the page itself calls notFound() before its Suspense boundary (Next.js 16 docs,
+// streaming guide "The HTTP contract")
+test.each([
+  ["665f1c2a9b1e8a00123400a1", 404, "Itinerary not found."],
+  ["not-an-itinerary", 400, "Validation failed (ObjectId is expected)"],
+])("itinerary %s answering %i makes the page itself call notFound()", async (id, status, message) => {
+  arrange(json({ statusCode: status, message }, status));
+  await expect(open(id)).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(backendFetch.mock.calls[0][0]).toBe(`/api/itineraries/${encodeURIComponent(id)}`);
+});
+
+// source: Excel GEN-16 errors are understandable - any other failure keeps today's load error, not the 404 page
+test.each([
+  ["answers 500", () => json({ statusCode: 500 }, 500)],
+  ["cannot be reached", () => Promise.reject(new Error("not reachable"))],
+])("when the itinerary %s, the page shows the load error", async (_case, reply) => {
+  arrange(reply());
+  render(await resolve(await open("665f1c2a9b1e8a00123400a1")));
+  expect(screen.getByText("Load error: itinerary")).not.toBeNull();
+});
+
+// source: Excel GEN-16 loading feedback - the rest of the editor still loads behind the skeleton
+test("a found itinerary keeps the loading skeleton for the rest of the editor", async () => {
+  arrange(json(details("665f1c2a9b1e8a00123400a1"), 200));
+  const tree = await open("665f1c2a9b1e8a00123400a1");
+  const shell = tree as ReactElement<{ children: ReactElement<{ fallback: ReactNode }> }>;
+  expect(shell.props.children.type).toBe(Suspense);
+  render(shell.props.children.props.fallback);
+  expect(screen.getByLabelText("Loading itinerary")).not.toBeNull();
 });

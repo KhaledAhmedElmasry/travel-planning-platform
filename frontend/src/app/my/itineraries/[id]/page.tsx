@@ -8,6 +8,8 @@
 // GET /api/airports supplies the airport options for itinerary flight search (FLT-02).
 // GET /api/itineraries/public/{id} supplies public clone attribution (ITN-21).
 // "Write about this trip" in the header actions opens the post editor with this itinerary (BLG-13, Khaled decision 1 Dec 2026).
+// The itinerary itself is read before the Suspense boundary, so an unknown or malformed id answers a real HTTP 404
+// (Khaled decision 1 Dec 2026; Next.js 16 docs, streaming guide "The HTTP contract"); the rest loads behind the skeleton.
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -54,13 +56,16 @@ function referenceList<T>(path: string) {
   });
 }
 
-async function ItineraryDetails({ id, dayPage, budgetCurrency }: { id: string; dayPage: number; budgetCurrency?: string }) {
-  const path = `/api/itineraries/${encodeURIComponent(id)}`;
-  const response = await backendFetch(path).catch(() => null);
+/** The itinerary, or null when it cannot be loaded; notFound() for 404 and 400 (the call has no query: only the id). */
+async function loadItinerary(id: string): Promise<Details | null> {
+  const response = await backendFetch(`/api/itineraries/${encodeURIComponent(id)}`).catch(() => null);
   if (response?.status === 400 || response?.status === 404) notFound();
-  if (!response?.ok) return <ItineraryLoadError />;
+  if (!response?.ok) return null;
+  return (await response.json()) as Details;
+}
 
-  const itinerary = (await response.json()) as Details;
+async function ItineraryDetails({ itinerary, dayPage, budgetCurrency }: { itinerary: Details; dayPage: number; budgetCurrency?: string }) {
+  const path = `/api/itineraries/${encodeURIComponent(itinerary.id)}`;
   const [countryList, cityList, currencyList, budget, original, airportList] = await Promise.allSettled([
     referenceList<Reference>("/api/countries"),
     referenceList<City>("/api/cities"),
@@ -149,12 +154,15 @@ export default async function Page({ params, searchParams }: {
   const [{ id }, { dayPage, currency }, unreadNotifications] = await Promise.all([params, searchParams, getUnreadCount()]);
   const requestedPage = typeof dayPage === "string" && /^[1-9]\d*$/.test(dayPage) ? Number(dayPage) : 1;
   const budgetCurrency = typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : undefined;
+  const itinerary = await loadItinerary(id);
 
   return (
     <AppShell user={user} unreadNotifications={unreadNotifications}>
-      <Suspense fallback={<Skeleton className="h-64 w-full" aria-label="Loading itinerary" />}>
-        <ItineraryDetails id={id} dayPage={requestedPage} budgetCurrency={budgetCurrency} />
-      </Suspense>
+      {itinerary ? (
+        <Suspense fallback={<Skeleton className="h-64 w-full" aria-label="Loading itinerary" />}>
+          <ItineraryDetails itinerary={itinerary} dayPage={requestedPage} budgetCurrency={budgetCurrency} />
+        </Suspense>
+      ) : <ItineraryLoadError />}
     </AppShell>
   );
 }
