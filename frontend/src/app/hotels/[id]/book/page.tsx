@@ -11,11 +11,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
-import { HotelBookingSummary, type BookingHotel } from "@/components/app/hotels/hotel-booking-summary";
+import { HotelBookingSummary } from "@/components/app/hotels/hotel-booking-summary";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
-import { backendJson } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
+import { getBookingHotel } from "./booking-hotel";
 
 export const metadata: Metadata = { title: "Book a hotel", robots: { index: false } };
 
@@ -38,7 +38,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (bookingId) redirect(`/checkout/hotel/${encodeURIComponent(bookingId)}`);
 
   const dates = new URLSearchParams({ checkIn, checkOut });
-  const hotel = await backendJson<BookingHotel>(`/api/hotels/${encodeURIComponent(id)}?${dates}`);
+  const hotel = await getBookingHotel(id, dates);
   if (!hotel) notFound();
   const hotelHref = `/hotels/${id}?${dates}`;
   const free = hotel.availableRooms ?? [];
