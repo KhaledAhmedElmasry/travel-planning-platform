@@ -14,6 +14,7 @@ import Stripe from 'stripe';
 import { BookingStatus, BookingType } from '../common/enums';
 import { BookingGateway } from './booking-gateway.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
+import { FareChangeService } from './fare-change.service';
 import { RetryPaymentDto } from './dto/retry-payment.dto';
 import { PayableBooking } from './interfaces/payable-booking.interface';
 import { isDuplicateKeyError } from './is-duplicate-key-error';
@@ -65,6 +66,7 @@ export class PaymentsService {
     private readonly config: ConfigService,
     private readonly bookings: BookingGateway,
     private readonly refunds: RefundsService,
+    private readonly fareChange: FareChangeService,
   ) {}
 
   // POST /api/payments (PAY-01)
@@ -228,7 +230,12 @@ export class PaymentsService {
       case 'refund.created':
       case 'refund.updated':
       case 'refund.failed':
-        await this.refunds.onStripeRefundEvent(event.data.object);
+        // FLT-27 (Q30): the refunds of a flight change have their own records.
+        if (event.data.object.metadata?.purpose === 'fare_change') {
+          await this.fareChange.onStripeRefundEvent(event.data.object);
+        } else {
+          await this.refunds.onStripeRefundEvent(event.data.object);
+        }
         break;
       default:
         break;

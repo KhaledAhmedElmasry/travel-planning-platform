@@ -16,3 +16,23 @@ export function refundSentence(refund: RefundResponse | null): string {
     ? `${amount} has been refunded.`
     : `A refund of ${amount} is being processed.`;
 }
+
+// GEN-01, PAY-03: the message when a refund reaches refunded or failed (cancellation refunds and
+// the refunds of a flight change, FLT-27 / Q30).
+export function refundOutcomeText(
+  status: RefundStatus.Refunded | RefundStatus.Failed,
+  amountCents: number,
+  currency: string,
+  bookingType: string,
+): NotificationText {
+  const amount = formatMoney(amountCents, currency);
+  return status === RefundStatus.Refunded
+    ? {
+        title: 'Refund completed',
+        message: `${amount} for your ${bookingType} booking has been refunded to your card.`,
+      }
+    : {
+        title: 'Refund failed',
+        message: `The refund of ${amount} for your ${bookingType} booking failed. Please contact support.`,
+      };
+}

@@ -2,6 +2,8 @@
 // and providers, the audit log and in-app notifications.
 // Expected results come from the Excel sheet "Mandatory" (row in brackets) and the project
 // description sections 6.1, 6.6, 6.7, 8.2 and 8.9.
+import { spawnSync } from 'child_process';
+import { join } from 'path';
 import { Account, PASSWORD, PNG, TestApp, unique } from '../support/harness';
 import {
   airlineWithModerator,
@@ -1696,6 +1698,38 @@ describe('Blog, moderation and administration', () => {
         },
       ]);
       expect((await t.guest().get('/api/attractions')).body.total).toBe(8);
+    });
+
+    // source: section 5.1 line 131 "the supported currencies are the currency codes listed in
+    // the Countries.csv" (Mock Data UPDATED.xlsx: EGP AED GBP USD EUR JPY SAR). CHF is not one
+    // of them. Exit code and message wording: not in source (Q0).
+    it('the seed stops when PLATFORM_CURRENCY is not a Countries.csv currency, and adds no currency', () => {
+      const backend = join(__dirname, '..', '..');
+      const run = spawnSync(
+        process.execPath,
+        [
+          join(backend, 'node_modules', 'ts-node', 'dist', 'bin.js'),
+          '-r',
+          'tsconfig-paths/register',
+          join(backend, 'src', 'database', 'seed.ts'),
+        ],
+        {
+          cwd: backend,
+          env: { ...process.env, PLATFORM_CURRENCY: 'CHF' },
+          encoding: 'utf8',
+        },
+      );
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain(
+        'PLATFORM_CURRENCY CHF is not a supported currency. Use one of the currency codes in Countries.csv: AED, EGP, EUR, GBP, JPY, SAR, USD (GEN-12).',
+      );
+    });
+
+    it('after the refused seed, the supported currencies are still the 7 Countries.csv codes', async () => {
+      const currencies = await t.guest().get('/api/currencies');
+      expect(
+        (currencies.body.items as any[]).map((c) => c.code).sort(),
+      ).toEqual(['AED', 'EGP', 'EUR', 'GBP', 'JPY', 'SAR', 'USD']);
     });
 
     it('every error has the same shape, with field-level messages for validation errors', async () => {

@@ -34,6 +34,10 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import {
+  EmailVerificationService,
+  RESEND_SENT,
+} from './email-verification.service';
 import { NoStoreInterceptor } from './no-store.interceptor';
 import {
   PasswordResetService,
@@ -55,6 +59,7 @@ import {
 // BONUS (optional): implement only after all mandatory requirements are done (PDF section 12).
 // Bonus endpoints:
 //   GET  /api/auth/verify-email      ACC-02 (Optional)   done
+//   POST /api/auth/resend-verification  ACC-02 extra (not in the PDF tables, Khaled 3 Dec)  done
 //   POST /api/auth/forgot-password   ACC-07 (Optional)   done
 //   POST /api/auth/reset-password    ACC-07 (Optional)   done
 //
@@ -66,6 +71,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly passwordReset: PasswordResetService,
+    private readonly emailVerification: EmailVerificationService,
   ) {}
 
   // ACC-01: public, guests register without logging in. A role in the body is stripped.
@@ -84,6 +90,19 @@ export class AuthController {
   ): Promise<{ message: string }> {
     await this.authService.verifyEmail(typeof token === 'string' ? token : '');
     return { message: 'Email verified. You can now book flights and hotels' };
+  }
+
+  // ACC-02 (bonus) extra endpoint, not in the PDF tables (Khaled's decision 2026-12-03): the
+  // logged-in unverified account asks for a fresh link; older unused links stop working.
+  // 409 when already verified, 429 within 60 s of the last link (codes/cooldown: Q0).
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  async resendVerification(
+    @CurrentUser() user: AuthUser,
+  ): Promise<{ message: string }> {
+    await this.emailVerification.resend(user.id);
+    return { message: RESEND_SENT };
   }
 
   // ACC-07 (bonus): public. Always the same answer, so nobody can find out which emails exist.

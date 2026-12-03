@@ -1,9 +1,10 @@
 // P-21 flight booking details content (FLT-25, FLT-26, PAY-03, FLT-23, GEN-06).
 // All details: segments in each airport's local time, passengers, baggage, total, status, payment
-// status, refund status; the e-ticket for a Confirmed booking; cancel with the refund preview.
+// status, refund status (also the refunds of flight changes, FLT-27/Q30); the e-ticket for a Confirmed booking; cancel with the refund preview.
 // Bonus for a Confirmed booking: change flight (FLT-27) and seat selection (FLT-28).
 import { DownloadIcon } from "lucide-react";
 import { Price } from "@/components/app/price";
+import { StatusBadge } from "@/components/app/status-badge";
 import { plural } from "@/components/app/bookings/booking-list-item";
 import {
   BookingStatusSection,
@@ -44,12 +45,32 @@ export type FlightBookingDetailsData = {
   currency: string;
   payment: BookingPayment;
   refund: BookingRefund;
+  /** FLT-27 (bonus), PAY-03, Q30: the refunds of flight changes with their Stripe status. */
+  fareChangeRefunds: {
+    id: string;
+    kind: "difference" | "old_intent" | "compensation";
+    amount: number;
+    currency: string;
+    status: string;
+    failureReason: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }[];
   cancellation: CancellationPreview;
   /** FLT-28 (bonus): the seats the passengers chose. */
   seatAssignments: { segment: "outbound" | "return"; passengerIndex: number; seatNumber: string }[];
 };
 
 const PASSENGER_TYPE: Record<string, string> = { adult: "Adult", child: "Child", infant: "Infant" };
+
+// What each refund of a flight change is for (labels: not in source, Q0). A lower fare refunds the
+// difference; a higher fare is charged in full on a new payment and the previous payment is refunded;
+// a charge whose change could not be saved is refunded.
+const FARE_CHANGE_REFUND_LABEL: Record<FlightBookingDetailsData["fareChangeRefunds"][number]["kind"], string> = {
+  difference: "Lower fare refund",
+  old_intent: "Previous payment refunded (flight change)",
+  compensation: "Flight change not saved: payment refunded",
+};
 
 export function FlightBookingDetails({
   booking,
@@ -69,6 +90,19 @@ export function FlightBookingDetails({
         </p>
       )}
       <BookingStatusSection status={booking.status} payment={booking.payment} refund={booking.refund} />
+      {booking.fareChangeRefunds.length > 0 && (
+        <section aria-label="Flight change refunds" className="grid gap-2">
+          <ul className="grid gap-1">
+            {booking.fareChangeRefunds.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-2">
+                <span className="text-sm">{FARE_CHANGE_REFUND_LABEL[r.kind]}</span>
+                <Price cents={r.amount} currency={r.currency} size="sm" />
+                <StatusBadge kind="refund" status={r.status as "refunded"} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="flights-heading" className="grid gap-2">
         <h2 id="flights-heading" className="text-lg font-semibold">
