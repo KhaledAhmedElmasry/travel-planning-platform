@@ -119,9 +119,10 @@ export function FlightBookingSummary({ flights, cabins, counts: initialCounts, s
 
   // FLT-12: passenger types are fixed on the outbound departure date.
   const departureDate = flights[0].departureLocal.slice(0, 10);
-  // FLT-08: the strictest extra-baggage rules of the booked flights and cabins.
+  // FLT-08: the strictest extra-baggage rules of the booked flights and cabins. Like the backend quote,
+  // each extra bag is charged on every flight, so its price is the sum of the flights' prices.
   const baggage: BaggageRules = {
-    extraBagPrice: Math.max(...flights.map((f) => f.extraBaggage.extraBagPrice)),
+    extraBagPrice: flights.reduce((total, f) => total + f.extraBaggage.extraBagPrice, 0),
     maxExtraBags: Math.min(...flights.map((f) => f.extraBaggage.maxExtraBagsPerPassenger)),
     maxBagWeightKg: Math.min(...flights.map((f, i) => f.cabins.find((c) => c.cabinClass === cabins[i])?.maxBagWeightKg ?? 0)),
     currency: flights[0].currency,

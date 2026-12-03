@@ -21,6 +21,7 @@ import { join } from 'path';
 import * as bcrypt from 'bcryptjs';
 import { IANAZone } from 'luxon';
 import { connect, connection, disconnect } from 'mongoose';
+import { supportedCurrencyCodes } from './supported-currencies';
 
 const DATA_DIR = join(__dirname, 'seed-data');
 const ENV_FILE = join(__dirname, '..', '..', '.env');
@@ -127,9 +128,10 @@ async function seed() {
   }));
 
   const platformCurrency = process.env.PLATFORM_CURRENCY || 'USD';
-  const currencyCodes = [
-    ...new Set([platformCurrency, ...countries.map((c) => c.currency)]),
-  ];
+  const currencyCodes = supportedCurrencyCodes(
+    countries.map((c) => c.currency),
+    platformCurrency,
+  );
   const currencies = currencyCodes.map((code) => ({
     _id: code,
     code,

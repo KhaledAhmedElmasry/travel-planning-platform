@@ -99,6 +99,64 @@ describe('Bonus requirements', () => {
       // The link works once.
       expect((await verify(account)).status).toBe(400);
     });
+
+    // Resend: Khaled's decision 2026-12-03 ("Yes, add resend"); an extra endpoint, not in §8.
+    // Status codes, the 60 s cooldown and the texts: not in source (Q0).
+    it('resends a fresh link to the logged-in unverified user: 401 guest, 429 within 60 s, old link dead, 409 once verified', async () => {
+      expect(
+        (await t.guest().post('/api/auth/resend-verification')).status,
+      ).toBe(401);
+
+      const account = await t.user();
+      const verifyMails = () =>
+        sent.filter((m) => m.to === account.email && /verify/i.test(m.subject));
+      const first = await lastMail(account.email, /verify/i);
+      const oldToken = /token=([\w-]+)/.exec(first.text)![1];
+
+      // The registration link is less than 60 s old.
+      const tooSoon = await account.client.post(
+        '/api/auth/resend-verification',
+      );
+      expect(tooSoon.status).toBe(429);
+      expect(tooSoon.body.message).toBe(
+        'A verification link was sent less than a minute ago. Please wait a minute and try again.',
+      );
+      expect(verifyMails()).toHaveLength(1);
+
+      // 61 s later (moved back in the database instead of waiting).
+      await t
+        .collection('emailtokens')
+        .updateMany(
+          { userId: t.oid(account.id) },
+          { $set: { createdAt: new Date(Date.now() - 61_000) } },
+        );
+      const resent = await account.client.post('/api/auth/resend-verification');
+      expect(resent.status).toBe(200);
+      expect(resent.body).toEqual({
+        message: 'A new verification link was sent to your email address.',
+      });
+      const second = await t.eventually(
+        () => Promise.resolve(verifyMails()[1]),
+        `a second verification email to ${account.email}`,
+        15_000,
+      );
+      const newToken = /token=([\w-]+)/.exec(second.text)![1];
+      expect(newToken).not.toBe(oldToken);
+
+      // The old link stopped working; the new one verifies the account.
+      const verifyWith = (token: string) =>
+        t.guest().get('/api/auth/verify-email', { query: { token } });
+      expect((await verifyWith(oldToken)).status).toBe(400);
+      expect((await verifyWith(newToken)).status).toBe(200);
+
+      const already = await account.client.post(
+        '/api/auth/resend-verification',
+      );
+      expect(already.status).toBe(409);
+      expect(already.body.message).toBe(
+        'Your email address is already verified.',
+      );
+    });
   });
 
   describe('ACC-07 forgotten password (Bonus row 3)', () => {
