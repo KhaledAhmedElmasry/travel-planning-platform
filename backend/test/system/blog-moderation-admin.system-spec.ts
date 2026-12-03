@@ -1536,6 +1536,71 @@ describe('Blog, moderation and administration', () => {
         (audit.body.items as any[]).some((e) => e.targetId === hotel.hotelId),
       ).toBe(true);
     });
+
+    // source: Mandatory row 14 (ACC-15) "Affected parties receive an in-app notification.";
+    // PDF 8.2 "Affected parties must receive an in-app notification."; Mandatory row 85 (GEN-01)
+    // "provider suspension". Several moderators may be linked to one provider (ACC-13, Q0), so
+    // every one of them is an affected party. Titles "deactivated"/"reactivated": not in source (Q0).
+    it('ACC-15: deactivating and reactivating a hotel notifies every moderator linked to it', async () => {
+      const admin = await t.admin();
+      const hotel = await hotelWithModerator(t);
+      const second = await t.moderator('hotel_moderator', hotel.hotelId);
+      const off = await admin.patch(
+        `/api/admin/providers/hotel/${hotel.hotelId}/deactivate`,
+        { reason: 'Fire safety check' },
+      );
+      expect(off.status).toBe(200);
+      for (const moderator of [hotel.moderator, second]) {
+        const messages = (await notifications(moderator.client)).filter((n) =>
+          /deactivated/i.test(n.title),
+        );
+        expect(messages).toHaveLength(1);
+        expect(messages[0].message).toContain('Fire safety check');
+      }
+      const on = await admin.patch(
+        `/api/admin/providers/hotel/${hotel.hotelId}/reactivate`,
+        {},
+      );
+      expect(on.status).toBe(200);
+      for (const moderator of [hotel.moderator, second]) {
+        expect(
+          (await notifications(moderator.client)).filter((n) =>
+            /reactivated/i.test(n.title),
+          ),
+        ).toHaveLength(1);
+      }
+    });
+
+    // source: as above (Mandatory rows 14 and 85, PDF 8.2), for an airline.
+    it('ACC-15: deactivating and reactivating an airline notifies every moderator linked to it', async () => {
+      const admin = await t.admin();
+      const airline = await airlineWithModerator(t);
+      const second = await t.moderator('airline_moderator', airline.airlineId);
+      const off = await admin.patch(
+        `/api/admin/providers/airline/${airline.airlineId}/deactivate`,
+        { reason: 'Operating licence review' },
+      );
+      expect(off.status).toBe(200);
+      for (const moderator of [airline.moderator, second]) {
+        const messages = (await notifications(moderator.client)).filter((n) =>
+          /deactivated/i.test(n.title),
+        );
+        expect(messages).toHaveLength(1);
+        expect(messages[0].message).toContain('Operating licence review');
+      }
+      const on = await admin.patch(
+        `/api/admin/providers/airline/${airline.airlineId}/reactivate`,
+        {},
+      );
+      expect(on.status).toBe(200);
+      for (const moderator of [airline.moderator, second]) {
+        expect(
+          (await notifications(moderator.client)).filter((n) =>
+            /reactivated/i.test(n.title),
+          ),
+        ).toHaveLength(1);
+      }
+    });
   });
 
   describe('GEN-01 in-app notifications (row 85)', () => {
