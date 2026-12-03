@@ -19,7 +19,8 @@ vi.mock("next/navigation", async (importOriginal) => ({
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
-vi.mock("./itinerary-days", () => ({ ItineraryDays: () => null }));
+const itineraryDays = vi.hoisted(() => vi.fn<(props: { convertedGroups?: unknown }) => null>(() => null));
+vi.mock("./itinerary-days", () => ({ ItineraryDays: itineraryDays }));
 vi.mock("@/components/app/itineraries/find-flights-panel", () => ({ FindFlightsPanel: () => null }));
 vi.mock("@/components/app/itineraries/export-pdf-button", () => ({ ExportPdfButton: () => <button type="button">Export PDF</button> }));
 vi.mock("@/components/app/itineraries/budget-summary", () => ({ BudgetCurrency: () => null, BudgetSummary: () => null }));
@@ -32,6 +33,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  itineraryDays.mockClear();
 });
 
 // Vitest cannot render the async child inside <Suspense>: replace each Suspense with its awaited child
@@ -121,6 +123,30 @@ test("a found itinerary keeps the loading skeleton for the rest of the editor", 
   expect(shell.props.children.type).toBe(Suspense);
   render(shell.props.children.props.fallback);
   expect(screen.getByLabelText("Loading itinerary")).not.toBeNull();
+});
+
+// source: Excel UPDATED ITN-18 "convert all itinerary budget amounts to the user's preferred currency"; ITN-09 "budget
+// subtotal"; Q33 answer (city-group subtotals converted); openapi ConvertedBudgetSummary.totalsByCityGroup
+test("the days list gets the converted city-group subtotals of the budget summary", async () => {
+  const converted = [{ cityId: "cairo", firstDay: 1, lastDay: 1, dayIds: ["d1"], totals: { USD: 3.1 } }];
+  requireUser.mockResolvedValue(USER);
+  getUnreadCount.mockResolvedValue(0);
+  backendFetch.mockResolvedValue(json(details("665f1c2a9b1e8a00123400a1"), 200));
+  const list = (items: unknown[]) => ({ items, page: 1, pageSize: 10, total: items.length, totalPages: 1 });
+  backendJson.mockImplementation(async (path: string) => {
+    if (path.includes("/budget-summary")) {
+      return { totalsByCategory: {}, totalsByDay: [], intercityTransport: {}, grandTotal: {},
+        convertedTotal: { currency: "USD", rateDate: "2027-01-01", ratesNotice: null, totalsByCategory: {}, totalsByDay: [],
+          totalsByCityGroup: converted, intercityTransport: {}, grandTotal: {} } };
+    }
+    if (path.startsWith("/api/cities")) return list([{ cityId: "cairo", name: "Cairo" }]);
+    if (path.startsWith("/api/currencies")) return list([{ code: "EGP", name: "Egyptian pound" }]);
+    return list([]);
+  });
+  render(await resolve(await open("665f1c2a9b1e8a00123400a1")));
+
+  expect(itineraryDays).toHaveBeenCalledTimes(1);
+  expect(itineraryDays.mock.calls[0][0].convertedGroups).toEqual(converted);
 });
 
 // source: Excel ITN-03 "open any itinerary to view its full details". How fast is not in source (Q0); the e2e

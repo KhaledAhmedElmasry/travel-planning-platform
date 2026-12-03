@@ -465,7 +465,15 @@ export class ItinerariesService {
       originalAuthor: itinerary.originalAuthorId
         ? await this.publicAuthor(itinerary.originalAuthorId)
         : null,
-      budget: await this.calculateBudgetSummary(itinerary, currency),
+      // ITN-18 (Q33): without ?currency a logged-in viewer gets their preferred currency;
+      // guests get the amounts as entered (Q-fe-ITN-2).
+      budget: await this.calculateBudgetSummary(
+        itinerary,
+        currency ??
+          (viewer && this.usersService
+            ? (await this.usersService.findById(viewer.id))?.preferredCurrency
+            : undefined),
+      ),
     };
   }
 
@@ -853,6 +861,11 @@ export class ItinerariesService {
           ...ratesStatus(convertedGrandTotal.stale, rateDate),
           totalsByCategory: convertedCategories,
           totalsByDay: convertedDays,
+          totalsByCityGroup: await this.convertedCityGroups(
+            this.exchangeRatesService,
+            itinerary,
+            targetCurrency,
+          ),
           intercityTransport: convertedTransport.totals,
           grandTotal: convertedGrandTotal.totals,
         },
@@ -1313,6 +1326,11 @@ export class ItinerariesService {
           ...ratesStatus(convertedGrandTotal.stale, rateDate),
           totalsByCategory: convertedCategories,
           totalsByDay: convertedDays,
+          totalsByCityGroup: await this.convertedCityGroups(
+            this.exchangeRatesService,
+            itinerary,
+            currency,
+          ),
           intercityTransport: convertedTransport.totals,
           grandTotal: convertedGrandTotal.totals,
         },
@@ -1431,6 +1449,24 @@ export class ItinerariesService {
       if (entry) return { entry, day };
     }
     return null;
+  }
+
+  // ITN-09 / ITN-18 (Q33): every city group's budget subtotal in the target currency.
+  private async convertedCityGroups(
+    exchangeRates: ExchangeRatesService,
+    itinerary: ItineraryDocument,
+    currency: string,
+  ): Promise<CityGroupTotal[]> {
+    const groups: CityGroupTotal[] = [];
+    for (const group of computeCityGroups(itinerary.days)) {
+      const { totals } = await exchangeRates.convertTotals(
+        this.cityGroupSubtotal(itinerary, group.dayIds),
+        currency,
+      );
+      const { cityId, firstDay, lastDay, dayIds } = group;
+      groups.push({ cityId, firstDay, lastDay, dayIds, totals });
+    }
+    return groups;
   }
 
   private cityGroupSubtotal(
@@ -1622,6 +1658,15 @@ export interface BudgetSummaryResponse {
   convertedTotal: ConvertedBudgetSummary | null;
 }
 
+// ITN-09 / ITN-18: one city group (same fields as CityGroup) with its converted subtotal.
+export interface CityGroupTotal {
+  cityId: string;
+  firstDay: number;
+  lastDay: number;
+  dayIds: string[];
+  totals: CurrencyTotals;
+}
+
 export interface ConvertedBudgetSummary {
   currency: string;
   rateDate: string;
@@ -1630,6 +1675,7 @@ export interface ConvertedBudgetSummary {
   ratesNotice: string | null;
   totalsByCategory: Record<BudgetCategory, CurrencyTotals>;
   totalsByDay: BudgetDayTotal[];
+  totalsByCityGroup: CityGroupTotal[];
   intercityTransport: CurrencyTotals;
   grandTotal: CurrencyTotals;
 }

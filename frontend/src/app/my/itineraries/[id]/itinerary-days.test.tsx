@@ -117,6 +117,33 @@ test("consecutive days in the same city are shown as one group with its day coun
   expect(within(dubai).getByRole("button", { name: "Move day 3 up" })).toBeTruthy();
 });
 
+test("each city group also shows its subtotal converted to the budget currency", () => {
+  // source: Excel UPDATED ITN-18 "convert all itinerary budget amounts to the user's preferred currency";
+  // ITN-09 "the group's day count and budget subtotal"; Q33 answer (city-group subtotals converted);
+  // openapi ConvertedBudgetSummary.totalsByCityGroup. Label wording "Converted:" is not in source (Q0).
+  // "paris" is not in the cities list, so its heading shows the id.
+  render(<ItineraryDays id="it1" days={[day(1), day(2), day(3, "dubai"), day(4, "paris")]}
+    groups={[group("cairo", ["d1", "d2"], 1, { EGP: 150 }), group("dubai", ["d3"], 3, { EGP: 40 }), group("paris", ["d4"], 4, { EGP: 600 })]}
+    convertedGroups={[{ dayIds: ["d1", "d2"], totals: { USD: 3.1 } }, { dayIds: ["d3"], totals: { USD: 0.83 } },
+      { dayIds: ["d4"], totals: { USD: 12 } }]}
+    cities={cities} currencies={currencies} transport={[]} bookings={[]} requestedPage={1} />);
+
+  const cairoHeader = screen.getByRole("heading", { name: "Cairo" }).closest("header")!;
+  expect(within(cairoHeader).getByText(/EGP\s150\.00/)).toBeTruthy();
+  expect(within(cairoHeader).getByText("Converted:").parentElement!.textContent).toMatch(/^Converted:\s*USD\s3\.10$/);
+  const dubaiHeader = screen.getByRole("heading", { name: "Dubai" }).closest("header")!;
+  expect(within(dubaiHeader).getByText("Converted:").parentElement!.textContent).toMatch(/^Converted:\s*USD\s0\.83$/);
+  const parisHeader = screen.getByRole("heading", { name: "paris" }).closest("header")!;
+  expect(within(parisHeader).getByText("Converted:").parentElement!.textContent).toMatch(/^Converted:\s*USD\s12\.00$/);
+});
+
+test("without a converted summary the city group shows only its original subtotal", () => {
+  // source: Excel UPDATED ITN-09 "budget subtotal"; ITN-18 (nothing to convert when there is no converted summary)
+  renderDays([day(1)], [group("cairo", ["d1"], 1, { EGP: 150 })]);
+  const cairoHeader = screen.getByRole("heading", { name: "Cairo" }).closest("header")!;
+  expect(within(cairoHeader).queryByText("Converted:")).toBeNull();
+});
+
 test("moving a day up or down sends the day and its new position", async () => {
   // source: Excel UPDATED ITN-08 "move a day to a new position"; PDF 8.8 PATCH /api/itineraries/:id/days/reorder (ITN-08);
   // openapi ReorderDaysRequest {dayId, position} "The new day number (1 = first day)"

@@ -11,6 +11,8 @@
 // A hidden one is then shown to its author and admins by the 404 boundary (not-found.tsx, GEN-10); admins
 // get Hide / Unhide / Delete in ItineraryActions (team leader 26 Nov).
 // Full country and city names (team leader answer 24 Nov) from the public lists, also fetched WITHOUT cookies.
+// ITN-18 (Q33, Q-fe-ITN-2 answers): the cached budget is as entered; ViewerBudget fetches it again in the browser,
+// with the session cookie, and shows it in a logged-in viewer's preferred currency (guests: nothing extra).
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -21,6 +23,7 @@ import { ISR_REVALIDATE_SECONDS, itineraryTag } from "@/lib/cache-tags";
 import { BACKEND_URL } from "@/lib/server/backend";
 import { ItineraryActions } from "./itinerary-actions";
 import { PublicItineraryView, type PublicItinerary } from "./public-itinerary";
+import { ViewerBudget } from "./viewer-budget";
 
 export const revalidate = 60; // = ISR_REVALIDATE_SECONDS (Next.js needs a literal here)
 
@@ -81,6 +84,7 @@ export default async function Page({ params }: Props) {
       <PublicItineraryView
         itinerary={it}
         actions={<ItineraryActions itineraryId={it.id} authorId={it.author.id} />}
+        convertedBudget={<ViewerBudget itineraryId={it.id} />}
         countryNames={Object.fromEntries(countries.map((c) => [c.code, c.name]))}
         cityNames={Object.fromEntries(cities.map((c) => [c.cityId, c.name]))}
       />

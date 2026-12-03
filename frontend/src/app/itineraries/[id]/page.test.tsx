@@ -11,6 +11,10 @@ vi.mock("./itinerary-actions", () => ({
   ),
 }));
 
+vi.mock("./viewer-budget", () => ({
+  ViewerBudget: ({ itineraryId }: { itineraryId: string }) => <span data-testid="viewer-budget" data-itinerary={itineraryId} />,
+}));
+
 import Page from "./page";
 
 afterEach(() => {
@@ -38,4 +42,23 @@ test("the page gives the actions the itinerary's author, so only its owner gets 
   const actions = screen.getByTestId("actions");
   expect(actions.getAttribute("data-itinerary")).toBe(ID);
   expect(actions.getAttribute("data-author")).toBe("a1");
+});
+
+// source: Excel UPDATED ITN-18 "convert all itinerary budget amounts to the user's preferred currency"; Q33 answer (public
+// view uses the logged-in viewer's preferred currency); Q-fe-ITN-2 answer "ISR + client block": the cached page fetches
+// the itinerary without cookies and puts the browser-side converted budget block inside its Budget section.
+test("the page puts the browser-side converted budget block for this itinerary in the Budget section", async () => {
+  const fetchMock = vi.fn(async (url: string) =>
+    new Response(JSON.stringify(url.includes("/api/itineraries/public/") ? ITINERARY : EMPTY), { status: 200 }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(await Page({ params: Promise.resolve({ id: ID }) }));
+
+  const block = screen.getByTestId("viewer-budget");
+  expect(block.getAttribute("data-itinerary")).toBe(ID);
+  expect(block.closest("section")?.getAttribute("aria-label")).toBe("Budget");
+  const itineraryCall = fetchMock.mock.calls.find(([url]) => url.includes("/api/itineraries/public/")) as unknown as
+    [string, RequestInit];
+  expect(itineraryCall[1].credentials).toBeUndefined();
+  expect(itineraryCall[1].headers).toBeUndefined();
 });

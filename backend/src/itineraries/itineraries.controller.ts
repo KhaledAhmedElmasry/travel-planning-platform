@@ -158,8 +158,9 @@ export class ItinerariesController {
     @Req() request: Request,
     @Query('currency') currency?: string,
   ): Promise<PublicItineraryResponse> {
-    // Public route; a logged-in viewer is identified only so that the author and admins can
-    // still open a hidden itinerary (GEN-10).
+    // Public route; a logged-in viewer is identified so that the author and admins can still
+    // open a hidden itinerary (GEN-10), and so that the budget is converted to the viewer's
+    // preferred currency when no currency is given (ITN-18, Q33).
     return this.itinerariesService.getPublic(
       id,
       currency,
