@@ -195,6 +195,22 @@ test("a refused payment shows the backend's message", async () => {
   expect(confirmCardPayment).not.toHaveBeenCalled();
 });
 
+// source: Excel GEN-16 (row 104) "understandable error messages and recovery options"; PAY-01 "the user may retry".
+// Wording: not in source (Q0), same pattern as the other pages ("... Check your connection and try again.").
+test("a network failure shows an understandable message, not the browser's error, and Pay stays available", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  renderPanel();
+
+  fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+  await settle();
+
+  expect(screen.getByRole("alert").textContent).toBe(
+    "We couldn't reach the payment service. Check your connection and try again.",
+  );
+  expect(screen.getByRole("button", { name: "Pay" })).toBeDefined();
+  expect(confirmCardPayment).not.toHaveBeenCalled();
+});
+
 // source: MASTER.md section 9 - "Tapping phone, waiting | Payment processing | Don't blink, the bank is thinking."
 test("while the backend confirms the payment, So3ad taps her phone", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(201, payment(WAITING))));

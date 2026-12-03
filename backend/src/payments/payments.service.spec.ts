@@ -143,6 +143,40 @@ describe('PaymentsService (PAY-01)', () => {
       expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
     });
 
+    // source: Mandatory row 56 PAY-01 "On failure an error is shown and the user may retry until the hold expires".
+    // How (restart the same payment through POST /api/payments, so a reloaded page can retry): not in source (Q0).
+    it('restarts the failed payment of the booking with the same PaymentIntent', async () => {
+      flightBookings.findPayableBooking.mockResolvedValue(pendingBooking());
+      const failed = {
+        _id: { toString: () => 'payment-1' },
+        bookingType: BookingType.Flight,
+        bookingId: { toString: () => BOOKING_ID },
+        amount: 25000,
+        currency: 'USD',
+        stripePaymentIntentId: 'pi_1',
+        status: PaymentStatus.Failed,
+        failureMessage: 'Your card was declined.',
+        save: jest.fn().mockResolvedValue(undefined),
+      };
+      paymentModel.findOne.mockResolvedValue(failed);
+      stripe.paymentIntents.retrieve.mockResolvedValue({
+        id: 'pi_1',
+        client_secret: 'pi_1_secret',
+      });
+
+      const result = await service.createPayment(USER_ID, dto);
+
+      expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+      expect(stripe.paymentIntents.retrieve).toHaveBeenCalledWith('pi_1');
+      expect(failed.save).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({
+        id: 'payment-1',
+        status: PaymentStatus.Pending,
+        failureMessage: null,
+        clientSecret: 'pi_1_secret',
+      });
+    });
+
     it('creates a PaymentIntent for the booking total in the platform currency', async () => {
       flightBookings.findPayableBooking.mockResolvedValue(pendingBooking());
       paymentModel.findOne.mockResolvedValue(null);
@@ -171,6 +205,40 @@ describe('PaymentsService (PAY-01)', () => {
         status: PaymentStatus.Pending,
         clientSecret: 'pi_1_secret',
       });
+    });
+  });
+
+  describe('retryPayment', () => {
+    const PAYMENT_ID = '665f1c2a9b1e8a0012345603';
+
+    // source: Mandatory row 56 PAY-01 "On failure an error is shown and the user may retry": only a failed
+    // payment is retried; status 409 and the message: not in source (Q0, openapi.yaml POST /api/payments/{id}/retry).
+    it.each([
+      PaymentStatus.Pending,
+      PaymentStatus.Succeeded,
+      PaymentStatus.Cancelled,
+    ])('returns 409 for a %s payment and changes nothing', async (status) => {
+      const payment = {
+        _id: { toString: () => PAYMENT_ID },
+        status,
+        save: jest.fn(),
+      };
+      paymentModel.findOne.mockResolvedValue(payment);
+
+      await expect(
+        service.retryPayment(USER_ID, PAYMENT_ID, {}),
+      ).rejects.toThrow(
+        new ConflictException(
+          `Only a failed payment can be retried; this payment is ${status}.`,
+        ),
+      );
+      expect(paymentModel.findOne).toHaveBeenCalledWith({
+        _id: PAYMENT_ID,
+        userId: USER_ID,
+      });
+      expect(payment.save).not.toHaveBeenCalled();
+      expect(payment.status).toBe(status);
+      expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled();
     });
   });
 

@@ -9,9 +9,10 @@
 // <StripePaymentPanel bookingType="flight" bookingId={id} amount={totalAmount} currency="USD"
 //   holdExpiresAt={holdExpiresAt} onConfirmed={(paymentId) => router.push(`/checkout/flight/${id}/done`)} />
 // PAY-01: Stripe Elements card form (test mode); card data goes straight to Stripe, never to our
-// backend. Flow: POST /api/payments (or POST /api/payments/{id}/retry after a failure) gives the
-// clientSecret, Stripe confirms the card, then we wait for the backend: the booking is confirmed
-// only by the Stripe webhook, so GET /api/payments/{id} is checked every 2 s for up to 60 s
+// backend. Flow: POST /api/payments (or POST /api/payments/{id}/retry after a failure; after a page
+// reload POST /api/payments itself retries the booking's failed payment) gives the clientSecret,
+// Stripe confirms the card, then we wait for the backend: the booking is confirmed only by the
+// Stripe webhook, so GET /api/payments/{id} is checked every 2 s for up to 60 s
 // (team leader, 23 Nov). Failures show the message and a Retry until the hold expires; when the
 // hold expires the form is replaced by "Search again".
 // Needs NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (pk_test_...) in frontend/.env.local.
@@ -33,6 +34,7 @@ const stripePromise = loadStripe(publishableKey);
 
 const POLL_EVERY_MS = 2000;
 const POLL_FOR_MS = 60_000;
+const NETWORK_ERROR = "We couldn't reach the payment service. Check your connection and try again.";
 
 type Payment = { id: string; status: string; failureMessage: string | null; clientSecret: string | null };
 type Phase = "ready" | "paying" | "waiting" | "failed" | "slow" | "expired";
@@ -97,7 +99,8 @@ function PaymentForm({ bookingType, bookingId, holdExpiresAt, onConfirmed }: Pro
       await waitForBackend(id);
     } catch (err) {
       if (!(err instanceof ApiError) && !(err instanceof Error)) throw err;
-      setError(err.message);
+      // fetch rejects with a TypeError when the network fails: show a message people understand (GEN-16).
+      setError(err instanceof TypeError ? NETWORK_ERROR : err.message);
       setPhase(paymentId ? "failed" : "ready");
     }
   }
