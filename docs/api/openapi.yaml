@@ -811,7 +811,7 @@ paths:
         **Access:** admin. `type` is `hotel` or `airline`.
 
         A deactivated hotel or airline is hidden from search and cannot be booked; its existing Confirmed
-        bookings remain valid. The assigned moderator and every user who has a Confirmed booking with the
+        bookings remain valid. Every moderator linked to the provider and every user who has a Confirmed booking with the
         provider (one message per user, with the number of their bookings) receive an in-app notification
         (GEN-01), and the action is written to the audit log (GEN-07). Deactivating a provider is separate
         from suspending its moderator account (`PATCH /api/admin/accounts/{id}/suspend`).
@@ -881,7 +881,7 @@ paths:
       description: |
         **Access:** admin. `type` is `hotel` or `airline`.
 
-        Reactivates a deactivated hotel or airline, so it can be found and booked again. The assigned moderator receives an in-app notification (GEN-01) and the action is
+        Reactivates a deactivated hotel or airline, so it can be found and booked again. Every moderator linked to the provider receives an in-app notification (GEN-01) and the action is
         written to the audit log (GEN-07). Deactivating a provider is separate from suspending its
         moderator account (`PATCH /api/admin/accounts/{id}/suspend`).
       security: *auth

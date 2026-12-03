@@ -1640,4 +1640,53 @@ describe('Hotels, reservations and reviews', () => {
       ).toBe(404);
     });
   });
+
+  // source: Mandatory row 14 (ACC-15) "existing Confirmed bookings remain valid. Affected parties
+  // receive an in-app notification."; PDF 8.2 "Affected parties must receive an in-app
+  // notification."; Mandatory row 85 (GEN-01) "provider suspension". Users with a Confirmed
+  // reservation are affected parties; a pending hold is not a Confirmed booking (Q0, same choice
+  // as for airlines). Title "deactivated": not in source (Q0).
+  describe('ACC-15 deactivating a hotel (Mandatory row 14, PDF 8.2 "affected parties")', () => {
+    it('notifies the user with a Confirmed reservation; the reservation stays Confirmed; a pending hold gets no message', async () => {
+      const admin = await t.admin();
+      const own = await hotelWithModerator(t);
+      const room = await addRoom(own);
+      const other = await addRoom(own);
+      const booked = await t.user('Booked Hotel Guest');
+      const holding = await t.user('Holding Hotel Guest');
+      const reservation = await book(booked, own.hotelId, 20, 22, [
+        { roomId: room.id, adults: 1 },
+      ]);
+      expect(reservation.status).toBe(201);
+      await payAndConfirm(t, booked.client, 'hotel', reservation.body.id);
+      expect(
+        (
+          await book(holding, own.hotelId, 20, 22, [
+            { roomId: other.id, adults: 1 },
+          ])
+        ).status,
+      ).toBe(201);
+
+      const off = await admin.patch(
+        `/api/admin/providers/hotel/${own.hotelId}/deactivate`,
+        { reason: 'Health inspection failed' },
+      );
+      expect(off.status).toBe(200);
+
+      const messages = (await notifications(booked.client)).filter((n) =>
+        /deactivated/i.test(n.title),
+      );
+      expect(messages).toHaveLength(1);
+      expect(messages[0].message).toContain('Health inspection failed');
+      expect(
+        (await notifications(holding.client)).some((n) =>
+          /deactivated/i.test(n.title),
+        ),
+      ).toBe(false);
+      expect(
+        (await bookingDetails(booked.client, 'hotel', reservation.body.id)).body
+          .status,
+      ).toBe('confirmed');
+    });
+  });
 });

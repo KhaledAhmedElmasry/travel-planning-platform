@@ -604,6 +604,24 @@ export class AdminService {
     }
   }
 
+  // ACC-15, GEN-01: a provider may have several moderators (ACC-13); each one is
+  // an affected party and gets the notification.
+  private async notifyProviderModerators(
+    providerKind: 'airline' | 'hotel',
+    providerId: Types.ObjectId,
+    title: string,
+    message: string,
+  ): Promise<void> {
+    const moderators = await this.userModel.find(
+      providerKind === 'airline'
+        ? { role: Role.AirlineModerator, airlineId: providerId }
+        : { role: Role.HotelModerator, hotelId: providerId },
+    );
+    for (const moderator of moderators) {
+      await this.notificationsService.notify(moderator._id, title, message);
+    }
+  }
+
   // ACC-15: Deactivate an airline
   async deactivateAirline(
     admin: AuthUser,
@@ -633,20 +651,15 @@ export class AdminService {
       throw new ConflictException('The airline is already deactivated.');
     }
 
-    // Notify assigned moderator if any (GEN-01)
-    const moderator = await this.userModel.findOne({
-      role: Role.AirlineModerator,
-      airlineId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Airline Deactivated',
-        dto?.reason
-          ? `Your assigned airline has been deactivated: ${dto.reason}`
-          : 'Your assigned airline has been deactivated by an administrator.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the airline (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'airline',
+      objectId,
+      'Airline Deactivated',
+      dto?.reason
+        ? `Your assigned airline has been deactivated: ${dto.reason}`
+        : 'Your assigned airline has been deactivated by an administrator.',
+    );
 
     await this.notifyBookedUsers(
       BookingType.Flight,
@@ -695,19 +708,15 @@ export class AdminService {
       throw new ConflictException('The airline is not deactivated.');
     }
 
-    const moderator = await this.userModel.findOne({
-      role: Role.AirlineModerator,
-      airlineId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Airline Reactivated',
-        dto?.reason
-          ? `Your assigned airline has been reactivated: ${dto.reason}`
-          : 'Your assigned airline has been reactivated.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the airline (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'airline',
+      objectId,
+      'Airline Reactivated',
+      dto?.reason
+        ? `Your assigned airline has been reactivated: ${dto.reason}`
+        : 'Your assigned airline has been reactivated.',
+    );
 
     await this.auditService.record({
       adminId: admin.id,
@@ -747,19 +756,15 @@ export class AdminService {
       throw new ConflictException('The hotel is already deactivated.');
     }
 
-    const moderator = await this.userModel.findOne({
-      role: Role.HotelModerator,
-      hotelId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Hotel Deactivated',
-        dto?.reason
-          ? `Your assigned hotel has been deactivated: ${dto.reason}`
-          : 'Your assigned hotel has been deactivated by an administrator.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the hotel (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'hotel',
+      objectId,
+      'Hotel Deactivated',
+      dto?.reason
+        ? `Your assigned hotel has been deactivated: ${dto.reason}`
+        : 'Your assigned hotel has been deactivated by an administrator.',
+    );
 
     await this.notifyBookedUsers(
       BookingType.Hotel,
@@ -806,19 +811,15 @@ export class AdminService {
       throw new ConflictException('The hotel is not deactivated.');
     }
 
-    const moderator = await this.userModel.findOne({
-      role: Role.HotelModerator,
-      hotelId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Hotel Reactivated',
-        dto?.reason
-          ? `Your assigned hotel has been reactivated: ${dto.reason}`
-          : 'Your assigned hotel has been reactivated.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the hotel (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'hotel',
+      objectId,
+      'Hotel Reactivated',
+      dto?.reason
+        ? `Your assigned hotel has been reactivated: ${dto.reason}`
+        : 'Your assigned hotel has been reactivated.',
+    );
 
     await this.auditService.record({
       adminId: admin.id,
