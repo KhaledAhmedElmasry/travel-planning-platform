@@ -12,6 +12,7 @@ import {
   bookableFlight,
   bookingDetails,
   hotelWithModerator,
+  notifications,
   payAndConfirm,
 } from '../support/scenarios';
 
@@ -328,6 +329,88 @@ describe('Bonus requirements', () => {
       });
       expect(await remaining(dearer.id)).toBe(1);
       expect(await remaining(cheaper.id)).toBe(3);
+    });
+
+    // Q30 answer: FLT-27 fare-change refunds are tracked by their real Stripe status (refund
+    // webhooks) and shown on the booking. PAY-03 (Mandatory row 58): "show its status (Pending,
+    // Refunded, Failed) on the booking details. The user receives an in-app notification."
+    it('shows the lower-fare refund on the booking details with the status Stripe reports, updated by the refund webhook', async () => {
+      const airline = await airlineWithModerator(t);
+      const original = await bookableFlight(
+        airline,
+        { inDays: 50 },
+        { price: 20000, seats: 2 },
+      );
+      const cheaper = await bookableFlight(
+        airline,
+        { inDays: 51 },
+        { price: 15000, seats: 2 },
+      );
+      const account = await verifiedUser();
+      const held = await account.client.post('/api/flight-bookings/hold', {
+        segments: [{ flightId: original.id, cabinClass: 'economy' }],
+        passengers: [adult('A'), adult('B')],
+      });
+      const id = held.body.id as string;
+      // Stripe test card: a refund on it starts as not finished and succeeds later with a
+      // refund.updated event (docs.stripe.com/testing, "Asynchronous success").
+      await payAndConfirm(
+        t,
+        account.client,
+        'flight',
+        id,
+        'pm_card_pendingRefund',
+      );
+
+      const changed = await account.client.patch(
+        `/api/flight-bookings/${id}/change-flight`,
+        { segment: 'outbound', newFlightId: cheaper.id },
+      );
+      expect(changed.status).toBe(200);
+      const currency = changed.body.fareChange.currency as string;
+      // Recorded with the change, so the booking shows it at once.
+      expect(
+        (await bookingDetails(account.client, 'flight', id)).body
+          .fareChangeRefunds,
+      ).toMatchObject([{ kind: 'difference', amount: 10000, currency }]);
+
+      const shown = await t.eventually(
+        async () => {
+          const rows = (await bookingDetails(account.client, 'flight', id)).body
+            .fareChangeRefunds as { status: string }[] | undefined;
+          return rows?.[0]?.status === 'refunded' ? rows : undefined;
+        },
+        'the fare difference refund shown as refunded on the booking',
+        150_000,
+      );
+      expect(shown).toEqual([
+        {
+          id: expect.any(String),
+          kind: 'difference',
+          amount: 10000,
+          currency,
+          status: 'refunded',
+          failureReason: null,
+          createdAt: expect.any(String),
+          updatedAt: expect.any(String),
+        },
+      ]);
+      // The status is Stripe's own.
+      const record = await t
+        .collection('fare_change_refunds')
+        .findOne({ bookingId: t.oid(id), kind: 'difference' });
+      expect(
+        (await t.stripe.refunds.retrieve(record!.stripeRefundId as string))
+          .status,
+      ).toBe('succeeded');
+      // One notification for the finished refund (same text as a cancellation refund, Q0).
+      const done = (await notifications(account.client)).filter(
+        (n) => n.title === 'Refund completed',
+      );
+      expect(done).toHaveLength(1);
+      expect(done[0].message).toBe(
+        `100.00 ${currency} for your flight booking has been refunded to your card.`,
+      );
     });
 
     it('a passenger selects a free seat of the cabin; a taken seat is refused', async () => {
