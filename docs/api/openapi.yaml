@@ -2910,8 +2910,9 @@ paths:
         (HTL-15), where the user then picks the rooms.
 
         The price shown is per night, in cents of the platform currency: for 1 room, the cheapest free
-        room that holds all the guests; for several rooms, the cheapest free room. Results are sorted by
-        that price, cheapest first.
+        room that holds all the guests; for several rooms, the cheapest free room that is part of some
+        set of `rooms` free rooms holding all the guests together (a cheap room that no such set can
+        use does not set the price). Results are sorted by that price, cheapest first.
 
         - **Price filter:** inclusive minimum and maximum price per night of the cheapest qualifying
           room, the price shown in the results (HTL-12). minPrice greater than maxPrice gives 400.
