@@ -150,11 +150,16 @@ export default async function Page({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ dayPage?: string | string[]; currency?: string | string[] }>;
 }) {
+  // Started together, not one after another (Next.js 16 docs, "Parallel data fetching"): the session check, the bell
+  // count and the itinerary each wait about a second for the backend. requireUser() is awaited first, so its
+  // redirects still win; the empty catch only stops a rejection being reported as unhandled when that redirect
+  // ends the render first: awaiting `pending` below still throws it (notFound()).
+  const pending = Promise.all([searchParams, getUnreadCount(), params.then(({ id }) => loadItinerary(id))]);
+  pending.catch(() => {});
   const user = await requireUser(["user"]);
-  const [{ id }, { dayPage, currency }, unreadNotifications] = await Promise.all([params, searchParams, getUnreadCount()]);
+  const [{ dayPage, currency }, unreadNotifications, itinerary] = await pending;
   const requestedPage = typeof dayPage === "string" && /^[1-9]\d*$/.test(dayPage) ? Number(dayPage) : 1;
   const budgetCurrency = typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : undefined;
-  const itinerary = await loadItinerary(id);
 
   return (
     <AppShell user={user} unreadNotifications={unreadNotifications}>
