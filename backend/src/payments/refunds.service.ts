@@ -13,6 +13,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { claimNotification } from './claim-notification';
 import { formatMoney } from './format-money';
 import { isDuplicateKeyError } from './is-duplicate-key-error';
+import { refundOutcomeText } from './notification-text';
 import { Payment, PaymentStatus } from './schemas/payment.schema';
 import {
   Refund,
@@ -236,35 +237,22 @@ export class RefundsService {
       return;
     if (!(await claimNotification(this.refundModel, refund._id, refund.status)))
       return;
-    const amount = formatMoney(refund.amount, refund.currency);
-    await this.notifications.notify(
-      refund.userId,
-      refund.status === RefundStatus.Refunded
-        ? 'Refund completed'
-        : 'Refund failed',
-      refund.status === RefundStatus.Refunded
-        ? `${amount} for your ${refund.bookingType} booking has been refunded to your card.`
-        : `The refund of ${amount} for your ${refund.bookingType} booking failed. Please contact support.`,
+    const { title, message } = refundOutcomeText(
+      refund.status,
+      refund.amount,
+      refund.currency,
+      refund.bookingType,
     );
+    await this.notifications.notify(refund.userId, title, message);
   }
 
-  // Stripe statuses: pending, requires_action, succeeded, failed, canceled.
   private applyStripeStatus(
     refund: RefundDocument,
     stripeRefund: Stripe.Refund,
   ) {
-    if (stripeRefund.status === 'succeeded') {
-      refund.status = RefundStatus.Refunded;
-      refund.failureReason = undefined;
-    } else if (
-      stripeRefund.status === 'failed' ||
-      stripeRefund.status === 'canceled'
-    ) {
-      refund.status = RefundStatus.Failed;
-      refund.failureReason = stripeRefund.failure_reason ?? stripeRefund.status;
-    } else {
-      refund.status = RefundStatus.Pending;
-    }
+    const { status, failureReason } = statusFromStripe(stripeRefund);
+    refund.status = status;
+    if (status !== RefundStatus.Pending) refund.failureReason = failureReason;
   }
 
   private toResponse(refund: RefundDocument): RefundResponse {
@@ -285,6 +273,24 @@ export class RefundsService {
       updatedAt: refund.updatedAt,
     };
   }
+}
+
+// PAY-03: our refund status from a Stripe refund. Stripe statuses: pending, requires_action,
+// succeeded, failed, canceled. Also used for the refunds of a flight change (FLT-27, Q30).
+export function statusFromStripe(stripeRefund: Stripe.Refund): {
+  status: RefundStatus;
+  failureReason?: string;
+} {
+  if (stripeRefund.status === 'succeeded') {
+    return { status: RefundStatus.Refunded, failureReason: undefined };
+  }
+  if (stripeRefund.status === 'failed' || stripeRefund.status === 'canceled') {
+    return {
+      status: RefundStatus.Failed,
+      failureReason: stripeRefund.failure_reason ?? stripeRefund.status,
+    };
+  }
+  return { status: RefundStatus.Pending };
 }
 
 // Whole cents, rounded down so the refund never exceeds the percentage. Rounding to 6 decimals

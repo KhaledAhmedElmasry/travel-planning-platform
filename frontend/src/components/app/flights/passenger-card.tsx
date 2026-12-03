@@ -26,7 +26,7 @@ export type PassengerInput = {
   extraBags: number[];
 };
 
-/** The extra-baggage rules of the booking (FLT-08): the strictest of the booked flights. */
+/** The extra-baggage rules of the booking (FLT-08): the strictest of the booked flights; extraBagPrice is per bag for all of them. */
 export type BaggageRules = { extraBagPrice: number; maxExtraBags: number; maxBagWeightKg: number; currency: string };
 
 export const PASSENGER_LABEL: Record<PassengerType, string> = { adult: "Adult", child: "Child", infant: "Infant" };

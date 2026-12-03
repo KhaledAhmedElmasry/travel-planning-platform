@@ -1,6 +1,8 @@
 "use client";
 
-// The top header of PublicShell / AppShell: menu, bell and profile menu, or Log in / Sign up.
+// The top header of PublicShell / AppShell: menu, bell and profile menu, or Log in / Sign up,
+// and a verify-email reminder while the account's email is unverified (ACC-02, Q32), with a
+// "Resend link" button (POST /api/auth/resend-verification, Khaled's decision 3 Dec 2026).
 // `user`:
 //   SessionUser -> logged in (the page already knows, e.g. a server-rendered page);
 //   null        -> the page knows it is a guest;
@@ -9,13 +11,14 @@
 //                  right menu to each visitor.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { TopNavLinks } from "@/components/layout/nav-links";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Wordmark } from "@/components/layout/wordmark";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { GUEST_NAV, USER_NAV } from "@/lib/nav";
 import type { SessionUser } from "@/lib/session";
 
@@ -99,6 +102,34 @@ export function SiteHeader({ user: given, unreadNotifications }: SiteHeaderProps
           )}
         </div>
       </div>
+      {user?.emailVerified === false && <VerifyEmailReminder email={user.email} />}
     </header>
+  );
+}
+
+// ACC-02 + Q32: booking is not blocked, so remind on every page until the link is opened. The link
+// works once for 24 h, so the user can ask for a new one; the result is shown as a toast (GEN-16).
+function VerifyEmailReminder({ email }: { email: string }) {
+  const [sending, setSending] = useState(false);
+
+  async function resend() {
+    setSending(true);
+    try {
+      const res = await apiFetch<{ message: string }>("/api/auth/resend-verification", { method: "POST" });
+      toast.success(res.message);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "We couldn't send a new link. Please try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-center text-sm">
+      <p role="status">Please verify your email address: open the link we sent to {email}.</p>
+      <Button type="button" variant="link" size="sm" className="min-h-11" disabled={sending} onClick={resend}>
+        {sending ? "Sending…" : "Resend link"}
+      </Button>
+    </div>
   );
 }

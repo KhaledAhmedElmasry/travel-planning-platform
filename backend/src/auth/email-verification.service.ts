@@ -1,4 +1,12 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { createHash, randomBytes } from 'crypto';
@@ -10,6 +18,13 @@ import { EmailToken, EmailTokenPurpose } from './schemas/email-token.schema';
 // A verification link works for 24 hours, once.
 export const VERIFY_EMAIL_TTL_MS = 24 * 60 * 60 * 1000;
 export const INVALID_TOKEN = 'The token is invalid, expired or already used.';
+// Resend (Khaled's decision 2026-12-03): codes, cooldown and texts are not in source (Q0).
+export const RESEND_COOLDOWN_MS = 60 * 1000;
+export const RESEND_SENT =
+  'A new verification link was sent to your email address.';
+export const ALREADY_VERIFIED = 'Your email address is already verified.';
+export const RESEND_TOO_SOON =
+  'A verification link was sent less than a minute ago. Please wait a minute and try again.';
 
 // BONUS (optional): implement only after all mandatory requirements are done (PDF section 12).
 // Area: Auth & Accounts (bonus)
@@ -60,6 +75,37 @@ export class EmailVerificationService {
       .exec();
     if (!used) throw new BadRequestException(INVALID_TOKEN);
     await this.usersService.markEmailVerified(used.userId);
+  }
+
+  // ACC-02 resend (extra endpoint POST /api/auth/resend-verification, Khaled's decision
+  // 2026-12-03): the logged-in unverified account gets a fresh 24-hour link. Like a new reset
+  // request (password-reset.service.ts), every older unused link stops working. One link per
+  // RESEND_COOLDOWN_MS, so the endpoint cannot be used to flood an inbox.
+  async resend(userId: string): Promise<void> {
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new UnauthorizedException('You must be logged in');
+    if (user.emailVerified) throw new ConflictException(ALREADY_VERIFIED);
+
+    const last = await this.tokenModel
+      .findOne({ userId: user._id, purpose: EmailTokenPurpose.VerifyEmail })
+      .sort({ createdAt: -1 })
+      .lean<{ createdAt: Date }>()
+      .exec();
+    if (last && Date.now() - last.createdAt.getTime() < RESEND_COOLDOWN_MS) {
+      throw new HttpException(RESEND_TOO_SOON, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    await this.tokenModel
+      .updateMany(
+        {
+          userId: user._id,
+          purpose: EmailTokenPurpose.VerifyEmail,
+          usedAt: null,
+        },
+        { $set: { usedAt: new Date() } },
+      )
+      .exec();
+    await this.sendVerification(user._id, user.email);
   }
 
   // The link opens the frontend page /verify-email (P-08), which calls GET /api/auth/verify-email

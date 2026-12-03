@@ -148,3 +148,39 @@ test("the days list gets the converted city-group subtotals of the budget summar
   expect(itineraryDays).toHaveBeenCalledTimes(1);
   expect(itineraryDays.mock.calls[0][0].convertedGroups).toEqual(converted);
 });
+
+// source: Excel ITN-03 "open any itinerary to view its full details". How fast is not in source (Q0); the e2e
+// my-itineraries.spec.ts expects the opened URL within 5 s. Next.js 16 docs, fetching data "Parallel data fetching":
+// independent requests are started before awaiting, so the session check, the bell count and the itinerary itself
+// (all read before the Suspense boundary) do not wait for each other.
+test("the itinerary and the unread count are requested while the session is still being checked", async () => {
+  let session!: (user: typeof USER) => void;
+  requireUser.mockReturnValue(new Promise((done) => { session = done; }));
+  getUnreadCount.mockResolvedValue(0);
+  backendFetch.mockResolvedValue(json(details("665f1c2a9b1e8a00123400a1"), 200));
+  backendJson.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 1 });
+
+  const page = open("665f1c2a9b1e8a00123400a1");
+  await vi.waitFor(() => expect(backendFetch).toHaveBeenCalledTimes(1));
+
+  expect(backendFetch.mock.calls[0][0]).toBe("/api/itineraries/665f1c2a9b1e8a00123400a1");
+  expect(getUnreadCount).toHaveBeenCalledTimes(1);
+  session(USER);
+  render(await resolve(await page));
+  expect(screen.getByRole("link", { name: "Write about this trip" })).not.toBeNull();
+});
+
+// source: Excel ACC-11 - a wrong role is sent to the forbidden page (requireUser redirects). The itinerary is now
+// requested before that check ends, so an earlier 404 from it must not replace the redirect.
+test("a redirect from the session check wins over an itinerary that answered 404 first", async () => {
+  let refuse!: (error: Error) => void;
+  requireUser.mockReturnValue(new Promise((_, fail) => { refuse = fail; }));
+  getUnreadCount.mockResolvedValue(0);
+  backendFetch.mockResolvedValue(json({ statusCode: 404, message: "Itinerary not found." }, 404));
+
+  const page = open("665f1c2a9b1e8a00123400a1");
+  await vi.waitFor(() => expect(backendFetch).toHaveBeenCalledTimes(1));
+  refuse(new Error("NEXT_REDIRECT /forbidden"));
+
+  await expect(page).rejects.toThrow("NEXT_REDIRECT /forbidden");
+});
