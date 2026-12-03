@@ -174,7 +174,12 @@ export class ReviewsService {
         .exec();
       if (!updatedReview) throw new NotFoundException('Review not found.');
 
-      if (dto.rating !== undefined && dto.rating !== existing.rating) {
+      // HTL-24 (Q26): a hidden review is not in the average; unhiding adds its current rating.
+      if (
+        !existing.hidden &&
+        dto.rating !== undefined &&
+        dto.rating !== existing.rating
+      ) {
         const aggregateUpdate = await this.hotelModel
           .updateOne(
             { _id: existing.hotel },
@@ -213,6 +218,8 @@ export class ReviewsService {
       if (result.deletedCount !== 1) {
         throw new NotFoundException('Review not found.');
       }
+      // HTL-24 (Q26): a hidden review already left the average when it was hidden.
+      if (review.hidden) return;
 
       const aggregateUpdate = await this.hotelModel
         .updateOne({ _id: review.hotel }, removeRatingPipeline(review.rating), {
@@ -393,7 +400,7 @@ export class ReviewsService {
   }
 }
 
-function addRatingPipeline(rating: number) {
+export function addRatingPipeline(rating: number) {
   const count = { $ifNull: ['$ratingCount', 0] };
   const average = { $ifNull: ['$averageRating', 0] };
   return [
