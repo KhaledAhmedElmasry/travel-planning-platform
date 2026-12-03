@@ -14,8 +14,10 @@ import { PaginationBar } from "@/components/app/pagination-bar";
 import { So3adTip } from "@/components/app/so3ad";
 import { ApiError, apiFetch } from "@/lib/api";
 
-export function ItineraryDays({ id, days, groups, cities, currencies, transport, bookings, requestedPage }: {
+export function ItineraryDays({ id, days, groups, convertedGroups = [], cities, currencies, transport, bookings, requestedPage }: {
   id: string; days: Day[]; groups: CityGroup[]; cities: Option[]; currencies: Option[];
+  /** budget-summary convertedTotal.totalsByCityGroup (ITN-18, Q33); matched to a group by its first day. */
+  convertedGroups?: { dayIds: string[]; totals: Record<string, number> }[];
   transport: Transport[]; bookings: LinkedBooking[]; requestedPage: number;
 }) {
   const router = useRouter();
@@ -59,7 +61,8 @@ export function ItineraryDays({ id, days, groups, cities, currencies, transport,
         return (
           <section key={group.dayIds[0]} className="grid gap-3">
             <div className="grid gap-2">
-              <CityGroupHeader name={cityName} group={group} />
+              <CityGroupHeader name={cityName} group={group}
+                converted={convertedGroups.find((item) => item.dayIds[0] === group.dayIds[0])?.totals} />
               <div><FindHotelsPanel key={`${group.startDate}-${group.endDate}`} itineraryId={id} group={group} cityName={cityName} /></div>
             </div>
             {groupDays.map((day) => (

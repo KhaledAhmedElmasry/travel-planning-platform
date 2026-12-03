@@ -33,6 +33,12 @@ by search engines (SEO metadata, sitemap). Serving the cached page is fast and s
 - The HTML is shared, so it cannot contain the visitor's session. The header finds out in the browser
   who is logged in (`SiteHeader` calls `GET /api/auth/me`). Actions like Clone, Save and Report are small
   Client Components.
+- Public itinerary budget in the viewer's currency (ITN-18; team leader answers Q33 and Q-fe-ITN-2, 2 Dec
+  2026: "ISR + client block"). The cached page shows the budget as entered, the same for everyone. A small
+  Client Component (`ViewerBudget`) calls `GET /api/itineraries/public/{id}` again in the browser with the
+  session cookie; the backend converts the budget to the logged-in viewer's preferred currency and the block
+  shows it under the budget. A guest gets no conversion, so nothing extra is shown. The page stays ISR
+  (section 9 "Public Itinerary Detail") because only this one block depends on the viewer.
 - Home page (not in section 9, team choice): the same search box, featured itineraries and destinations
   for everyone. Featured itineraries may be up to a minute old.
 - `/itineraries/[id]` shows as `●` with no Revalidate value in the build table. It still uses ISR:

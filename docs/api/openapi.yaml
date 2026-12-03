@@ -5414,7 +5414,7 @@ paths:
         - $ref: '#/components/parameters/Id'
         - name: currency
           in: query
-          description: Optional display currency for the budget (ITN-18).
+          description: Optional display currency for the budget (ITN-18). Without it, a logged-in viewer (session cookie) gets the budget converted to their preferred currency; a guest gets `budget.convertedTotal` null (amounts as entered).
           schema:
             type: string
             example: EUR
@@ -7859,7 +7859,7 @@ components:
           enum: [confirmed, completed]
     ConvertedBudgetSummary:
       type: object
-      required: [currency, rateDate, ratesStale, ratesNotice, totalsByCategory, totalsByDay, intercityTransport, grandTotal]
+      required: [currency, rateDate, ratesStale, ratesNotice, totalsByCategory, totalsByDay, totalsByCityGroup, intercityTransport, grandTotal]
       properties:
         currency:
           type: string
@@ -7894,6 +7894,25 @@ components:
               date:
                 type: string
                 format: date
+              totals:
+                $ref: '#/components/schemas/CurrencyTotals'
+        totalsByCityGroup:
+          type: array
+          description: Each city group's budget subtotal (ITN-09) converted to this currency (ITN-18).
+          items:
+            type: object
+            required: [cityId, firstDay, lastDay, dayIds, totals]
+            properties:
+              cityId:
+                type: string
+              firstDay:
+                type: integer
+              lastDay:
+                type: integer
+              dayIds:
+                type: array
+                items:
+                  type: string
               totals:
                 $ref: '#/components/schemas/CurrencyTotals'
         intercityTransport:

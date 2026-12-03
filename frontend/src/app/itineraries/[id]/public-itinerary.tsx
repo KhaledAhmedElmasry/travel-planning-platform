@@ -1,9 +1,10 @@
 // P-28 (ITN-21): the read-only public itinerary: author, days, activities and budget.
 // Budget: every entry AS ENTERED in its own currency, plus per-category totals per currency and a grand
-// total per currency; no currency conversion on the public page. Full country and city names, activity images.
+// total per currency. Full country and city names, activity images.
 // source: team leader decision 24 Nov - P-28 budget; team leader answers 24 Nov - names, images, grand total
 // Server-rendered (no "use client"): the page is cached for everyone (ISR); `actions` holds the
-// interactive buttons (Clone, Save, Report).
+// interactive buttons (Clone, Save, Report); `convertedBudget` holds the browser-side block with the budget
+// in a logged-in viewer's preferred currency (ITN-18, Q33 / Q-fe-ITN-2 answers: ViewerBudget).
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BudgetAmount } from "@/components/app/budget-amount";
@@ -11,7 +12,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { formatDay } from "@/lib/dates";
 
 type Totals = Record<string, number>;
-type Category = "food" | "accommodation" | "in_city_transport" | "activities";
+export type Category = "food" | "accommodation" | "in_city_transport" | "activities";
 
 /** backend itineraries.service.ts PublicItineraryResponse (only the fields this page shows). */
 export type PublicItinerary = {
@@ -44,7 +45,7 @@ export type PublicItinerary = {
 };
 
 // source: spec 3.7 P-26 budget categories "food, accommodation, in-city transport, activities"
-const CATEGORY: Record<Category, string> = {
+export const CATEGORY: Record<Category, string> = {
   food: "Food",
   accommodation: "Accommodation",
   in_city_transport: "In-city transport",
@@ -75,13 +76,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 type ViewProps = {
   itinerary: PublicItinerary;
   actions?: ReactNode;
+  /** shown under the budget: the budget converted for a logged-in viewer (ViewerBudget, ITN-18). */
+  convertedBudget?: ReactNode;
   /** code -> name (GET /api/countries); a code missing from the map is shown as the code. */
   countryNames?: Record<string, string>;
   /** cityId -> name (GET /api/cities); an id missing from the map is shown as the id. */
   cityNames?: Record<string, string>;
 };
 
-export function PublicItineraryView({ itinerary: it, actions, countryNames = {}, cityNames = {} }: ViewProps) {
+export function PublicItineraryView({ itinerary: it, actions, convertedBudget, countryNames = {}, cityNames = {} }: ViewProps) {
   const city = (id: string) => cityNames[id] ?? id;
   const totals: [string, Totals][] = [
     ...(Object.keys(CATEGORY) as Category[]).map((c): [string, Totals] => [CATEGORY[c], it.budget.totalsByCategory[c] ?? {}]),
@@ -193,6 +196,7 @@ export function PublicItineraryView({ itinerary: it, actions, countryNames = {},
               </tfoot>
             </table>
           )}
+          {convertedBudget}
         </section>
       </div>
     </div>

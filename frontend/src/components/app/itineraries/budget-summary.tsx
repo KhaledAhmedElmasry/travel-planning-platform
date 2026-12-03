@@ -40,7 +40,11 @@ type Breakdown = {
 };
 
 export type Summary = Breakdown & {
-  convertedTotal: (Breakdown & { currency: string; rateDate: string; ratesNotice: string | null }) | null;
+  convertedTotal: (Breakdown & {
+    currency: string; rateDate: string; ratesNotice: string | null;
+    /** ITN-09 city-group subtotals in this currency (ITN-18, Q33); shown by CityGroupHeader. */
+    totalsByCityGroup?: { dayIds: string[]; totals: Totals }[];
+  }) | null;
   linkedBookings?: { total: Totals };
   grandTotalWithBookings?: Totals;
 };

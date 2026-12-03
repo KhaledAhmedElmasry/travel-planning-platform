@@ -710,6 +710,40 @@ describe('Itineraries', () => {
       expect(await t.collection('exchangerates').countDocuments({})).toBe(1);
     });
 
+    // source: ITN-18 (Mandatory row 69) "convert all itinerary budget amounts to the user's
+    // preferred currency"; ITN-09 (row 64) "the group's day count and budget subtotal"; Q33 answer
+    // (city-group subtotals in the preferred currency). Rounding to 0.01 is not in source (Q0).
+    it('ITN-18, ITN-09: each city-group subtotal is converted too', async () => {
+      const res = await user.client.get(
+        `/api/itineraries/${trip.id}/budget-summary`,
+        { query: { currency: 'EUR' } },
+      );
+      expect(res.status).toBe(200);
+      const rates = (await t.collection('exchangerates').findOne({}))!
+        .rates as Record<string, number>;
+      const toEur = (amount: number, from: string) =>
+        (amount * rates.EUR) / (from === 'USD' ? 1 : rates[from]);
+      const groups = res.body.convertedTotal.totalsByCityGroup as
+        any[] | undefined;
+      expect(
+        groups?.map((g) => [g.cityId, g.firstDay, g.lastDay, g.dayIds]),
+      ).toEqual([
+        ['cairo', 1, 1, [d1.id]],
+        ['dubai', 2, 2, [d2.id]],
+      ]);
+      expect(Object.keys(groups![0].totals)).toEqual(['EUR']);
+      expect(Object.keys(groups![1].totals)).toEqual(['EUR']);
+      // Cairo: USD 100 + EGP 2000; Dubai: USD 30.5 + 10 + 40 + 250.
+      expect(
+        Math.abs(
+          groups![0].totals.EUR - (toEur(100, 'USD') + toEur(2000, 'EGP')),
+        ),
+      ).toBeLessThanOrEqual(0.005);
+      expect(
+        Math.abs(groups![1].totals.EUR - toEur(330.5, 'USD')),
+      ).toBeLessThanOrEqual(0.005);
+    });
+
     it("ITN-18: without a currency in the request the user's preferred currency is used", async () => {
       await user.client.patch('/api/users/me', { preferredCurrency: 'GBP' });
       const res = await user.client.get(
@@ -982,6 +1016,33 @@ describe('Itineraries', () => {
       expect(
         (await other.client.delete(`/api/itineraries/${trip.id}`)).status,
       ).toBe(404);
+    });
+
+    // source: ITN-18 (Mandatory row 69) "convert all itinerary budget amounts to the user's
+    // preferred currency"; ITN-21 (row 71) "view a public itinerary read-only with ... budget";
+    // Q33 answer (public view uses the logged-in viewer's preferred currency); Q-fe-ITN-2 answer
+    // (guests see the original currency). Rounding to 0.01 is not in source (Q0).
+    it("ITN-18: the public view converts the budget to a logged-in viewer's preferred currency; guests get none", async () => {
+      const viewer = await t.user('Currency Viewer');
+      await viewer.client.patch('/api/users/me', { preferredCurrency: 'EUR' });
+      const res = await viewer.client.get(`/api/itineraries/public/${trip.id}`);
+      expect(res.status).toBe(200);
+      expect(res.body.budget.convertedTotal?.currency).toBe('EUR');
+      const rates = (await t.collection('exchangerates').findOne({}))!
+        .rates as Record<string, number>;
+      // The trip's budget is USD 95 (food 60, activity 20, train 15).
+      expect(Object.keys(res.body.budget.convertedTotal.grandTotal)).toEqual([
+        'EUR',
+      ]);
+      expect(
+        Math.abs(
+          res.body.budget.convertedTotal.grandTotal.EUR - 95 * rates.EUR,
+        ),
+      ).toBeLessThanOrEqual(0.005);
+      // The original amounts stay as entered.
+      expect(res.body.budget.grandTotal).toEqual({ USD: 95 });
+      const guest = await t.guest().get(`/api/itineraries/public/${trip.id}`);
+      expect(guest.body.budget.convertedTotal).toBeNull();
     });
 
     it('a clone has all days, activities and budgets, is private, credits the author and is independent', async () => {
