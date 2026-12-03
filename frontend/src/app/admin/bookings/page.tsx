@@ -54,6 +54,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   <FormField label="Status" name="status"><Select name="status" defaultValue={f.status || "all"}><SelectTrigger aria-label="Status"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All</SelectItem>{statuses.map((s) => <SelectItem key={s} value={s}>{s.replaceAll("_", " ")}</SelectItem>)}</SelectContent></Select></FormField>
   <FormField label="From" name="from"><Input type="date" name="from" defaultValue={f.from}/></FormField>
   <FormField label="To" name="to" error={reversed ? "From date must not be after to date" : undefined}><Input type="date" name="to" defaultValue={f.to}/></FormField>
-  <div className="flex items-end gap-2"><Button type="submit">Apply</Button><Button variant="outline" asChild><a href="/admin/bookings">Clear filters</a></Button></div>
+  <div className="flex flex-wrap content-end items-end gap-2"><Button type="submit">Apply</Button><Button variant="outline" asChild><a href="/admin/bookings">Clear filters</a></Button></div>
  </form><Suspense fallback={<Loading/>}><Content f={f} reversed={reversed}/></Suspense></div></DashboardShell>;
 }
