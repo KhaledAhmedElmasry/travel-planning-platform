@@ -4406,6 +4406,10 @@ paths:
         The booking becomes Confirmed **only** after the backend verifies through the Stripe webhook
         that the PaymentIntent succeeded (FLT-23, HTL-17). Only the Stripe payment id, amount, currency
         and status are stored.
+
+        One booking has one payment. Calling this again continues it with the same PaymentIntent while
+        it is pending, and also after it failed (PAY-01: retry until the hold expires, e.g. after the
+        payment page was reloaded and lost the payment id; same as `POST /api/payments/{id}/retry`).
       security: *auth
       requestBody:
         required: true
@@ -4444,7 +4448,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Booking not found.", "path": "/api/payments", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
-          description: The booking is not pending payment, its hold has expired, it is already paid, or its last payment failed (use the retry endpoint).
+          description: The booking is not pending payment, its hold has expired, it is already paid, or its payment was cancelled.
           content:
             application/json:
               schema:

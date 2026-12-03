@@ -88,15 +88,17 @@ export class PaymentsService {
       if (existing.status === PaymentStatus.Succeeded) {
         throw new ConflictException('This booking is already paid.');
       }
-      if (existing.status === PaymentStatus.Failed) {
-        throw new ConflictException(
-          `The last payment for this booking failed. Retry it with POST /api/payments/${existing._id.toString()}/retry.`,
-        );
-      }
       if (existing.status === PaymentStatus.Cancelled) {
         throw new ConflictException(
           'The payment for this booking was cancelled.',
         );
+      }
+      // PAY-01: the user may retry a failed payment until the hold expires, also after a page
+      // reload that lost the payment id (same as POST /api/payments/:id/retry).
+      if (existing.status === PaymentStatus.Failed) {
+        existing.status = PaymentStatus.Pending;
+        existing.failureMessage = undefined;
+        await existing.save();
       }
       // Still pending (e.g. the page was reloaded): continue with the same PaymentIntent.
       return this.attempt(existing, dto.paymentMethodId);

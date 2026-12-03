@@ -644,6 +644,82 @@ describe('Flight booking, payment and refunds', () => {
       expect(confirmed.payment.status).toBe('succeeded');
     });
 
+    // source: Mandatory row 56 PAY-01 "On failure an error is shown and the user may retry until the hold
+    // expires". A reloaded payment page no longer knows the payment id, so POST /api/payments retries the
+    // booking's failed payment: not in source (Q0).
+    it('after a declined card, POST /api/payments again retries the same payment (e.g. after a page reload)', async () => {
+      const flight = await bookableFlight(airline, { inDays: 49 });
+      const booking = (await hold(user, flight.id)).body;
+      await acceptPolicies(user.client, 'flight', booking.id);
+      const declined = await user.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: booking.id,
+        paymentMethodId: 'pm_card_chargeDeclined',
+      });
+      expect(declined.status).toBe(201);
+      expect(declined.body.status).toBe('failed');
+
+      const again = await user.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: booking.id,
+        paymentMethodId: 'pm_card_visa',
+      });
+      expect(again.status).toBe(201);
+      expect(again.body.id).toBe(declined.body.id);
+      expect(again.body.stripePaymentId).toBe(declined.body.stripePaymentId);
+      expect(again.body.failureMessage).toBeNull();
+      const confirmed = await t.eventually(async () => {
+        const res = await bookingDetails(user.client, 'flight', booking.id);
+        return res.body.status === 'confirmed' ? res.body : undefined;
+      }, 'the second payment attempt to confirm the booking');
+      expect(confirmed.payment.status).toBe('succeeded');
+      expect(
+        await t
+          .collection('payments')
+          .countDocuments({ bookingId: t.oid(booking.id as string) }),
+      ).toBe(1);
+    });
+
+    // source: Mandatory row 56 PAY-01 (retry "on failure"); 409 + message: not in source (Q0, openapi.yaml).
+    it('retrying a payment that has not failed is refused with 409', async () => {
+      const flight = await bookableFlight(
+        airline,
+        { inDays: 49 },
+        { seats: 2 },
+      );
+      const unpaid = (await hold(user, flight.id)).body;
+      await acceptPolicies(user.client, 'flight', unpaid.id);
+      const started = await user.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: unpaid.id,
+      });
+      expect(started.status).toBe(201);
+      const retryStarted = await user.client.post(
+        `/api/payments/${started.body.id}/retry`,
+        { paymentMethodId: 'pm_card_visa' },
+      );
+      expect(retryStarted.status).toBe(409);
+      expect(retryStarted.body.message).toBe(
+        'Only a failed payment can be retried; this payment is pending.',
+      );
+
+      const paid = (await hold(user, flight.id)).body;
+      const { payment } = await payAndConfirm(
+        t,
+        user.client,
+        'flight',
+        paid.id as string,
+      );
+      const retryPaid = await user.client.post(
+        `/api/payments/${payment.id}/retry`,
+        { paymentMethodId: 'pm_card_visa' },
+      );
+      expect(retryPaid.status).toBe(409);
+      expect(retryPaid.body.message).toBe(
+        'Only a failed payment can be retried; this payment is succeeded.',
+      );
+    });
+
     it('a card that needs 3D Secure does not confirm the booking until Stripe reports success', async () => {
       const flight = await bookableFlight(airline, { inDays: 49 });
       const booking = (await hold(user, flight.id)).body;
