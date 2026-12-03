@@ -102,7 +102,7 @@ export function AuditLogTable({ filters, auditLogs, rangeError }: AuditLogTableP
         <FormField label="To" name="to" error={rangeError}>
           <Input type="date" defaultValue={filters.to} />
         </FormField>
-        <div className="flex items-end gap-3">
+        <div className="flex flex-wrap content-end items-end gap-3">
           <Button type="submit" className="flex-1">Apply filters</Button>
           <Button asChild type="button" variant="outline" className="flex-1"><Link href="/admin/audit-log">Clear filters</Link></Button>
         </div>
