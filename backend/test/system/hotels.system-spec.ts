@@ -667,6 +667,38 @@ describe('Hotels, reservations and reviews', () => {
       ).toBe(400);
     });
 
+    it('HTL-12: for several rooms the price is the cheapest room of a set of free rooms that holds all the guests', async () => {
+      // source: HTL-12 (Mandatory row 46) + Q27 answer. 6 guests in 2 rooms: in the large hotel only
+      // 4 + 2 holds 6, so its 1-guest 3000 room is out and the price is 9000. The pair hotel: 3 + 3,
+      // price 8000.
+      const pair = await hotelWithModerator(t, {
+        cityId: 'tokyo',
+        countryCode: 'JP',
+      });
+      await addRoom(pair, { maxOccupancy: 3, pricePerNight: 8000 });
+      await addRoom(pair, { maxOccupancy: 3, pricePerNight: 8500 });
+      const query = { city: 'tokyo', ...stay, guests: 6, rooms: 2 };
+      const found = await search({ ...query, sortBy: 'price' });
+      const prices = Object.fromEntries(
+        (found.body.items as any[]).map((h) => [h.id, h.pricePerNight]),
+      );
+      expect(prices[large.hotelId]).toBe(9000);
+      expect(prices[pair.hotelId]).toBe(8000);
+      // Sorted by that price.
+      expect(
+        ids(found).filter((id) => [large.hotelId, pair.hotelId].includes(id)),
+      ).toEqual([pair.hotelId, large.hotelId]);
+      // Filtered by that price (inclusive).
+      const upTo8999 = ids(await search({ ...query, maxPrice: 8999 }));
+      expect(upTo8999).toContain(pair.hotelId);
+      expect(upTo8999).not.toContain(large.hotelId);
+      const exactly9000 = ids(
+        await search({ ...query, minPrice: 9000, maxPrice: 9000 }),
+      );
+      expect(exactly9000).toContain(large.hotelId);
+      expect(exactly9000).not.toContain(pair.hotelId);
+    });
+
     it('HTL-15: lists the free rooms with type, beds, occupancy, price per night and total stay price', async () => {
       const res = await t
         .guest()
