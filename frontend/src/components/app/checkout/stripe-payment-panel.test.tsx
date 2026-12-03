@@ -115,8 +115,10 @@ test("Pay creates the payment, confirms the card with Stripe and waits for the b
   expect(onConfirmed).toHaveBeenCalledWith("p1");
 });
 
-// source: Excel PAY-01 - "On failure an error is shown and the user may retry until the hold expires"
-test("a declined card shows Stripe's message and Retry uses the same payment", async () => {
+// source: Excel PAY-01 - "On failure an error is shown and the user may retry until the hold expires".
+// Retry posts to POST /api/payments, which continues the booking's pending or failed payment, so it works
+// before Stripe's failed webhook arrives (F-fe-bookings-checkout-10): not in source (Q0, main agent decision).
+test("a declined card shows Stripe's message and Retry continues the booking's payment", async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(json(201, payment(WAITING)))
@@ -133,8 +135,9 @@ test("a declined card shows Stripe's message and Retry uses the same payment", a
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await settle();
 
-  expect(fetchMock.mock.calls[1][0]).toBe("/api/payments/p1/retry");
+  expect(fetchMock.mock.calls[1][0]).toBe("/api/payments");
   expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ bookingType: "flight", bookingId: "b1" });
   expect(confirmCardPayment).toHaveBeenLastCalledWith("pi_1_secret_2", expect.anything());
 });
 
@@ -193,6 +196,20 @@ test("a refused payment shows the backend's message", async () => {
 
   expect(screen.getByRole("alert").textContent).toContain("Accept the provider policies before paying (PAY-02).");
   expect(confirmCardPayment).not.toHaveBeenCalled();
+});
+
+// source: Excel PAY-01 - pay for "a Pending Payment flight booking or hotel reservation"
+test("a hotel reservation is paid with bookingType hotel", async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(json(201, payment(WAITING, { bookingType: "hotel" })));
+  vi.stubGlobal("fetch", fetchMock);
+  confirmCardPayment.mockResolvedValueOnce({ error: { message: "Your card was declined." } });
+  renderPanel(undefined, "hotel");
+
+  fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+  await settle();
+
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/payments");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ bookingType: "hotel", bookingId: "b1" });
 });
 
 // source: Excel GEN-16 (row 104) "understandable error messages and recovery options"; PAY-01 "the user may retry".

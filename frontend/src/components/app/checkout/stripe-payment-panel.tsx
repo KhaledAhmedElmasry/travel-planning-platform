@@ -9,8 +9,8 @@
 // <StripePaymentPanel bookingType="flight" bookingId={id} amount={totalAmount} currency="USD"
 //   holdExpiresAt={holdExpiresAt} onConfirmed={(paymentId) => router.push(`/checkout/flight/${id}/done`)} />
 // PAY-01: Stripe Elements card form (test mode); card data goes straight to Stripe, never to our
-// backend. Flow: POST /api/payments (or POST /api/payments/{id}/retry after a failure; after a page
-// reload POST /api/payments itself retries the booking's failed payment) gives the clientSecret,
+// backend. Flow: POST /api/payments (also for Retry: it continues the booking's pending or failed
+// payment, so it works after a page reload and before Stripe's failed webhook) gives the clientSecret,
 // Stripe confirms the card, then we wait for the backend: the booking is confirmed only by the
 // Stripe webhook, so GET /api/payments/{id} is checked every 2 s for up to 60 s
 // (team leader, 23 Nov). Failures show the message and a Retry until the hold expires; when the
@@ -83,11 +83,10 @@ function PaymentForm({ bookingType, bookingId, holdExpiresAt, onConfirmed }: Pro
     setError(null);
     setPhase("paying");
     try {
-      const started = paymentId
-        ? await apiFetch<Payment>(`/api/payments/${paymentId}/retry`, { method: "POST" })
-        : await apiFetch<Payment>("/api/payments", { method: "POST", json: { bookingType, bookingId } });
-      setPaymentId(started.id ?? paymentId);
-      const id = started.id ?? paymentId!;
+      // Also the Retry: the backend continues the booking's pending or failed payment (same PaymentIntent).
+      const started = await apiFetch<Payment>("/api/payments", { method: "POST", json: { bookingType, bookingId } });
+      setPaymentId(started.id);
+      const id = started.id;
       const card = elements.getElement(CardElement);
       if (!started.clientSecret || !card) throw new Error("The payment could not be started.");
       const result = await stripe.confirmCardPayment(started.clientSecret, { payment_method: { card } });
