@@ -12,7 +12,11 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
 import Stripe from 'stripe';
 import { BookingType } from '../common/enums';
+import { NotificationsService } from '../notifications/notifications.service';
 import { platformCurrency } from './platform-currency';
+import { refundOutcomeText } from './notification-text';
+import { statusFromStripe } from './refunds.service';
+import { RefundStatus } from './schemas/refund.schema';
 import { STRIPE_CLIENT } from './stripe.provider';
 
 // Area: Payments & Refunds
@@ -50,7 +54,21 @@ export interface FareChangeRefund {
   state: FareChangeRefundState;
   stripeRefundId?: string;
   failureReason?: string;
+  // GEN-01: final statuses the user was already notified about (see notifyFinalStatus).
+  notified?: string[];
   attempts: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// GET /api/flight-bookings/:id `fareChangeRefunds` (PAY-03, Q30).
+export interface FareChangeRefundResponse {
+  id: string;
+  kind: FareChangeRefundKind;
+  amount: number;
+  currency: string;
+  status: RefundStatus;
+  failureReason: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -66,6 +84,7 @@ export class FareChangeService {
     @Inject(STRIPE_CLIENT) private readonly stripe: Stripe,
     private readonly config: ConfigService,
     @InjectConnection() private readonly connection: Connection,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private owed() {
@@ -158,12 +177,63 @@ export class FareChangeService {
     );
   }
 
-  // Sends the pending refunds of one change to Stripe now (errors are kept for the retry job).
+  // Sends the refunds of one change that Stripe does not have yet (errors are kept for the retry job).
   async processChange(changeId: string): Promise<void> {
     const pending = await this.owed()
-      .find({ changeId, state: { $in: ['pending', 'failed'] } })
+      .find({
+        changeId,
+        state: { $in: ['pending', 'failed'] },
+        stripeRefundId: { $exists: false },
+      })
       .toArray();
     for (const refund of pending) await this.send(refund);
+  }
+
+  // Webhook events refund.created / refund.updated / refund.failed of a fare-change refund
+  // (PAY-03, Q30). Like RefundsService: events can arrive out of order, so the current state is
+  // read from Stripe instead of trusting the event.
+  async onStripeRefundEvent(eventRefund: Stripe.Refund): Promise<void> {
+    const recordId = eventRefund.metadata?.fareChangeRefundId;
+    const refund =
+      (await this.owed().findOne({ stripeRefundId: eventRefund.id })) ??
+      (recordId && Types.ObjectId.isValid(recordId)
+        ? await this.owed().findOne({ _id: new Types.ObjectId(recordId) })
+        : null);
+    if (!refund) {
+      this.logger.warn(
+        `Ignoring Stripe refund ${eventRefund.id}: no fare change refund record.`,
+      );
+      return;
+    }
+    const current = await this.stripe.refunds.retrieve(eventRefund.id);
+    await this.saveStripeStatus(refund, current);
+  }
+
+  // PAY-03, Q30: the refunds of a flight change, shown on the booking details.
+  // A voided record was never owed (the change was saved, so its charge was kept).
+  async findForBooking(
+    bookingType: BookingType,
+    bookingId: string,
+  ): Promise<FareChangeRefundResponse[]> {
+    if (!Types.ObjectId.isValid(bookingId)) return [];
+    const rows = await this.owed()
+      .find({
+        bookingType,
+        bookingId: new Types.ObjectId(bookingId),
+        state: { $ne: 'void' },
+      })
+      .sort({ createdAt: 1 })
+      .toArray();
+    return rows.map((r) => ({
+      id: r._id.toString(),
+      kind: r.kind,
+      amount: r.amount,
+      currency: r.currency,
+      status: r.state as RefundStatus,
+      failureReason: r.failureReason ?? null,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+    }));
   }
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -171,6 +241,7 @@ export class FareChangeService {
     const due = await this.owed()
       .find({
         state: { $in: ['pending', 'failed'] },
+        stripeRefundId: { $exists: false },
         attempts: { $lt: MAX_ATTEMPTS },
         updatedAt: { $lt: new Date(Date.now() - 20 * 1000) },
       })
@@ -181,6 +252,9 @@ export class FareChangeService {
   }
 
   private async send(refund: FareChangeRefund): Promise<void> {
+    // Stripe already has it: sending it again would only replay Stripe's first reply. Its later
+    // status comes from the refund webhook (onStripeRefundEvent).
+    if (refund.stripeRefundId) return;
     try {
       const stripeRefund = await this.stripe.refunds.create(
         {
@@ -191,22 +265,13 @@ export class FareChangeService {
             changeId: refund.changeId,
             kind: refund.kind,
             bookingId: refund.bookingId.toString(),
+            // Finds the record when the webhook arrives before the reply is saved.
+            fareChangeRefundId: refund._id.toString(),
           },
         },
         { idempotencyKey: `fare-change-refund-${refund._id.toString()}` },
       );
-      await this.owed().updateOne(
-        { _id: refund._id },
-        {
-          $set: {
-            state: 'refunded',
-            stripeRefundId: stripeRefund.id,
-            updatedAt: new Date(),
-          },
-          $unset: { failureReason: '' },
-          $inc: { attempts: 1 },
-        },
-      );
+      await this.saveStripeStatus(refund, stripeRefund, { attempts: 1 });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'The refund failed.';
@@ -225,6 +290,51 @@ export class FareChangeService {
         },
       );
     }
+  }
+
+  // PAY-03, Q30: the status Stripe reports, not "refunded" just because Stripe accepted it.
+  private async saveStripeStatus(
+    refund: FareChangeRefund,
+    stripeRefund: Stripe.Refund,
+    inc?: { attempts: number },
+  ): Promise<void> {
+    const { status, failureReason } = statusFromStripe(stripeRefund);
+    await this.owed().updateOne(
+      { _id: refund._id },
+      {
+        $set: {
+          state: status,
+          stripeRefundId: stripeRefund.id,
+          updatedAt: new Date(),
+          ...(failureReason ? { failureReason } : {}),
+        },
+        ...(failureReason ? {} : { $unset: { failureReason: '' } }),
+        ...(inc ? { $inc: inc } : {}),
+      },
+    );
+    await this.notifyFinalStatus(refund, status);
+  }
+
+  // PAY-03, GEN-01: one notification when the refund reaches refunded or failed, whichever of the
+  // Stripe reply and the webhook saw it first (same idea as claimNotification for cancellations).
+  private async notifyFinalStatus(
+    refund: FareChangeRefund,
+    status: RefundStatus,
+  ): Promise<void> {
+    if (status !== RefundStatus.Refunded && status !== RefundStatus.Failed)
+      return;
+    const claimed = await this.owed().updateOne(
+      { _id: refund._id, notified: { $ne: status } },
+      { $addToSet: { notified: status } },
+    );
+    if (claimed.modifiedCount !== 1) return;
+    const { title, message } = refundOutcomeText(
+      status,
+      refund.amount,
+      refund.currency,
+      refund.bookingType,
+    );
+    await this.notifications.notify(refund.userId, title, message);
   }
 
   private toHttpError(error: unknown): Error {

@@ -10,6 +10,7 @@ import { BookingStatus, BookingType } from '../common/enums';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
 import { BookingGateway } from './booking-gateway.service';
+import { FareChangeService } from './fare-change.service';
 import { PayableBooking } from './interfaces/payable-booking.interface';
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
@@ -67,6 +68,7 @@ describe('PaymentsService (PAY-01)', () => {
     confirmPaidBooking: jest.Mock;
   };
   let refunds: { refundBooking: jest.Mock; onStripeRefundEvent: jest.Mock };
+  let fareChange: { onStripeRefundEvent: jest.Mock };
 
   beforeEach(() => {
     paymentModel = { findOne: jest.fn(), create: jest.fn() };
@@ -85,6 +87,7 @@ describe('PaymentsService (PAY-01)', () => {
       confirmPaidBooking: jest.fn(),
     };
     refunds = { refundBooking: jest.fn(), onStripeRefundEvent: jest.fn() };
+    fareChange = { onStripeRefundEvent: jest.fn() };
     const config = {
       getOrThrow: (key: string) =>
         key === 'PLATFORM_CURRENCY' ? 'USD' : WEBHOOK_SECRET,
@@ -99,6 +102,7 @@ describe('PaymentsService (PAY-01)', () => {
         {} as HotelBookingsService,
       ),
       refunds as unknown as RefundsService,
+      fareChange as unknown as FareChangeService,
     );
   });
 
@@ -254,6 +258,21 @@ describe('PaymentsService (PAY-01)', () => {
       expect(refunds.onStripeRefundEvent).toHaveBeenCalledWith(
         expect.objectContaining({ id: 're_1' }),
       );
+    });
+
+    it('passes the refund events of a flight change to FareChangeService - FLT-27 + PAY-03, Q30 refund webhooks', async () => {
+      const { rawBody, signature } = signedEvent('refund.failed', {
+        id: 're_2',
+        object: 'refund',
+        status: 'failed',
+        metadata: { purpose: 'fare_change' },
+      });
+      await service.handleWebhook(rawBody, signature);
+
+      expect(fareChange.onStripeRefundEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 're_2' }),
+      );
+      expect(refunds.onStripeRefundEvent).toHaveBeenCalledTimes(0);
     });
 
     it('does not confirm when the amount does not match', async () => {

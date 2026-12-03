@@ -12,6 +12,7 @@ import {
   bookableFlight,
   bookingDetails,
   hotelWithModerator,
+  notifications,
   payAndConfirm,
 } from '../support/scenarios';
 
@@ -97,6 +98,64 @@ describe('Bonus requirements', () => {
       ).toBe(201);
       // The link works once.
       expect((await verify(account)).status).toBe(400);
+    });
+
+    // Resend: Khaled's decision 2026-12-03 ("Yes, add resend"); an extra endpoint, not in §8.
+    // Status codes, the 60 s cooldown and the texts: not in source (Q0).
+    it('resends a fresh link to the logged-in unverified user: 401 guest, 429 within 60 s, old link dead, 409 once verified', async () => {
+      expect(
+        (await t.guest().post('/api/auth/resend-verification')).status,
+      ).toBe(401);
+
+      const account = await t.user();
+      const verifyMails = () =>
+        sent.filter((m) => m.to === account.email && /verify/i.test(m.subject));
+      const first = await lastMail(account.email, /verify/i);
+      const oldToken = /token=([\w-]+)/.exec(first.text)![1];
+
+      // The registration link is less than 60 s old.
+      const tooSoon = await account.client.post(
+        '/api/auth/resend-verification',
+      );
+      expect(tooSoon.status).toBe(429);
+      expect(tooSoon.body.message).toBe(
+        'A verification link was sent less than a minute ago. Please wait a minute and try again.',
+      );
+      expect(verifyMails()).toHaveLength(1);
+
+      // 61 s later (moved back in the database instead of waiting).
+      await t
+        .collection('emailtokens')
+        .updateMany(
+          { userId: t.oid(account.id) },
+          { $set: { createdAt: new Date(Date.now() - 61_000) } },
+        );
+      const resent = await account.client.post('/api/auth/resend-verification');
+      expect(resent.status).toBe(200);
+      expect(resent.body).toEqual({
+        message: 'A new verification link was sent to your email address.',
+      });
+      const second = await t.eventually(
+        () => Promise.resolve(verifyMails()[1]),
+        `a second verification email to ${account.email}`,
+        15_000,
+      );
+      const newToken = /token=([\w-]+)/.exec(second.text)![1];
+      expect(newToken).not.toBe(oldToken);
+
+      // The old link stopped working; the new one verifies the account.
+      const verifyWith = (token: string) =>
+        t.guest().get('/api/auth/verify-email', { query: { token } });
+      expect((await verifyWith(oldToken)).status).toBe(400);
+      expect((await verifyWith(newToken)).status).toBe(200);
+
+      const already = await account.client.post(
+        '/api/auth/resend-verification',
+      );
+      expect(already.status).toBe(409);
+      expect(already.body.message).toBe(
+        'Your email address is already verified.',
+      );
     });
   });
 
@@ -328,6 +387,88 @@ describe('Bonus requirements', () => {
       });
       expect(await remaining(dearer.id)).toBe(1);
       expect(await remaining(cheaper.id)).toBe(3);
+    });
+
+    // Q30 answer: FLT-27 fare-change refunds are tracked by their real Stripe status (refund
+    // webhooks) and shown on the booking. PAY-03 (Mandatory row 58): "show its status (Pending,
+    // Refunded, Failed) on the booking details. The user receives an in-app notification."
+    it('shows the lower-fare refund on the booking details with the status Stripe reports, updated by the refund webhook', async () => {
+      const airline = await airlineWithModerator(t);
+      const original = await bookableFlight(
+        airline,
+        { inDays: 50 },
+        { price: 20000, seats: 2 },
+      );
+      const cheaper = await bookableFlight(
+        airline,
+        { inDays: 51 },
+        { price: 15000, seats: 2 },
+      );
+      const account = await verifiedUser();
+      const held = await account.client.post('/api/flight-bookings/hold', {
+        segments: [{ flightId: original.id, cabinClass: 'economy' }],
+        passengers: [adult('A'), adult('B')],
+      });
+      const id = held.body.id as string;
+      // Stripe test card: a refund on it starts as not finished and succeeds later with a
+      // refund.updated event (docs.stripe.com/testing, "Asynchronous success").
+      await payAndConfirm(
+        t,
+        account.client,
+        'flight',
+        id,
+        'pm_card_pendingRefund',
+      );
+
+      const changed = await account.client.patch(
+        `/api/flight-bookings/${id}/change-flight`,
+        { segment: 'outbound', newFlightId: cheaper.id },
+      );
+      expect(changed.status).toBe(200);
+      const currency = changed.body.fareChange.currency as string;
+      // Recorded with the change, so the booking shows it at once.
+      expect(
+        (await bookingDetails(account.client, 'flight', id)).body
+          .fareChangeRefunds,
+      ).toMatchObject([{ kind: 'difference', amount: 10000, currency }]);
+
+      const shown = await t.eventually(
+        async () => {
+          const rows = (await bookingDetails(account.client, 'flight', id)).body
+            .fareChangeRefunds as { status: string }[] | undefined;
+          return rows?.[0]?.status === 'refunded' ? rows : undefined;
+        },
+        'the fare difference refund shown as refunded on the booking',
+        150_000,
+      );
+      expect(shown).toEqual([
+        {
+          id: expect.any(String),
+          kind: 'difference',
+          amount: 10000,
+          currency,
+          status: 'refunded',
+          failureReason: null,
+          createdAt: expect.any(String),
+          updatedAt: expect.any(String),
+        },
+      ]);
+      // The status is Stripe's own.
+      const record = await t
+        .collection('fare_change_refunds')
+        .findOne({ bookingId: t.oid(id), kind: 'difference' });
+      expect(
+        (await t.stripe.refunds.retrieve(record!.stripeRefundId as string))
+          .status,
+      ).toBe('succeeded');
+      // One notification for the finished refund (same text as a cancellation refund, Q0).
+      const done = (await notifications(account.client)).filter(
+        (n) => n.title === 'Refund completed',
+      );
+      expect(done).toHaveLength(1);
+      expect(done[0].message).toBe(
+        `100.00 ${currency} for your flight booking has been refunded to your card.`,
+      );
     });
 
     it('a passenger selects a free seat of the cabin; a taken seat is refused', async () => {
