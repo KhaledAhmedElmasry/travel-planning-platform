@@ -171,6 +171,51 @@ paths:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "The token is invalid, expired or already used.", "path": "/api/auth/verify-email", "timestamp": "2026-11-01T10:00:00.000Z"}
 
+  /api/auth/resend-verification:
+    post:
+      operationId: postAuthResendVerification
+      tags: [Authentication and Accounts]
+      summary: '[Bonus] Send a new email verification link (ACC-02)'
+      description: |
+        **Access:** logged-in accounts whose email is not verified yet.
+
+        **Extra endpoint, not in the project description section 8 tables:** added by the team
+        leader's decision (3 Dec 2026), because the ACC-02 link works only once, for 24 hours, and
+        there was no other way to get a new one.
+
+        Sends a new verification link to the account's email (GEN-01-B); every older unused link of
+        the account stops working. The new link works once, for 24 hours; in development it is also
+        printed in the server log. One link per 60 seconds per account (the registration link
+        counts). The status codes, the 60-second wait and the messages are not in the sources (Q0).
+      security: *auth
+      responses:
+        '200':
+          description: A new link was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: A new verification link was sent to your email address.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: The email address is already verified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "Your email address is already verified.", "path": "/api/auth/resend-verification", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '429':
+          description: The last link was sent less than 60 seconds ago.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 429, "error": "TOO_MANY_REQUESTS", "message": "A verification link was sent less than a minute ago. Please wait a minute and try again.", "path": "/api/auth/resend-verification", "timestamp": "2026-11-01T10:00:00.000Z"}
+
   /api/auth/login:
     post:
       operationId: postAuthLogin
