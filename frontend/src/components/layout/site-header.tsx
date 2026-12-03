@@ -1,6 +1,7 @@
 "use client";
 
-// The top header of PublicShell / AppShell: menu, bell and profile menu, or Log in / Sign up.
+// The top header of PublicShell / AppShell: menu, bell and profile menu, or Log in / Sign up,
+// and a verify-email reminder while the account's email is unverified (ACC-02, Q32).
 // `user`:
 //   SessionUser -> logged in (the page already knows, e.g. a server-rendered page);
 //   null        -> the page knows it is a guest;
@@ -99,6 +100,12 @@ export function SiteHeader({ user: given, unreadNotifications }: SiteHeaderProps
           )}
         </div>
       </div>
+      {user?.emailVerified === false && (
+        // ACC-02 + Q32: booking is not blocked, so remind on every page until the link is opened.
+        <p role="status" className="border-t border-border px-4 py-2 text-center text-sm">
+          Please verify your email address: open the link we sent to {user.email}.
+        </p>
+      )}
     </header>
   );
 }
