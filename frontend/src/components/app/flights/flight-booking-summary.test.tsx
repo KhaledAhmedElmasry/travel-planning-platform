@@ -223,6 +223,22 @@ test("a round trip sends both flights as two segments", async () => {
   ]);
 });
 
+// source: Excel FLT-08 "a price per extra bag" set by each airline; FLT-19 "any baggage fee added to the booking total".
+// Charging the bag on every flight of the booking is not in source (Q0): the preview follows the backend quote
+// (POST /api/flight-bookings baggageFee), which adds each flight's extra-bag price per bag.
+test("on a round trip the extra-bag preview charges each bag on both flights", () => {
+  const cheaperBack = { ...back, extraBaggage: { extraBagPrice: 3000, maxExtraBagsPerPassenger: 2 } };
+  view(undefined, [outbound, cheaperBack]);
+  const bags = within(card("Adult 1")).getByRole("group", { name: "Extra bags" });
+
+  fireEvent.click(within(bags).getByRole("button", { name: "More extra bags" }));
+  fireEvent.click(within(bags).getByRole("button", { name: "More extra bags" }));
+
+  const preview = within(card("Adult 1")).getByText(/^2 ×/).textContent;
+  expect(preview).toContain(formatCents(8000, "USD").replace(/\s*USD$/, ""));
+  expect(preview).toContain(formatCents(16000, "USD"));
+});
+
 // ---- Proceed to payment ----
 
 const toSummary = async (fetchMock: ReturnType<typeof vi.fn>) => {
