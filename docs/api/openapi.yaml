@@ -2694,6 +2694,9 @@ paths:
         - **none** (same price): no money moves.
 
         Every refund made because of a change is saved with the change and retried until Stripe accepts it.
+        Its status (pending, refunded, failed) is the one Stripe reports, kept up to date by the refund
+        webhooks; the booking details list it in `fareChangeRefunds` and the user is notified once when it
+        is refunded or fails (PAY-03, Q30).
         The seats of the old flight are released and the seats on the new one are taken in the same step;
         seats the passengers picked on the changed flight (FLT-28) are cleared. The user gets an in-app
         notification and the booking's `changes` list shows the history.
@@ -4557,7 +4560,8 @@ paths:
         - `payment_intent.payment_failed`: marks the payment failed; the booking stays pending and the
           user may retry until the hold expires.
         - `refund.created`, `refund.updated`, `refund.failed`: update the refund status (PAY-03) from
-          the refund's current state in Stripe.
+          the refund's current state in Stripe. Refunds of a flight change (FLT-27, metadata
+          `purpose: fare_change`) update the booking's `fareChangeRefunds` the same way.
       security: []
       parameters:
         - name: stripe-signature
@@ -7705,6 +7709,24 @@ components:
                 - $ref: '#/components/schemas/Refund'
               nullable: true
               description: The refund of a cancelled booking (PAY-03), from RefundsService.findRefundForBooking().
+            fareChangeRefunds:
+              type: array
+              description: |
+                FLT-27 (bonus), PAY-03, Q30: the refunds caused by flight changes, oldest first, each with the
+                status Stripe reports. `difference` = a lower fare refunded; `old_intent` = the previous payment
+                refunded after a higher fare was charged in full on a new payment; `compensation` = a charge
+                refunded because its change could not be saved. Empty when the booking was never changed.
+              items:
+                type: object
+                properties:
+                  id: { type: string, example: 665f1c2a9b1e8a0012345603 }
+                  kind: { type: string, enum: [difference, old_intent, compensation], example: difference }
+                  amount: { type: integer, description: Cents of the platform currency (PAY-04)., example: 10000 }
+                  currency: { type: string, example: USD }
+                  status: { type: string, enum: [pending, refunded, failed], example: refunded }
+                  failureReason: { type: string, nullable: true, example: null }
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
             cancellation:
               $ref: '#/components/schemas/CancellationPreview'
 

@@ -50,6 +50,7 @@ const booking: FlightBookingDetailsData = {
   currency: "USD",
   payment: { status: "succeeded" },
   refund: null,
+  fareChangeRefunds: [],
   seatAssignments: [],
   cancellation: {
     cancellable: true,
@@ -100,6 +101,56 @@ test("shows the refund status and amount", () => {
   expect(refund.textContent).toContain("Refunded");
   expect(refund.textContent).toContain("$190.00");
   expect(refund.textContent).toContain("50%");
+});
+
+// source: Excel Bonus FLT-27 "receiving a refund of a lower fare" + Excel PAY-03 "show its status (Pending, Refunded,
+// Failed) on the booking details"; Q30 answer (track + show FLT-27 refunds). Labels per kind: not in source (Q0).
+test("shows each refund of a flight change with its amount and status", () => {
+  render(
+    <FlightBookingDetails
+      booking={{
+        ...booking,
+        fareChangeRefunds: [
+          {
+            id: "fcr1",
+            kind: "difference",
+            amount: 10000,
+            currency: "USD",
+            status: "refunded",
+            failureReason: null,
+            createdAt: "2027-02-01T09:00:00.000Z",
+            updatedAt: "2027-02-01T09:01:00.000Z",
+          },
+          {
+            id: "fcr2",
+            kind: "old_intent",
+            amount: 38000,
+            currency: "USD",
+            status: "failed",
+            failureReason: "expired_or_canceled_card",
+            createdAt: "2027-02-01T09:30:00.000Z",
+            updatedAt: "2027-02-01T09:35:00.000Z",
+          },
+        ],
+      }}
+      now={NOW}
+    />,
+  );
+  const section = screen.getByRole("region", { name: "Flight change refunds" });
+  const rows = section.querySelectorAll("li");
+  expect(rows).toHaveLength(2);
+  expect(rows[0].textContent).toContain("Lower fare refund");
+  expect(rows[0].textContent).toContain("$100.00");
+  expect(rows[0].textContent).toContain("Refunded");
+  expect(rows[1].textContent).toContain("Previous payment refunded");
+  expect(rows[1].textContent).toContain("$380.00");
+  expect(rows[1].textContent).toContain("Refund failed");
+});
+
+// source: Q30 answer - only refunds that exist are shown (no flight change, nothing to show)
+test("a booking without flight change refunds has no flight change refunds section", () => {
+  render(<FlightBookingDetails booking={booking} now={NOW} />);
+  expect(screen.queryByRole("region", { name: "Flight change refunds" })).toBeNull();
 });
 
 // source: Excel FLT-23 - downloadable e-ticket (PDF); spec P-21 - e-ticket download (Confirmed bookings)

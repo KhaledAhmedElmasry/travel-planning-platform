@@ -27,6 +27,7 @@ import {
   SeatMapResponse,
 } from './flight-seat-selection.service';
 import { PaymentsService } from '../payments/payments.service';
+import { FareChangeService } from '../payments/fare-change.service';
 import { RefundsService } from '../payments/refunds.service';
 import {
   CancelledFlightBookingResponse,
@@ -75,6 +76,7 @@ export class FlightBookingsController {
     private readonly payments: PaymentsService,
     private readonly seatSelection: FlightSeatSelectionService,
     private readonly changes: FlightBookingChangeService,
+    private readonly fareChange: FareChangeService,
   ) {}
 
   // FLT-19 / FLT-21: return the summary without creating a booking or holding seats.
@@ -101,16 +103,20 @@ export class FlightBookingsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   async details(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const booking = await this.flightBookingsService.findOwned(user.id, id);
-    const [payment, refund, cancellation, seatAssignments] = await Promise.all([
-      this.payments.findPaymentForBooking(BookingType.Flight, id),
-      this.refunds.findRefundForBooking(BookingType.Flight, id),
-      this.lifecycle.previewCancellation(booking),
-      this.seatSelection.list(booking),
-    ]);
+    const [payment, refund, fareChangeRefunds, cancellation, seatAssignments] =
+      await Promise.all([
+        this.payments.findPaymentForBooking(BookingType.Flight, id),
+        this.refunds.findRefundForBooking(BookingType.Flight, id),
+        this.fareChange.findForBooking(BookingType.Flight, id),
+        this.lifecycle.previewCancellation(booking),
+        this.seatSelection.list(booking),
+      ]);
     return {
       ...this.flightBookingsService.toResponse(booking),
       payment,
       refund,
+      // FLT-27 (bonus), PAY-03, Q30: the refunds of flight changes with their Stripe status.
+      fareChangeRefunds,
       cancellation,
       // FLT-28 (bonus): the seats the passengers chose.
       seatAssignments,
