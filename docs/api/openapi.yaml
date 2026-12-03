@@ -1361,6 +1361,7 @@ paths:
 
         Hides inappropriate content directly. Hidden content is visible only to its author and admins.
         Open reports about it are closed as `content_hidden`. The action is written to the audit log (GEN-07).
+        A hidden review no longer counts in its hotel's `averageRating` and `ratingCount` (HTL-24, Q26).
       security: *auth
       parameters:
         - $ref: '#/components/parameters/ContentTypePath'
@@ -1409,7 +1410,8 @@ paths:
       description: |
         **Access:** admin.
 
-        Restores previously hidden content directly so it becomes visible again.
+        Restores previously hidden content directly so it becomes visible again. An unhidden review
+        counts again, once, in its hotel's `averageRating` and `ratingCount` (HTL-24, Q26).
       security: *auth
       parameters:
         - $ref: '#/components/parameters/ContentTypePath'
@@ -4158,7 +4160,7 @@ paths:
         - $ref: '#/components/parameters/Page'
       responses:
         '200':
-          description: The hotel's averageRating and ratingCount, and a paginated list of reviews with rating, review text, author name and date. Moderator replies are handled by the separate HTL-26 requirement.
+          description: The hotel's averageRating and ratingCount (hidden reviews are not counted, Q26), and a paginated list of reviews with rating, review text, author name and date. Moderator replies are handled by the separate HTL-26 requirement.
           content:
             application/json:
               schema:

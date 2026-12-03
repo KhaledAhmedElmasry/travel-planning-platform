@@ -1508,6 +1508,142 @@ describe('Hotels, reservations and reviews', () => {
         (past.body.items as any[]).map((b) => [b.id, b.status]),
       ).toContainEqual([first.bookingId, 'completed']);
     });
+
+    // Source: Q26 ANSWER (01-questions.md:70): hidden reviews are excluded from the hotel's
+    // averageRating and ratingCount (HTL-24, Mandatory row 55; GEN-10 hide/unhide/delete, row 94).
+    // HTL-12 (row 46): the minimum-rating filter uses the same average.
+    it('HTL-24, GEN-10 (Q26): hidden reviews leave the average and the number of ratings; unhiding puts them back, once', async () => {
+      const own = await hotelWithModerator(t, {
+        cityId: 'paris',
+        countryCode: 'FR',
+      });
+      const room = await addRoom(own, { pricePerNight: 8000 });
+      const admin = await t.admin();
+      // A Completed stay (check-out yesterday) and its rating.
+      const review = async (name: string, rating: number) => {
+        const account = await t.user(name);
+        const booking = (
+          await book(account, own.hotelId, 9, 11, [
+            { roomId: room.id, adults: 1 },
+          ])
+        ).body;
+        await payAndConfirm(t, account.client, 'hotel', booking.id as string);
+        const at = (offset: number) => new Date(`${day(offset)}T00:00:00.000Z`);
+        await t
+          .collection('hotelbookings')
+          .updateOne(
+            { _id: t.oid(booking.id as string) },
+            { $set: { checkIn: at(-3), checkOut: at(-1) } },
+          );
+        await t
+          .collection('roomnights')
+          .deleteMany({ bookingId: t.oid(booking.id as string) });
+        await t.service(HotelBookingLifecycleService).completeStays();
+        const res = await account.client.post(
+          `/api/hotel-bookings/${booking.id}/review`,
+          { rating },
+        );
+        expect(res.status).toBe(201);
+        return { account, id: res.body.id as string };
+      };
+      const aggregate = async () => {
+        const page = await t.guest().get(`/api/hotels/${own.hotelId}/reviews`);
+        const hotelPage = await t.guest().get(`/api/hotels/${own.hotelId}`);
+        expect({
+          averageRating: hotelPage.body.averageRating,
+          ratingCount: hotelPage.body.ratingCount,
+        }).toEqual({
+          averageRating: page.body.averageRating,
+          ratingCount: page.body.ratingCount,
+        });
+        return {
+          averageRating: page.body.averageRating as number,
+          ratingCount: page.body.ratingCount as number,
+        };
+      };
+      const found = async (minRating: number) =>
+        ids(
+          await search({
+            city: 'paris',
+            checkIn: day(30),
+            checkOut: day(31),
+            guests: 1,
+            minRating,
+          }),
+        ).includes(own.hotelId);
+      const setHidden = (id: string, action: 'hide' | 'unhide') =>
+        admin.patch(`/api/admin/content/review/${id}/${action}`, {});
+
+      const a = await review('Hidden Rating A', 1);
+      const b = await review('Hidden Rating B', 5);
+      const c = await review('Hidden Rating C', 3);
+      // (1 + 5 + 3) / 3 = 3.
+      expect(await aggregate()).toEqual({ averageRating: 3, ratingCount: 3 });
+      expect(await found(3)).toBe(true);
+      expect(await found(4)).toBe(false);
+
+      // Hidden directly, by several requests at once: taken off once. (5 + 3) / 2 = 4.
+      const hides = await Promise.all(
+        [1, 2, 3].map(() => setHidden(a.id, 'hide')),
+      );
+      expect(hides.map((r) => r.status)).toEqual([200, 200, 200]);
+      expect(await aggregate()).toEqual({ averageRating: 4, ratingCount: 2 });
+      // HTL-12: the rating filter uses the same average.
+      expect(await found(4)).toBe(true);
+
+      // The author changes the rating of the hidden review (1 -> 4): still not counted.
+      expect(
+        (await a.account.client.patch(`/api/reviews/${a.id}`, { rating: 4 }))
+          .status,
+      ).toBe(200);
+      expect(await aggregate()).toEqual({ averageRating: 4, ratingCount: 2 });
+
+      // Unhidden twice: counted again once, with its current rating. (4 + 5 + 3) / 3 = 4.
+      expect((await setHidden(a.id, 'unhide')).status).toBe(200);
+      expect((await setHidden(a.id, 'unhide')).status).toBe(200);
+      expect(await aggregate()).toEqual({ averageRating: 4, ratingCount: 3 });
+
+      // Hidden through a report. (4 + 5) / 2 = 4.5.
+      const reported = await (
+        await t.user()
+      ).client.post('/api/reports', {
+        contentType: 'review',
+        contentId: c.id,
+        reason: 'Fake review',
+      });
+      expect(reported.status).toBe(201);
+      expect(
+        (
+          await admin.patch(`/api/admin/reports/${reported.body.id}`, {
+            action: 'hide',
+          })
+        ).status,
+      ).toBe(200);
+      expect(await aggregate()).toEqual({ averageRating: 4.5, ratingCount: 2 });
+
+      // A hidden review deleted by its author is not taken off a second time.
+      expect(
+        (await c.account.client.delete(`/api/reviews/${c.id}`)).status,
+      ).toBe(204);
+      expect(await aggregate()).toEqual({ averageRating: 4.5, ratingCount: 2 });
+
+      // A hidden review deleted by an admin is not taken off a second time. Only 4 remains.
+      expect((await setHidden(b.id, 'hide')).status).toBe(200);
+      expect(await aggregate()).toEqual({ averageRating: 4, ratingCount: 1 });
+      expect(
+        (await admin.delete(`/api/admin/content/review/${b.id}`)).status,
+      ).toBe(204);
+      expect(await aggregate()).toEqual({ averageRating: 4, ratingCount: 1 });
+
+      // Every rating hidden: no ratings, so the rating filter excludes the hotel (HTL-12, "unrated
+      // hotels are excluded"). Average 0 when there are no ratings: not in source (Q0).
+      expect((await setHidden(a.id, 'hide')).status).toBe(200);
+      expect(await aggregate()).toEqual({ averageRating: 0, ratingCount: 0 });
+      expect(await found(1)).toBe(false);
+      expect((await setHidden(a.id, 'unhide')).status).toBe(200);
+      expect(await aggregate()).toEqual({ averageRating: 4, ratingCount: 1 });
+      expect(await found(4)).toBe(true);
+    });
   });
 
   // New endpoint (MILESTONE2_FRONTEND_SPEC section 8, decided by the team leader 23 Nov): the hotel

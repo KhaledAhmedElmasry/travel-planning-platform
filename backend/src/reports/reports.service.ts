@@ -17,7 +17,10 @@ import {
 import { AuditAction, ContentType, ReportStatus } from '../common/enums';
 import type { AuthUser } from '../common/interfaces';
 import { NotificationsService } from '../notifications/notifications.service';
-import { removeRatingPipeline } from '../reviews/reviews.service';
+import {
+  addRatingPipeline,
+  removeRatingPipeline,
+} from '../reviews/reviews.service';
 import { RevalidationService } from '../revalidation/revalidation.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
@@ -130,7 +133,8 @@ export class ReportsService {
   //   - comment: the post's comment count goes down by one (BLG-03, BLG-09);
   //   - post: its comments and likes are deleted (as when the author deletes it, BLG-04);
   //   - itinerary: its booking links (ITN-27) are deleted and posts no longer point to it (BLG-13);
-  //   - review: the hotel's average rating and rating count are recalculated (HTL-23).
+  //   - review: the hotel's average rating and rating count are recalculated (HTL-23), unless
+  //     the review was hidden (HTL-24, Q26).
   // Only a delete that really removed the document changes anything, so repeating it is safe.
   // The image files of a post or an itinerary are removed after the commit (GEN-08).
   // Returns the posts that pointed to a deleted itinerary, so their cached pages are refreshed.
@@ -182,6 +186,8 @@ export class ReportsService {
             );
           break;
         case ContentType.Review: {
+          // A hidden review already left the average when it was hidden (HTL-24, Q26).
+          if (deleted.hidden === true) break;
           const { hotel, rating } = doc as {
             hotel?: Types.ObjectId;
             rating?: number;
@@ -679,7 +685,7 @@ export class ReportsService {
     }
   }
 
-  // GEN-10, BLG-03, BLG-09: hides or unhides one item. A post's commentCount counts only the
+  // GEN-10, BLG-03, BLG-09, HTL-24: hides or unhides one item. A post's commentCount counts only the
   // comments readers can see (it is shown in the lists and orders the blog search), so hiding a
   // comment takes it off its post's count and unhiding puts it back, in the same transaction. Only
   // a real change of state does that, so hiding twice (or two admins at once) counts once.
@@ -716,6 +722,17 @@ export class ReportsService {
           { $inc: { commentCount: hidden ? -1 : 1 } },
           { session },
         );
+      }
+      // HTL-24 (Q26): a hidden review's rating leaves its hotel's average and count.
+      if (changed && type === ContentType.Review) {
+        const rating = changed.rating as number;
+        await db
+          .collection('hotels')
+          .updateOne(
+            { _id: changed.hotel as Types.ObjectId },
+            hidden ? removeRatingPipeline(rating) : addRatingPipeline(rating),
+            { session },
+          );
       }
     });
   }
