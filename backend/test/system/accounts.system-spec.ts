@@ -157,6 +157,35 @@ describe('Accounts and sessions', () => {
       expect(unknown.body.message).toBe(wrong.body.message);
     });
 
+    // source: Excel Mandatory row 3 ACC-04 "On failure it shall show a generic 'invalid email or
+    // password' message" + Q31 answer: every failed login, incl. a malformed email, gets
+    // "Invalid email or password". Status 401 = same as a wrong password (test above).
+    it.each([
+      ['a malformed email', 'not-an-email'],
+      ['an empty email', ''],
+    ])(
+      'answers a login with %s with the same generic message (Q31)',
+      async (_case, email) => {
+        const res = await login(email, 'Wrong1234');
+        expect(res.status).toBe(401);
+        expect(res.body.message).toBe('Invalid email or password');
+        expect(res.body.fieldErrors).toBeUndefined();
+      },
+    );
+
+    // not in source (Q0): the email must still be a string, so a JSON object never reaches the
+    // account lookup (no query-operator injection such as {"$ne": null}). Status and text are Q0.
+    it('rejects a login whose email is not a string with a 400 field error, never a session', async () => {
+      const res = await t.guest().post('/api/auth/login', {
+        email: { $ne: null },
+        password: 'Wrong1234',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.fieldErrors).toEqual([
+        { field: 'email', messages: ['Email is required'] },
+      ]);
+    });
+
     it('the seeded admin logs in with role admin (ACC-18)', async () => {
       const admin = await t.admin();
       expect((await admin.get('/api/auth/me')).body.role).toBe('admin');

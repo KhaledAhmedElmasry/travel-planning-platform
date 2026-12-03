@@ -119,18 +119,36 @@ test("a locked account sees the lockout message", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain(text);
 });
 
-// source: Excel GEN-02 - field-level validation messages next to each field
-test("a field error from the backend is shown under that field", async () => {
-  const body = apiError(400, "Validation failed", [{ field: "email", messages: ["email must be an email"] }]);
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(400, body)));
-  render(<LoginForm navigate={vi.fn()} />);
+// source: Excel ACC-04 - "On failure it shall show a generic 'invalid email or password' message" + Q31 answer:
+// a malformed email is a failed login too. Replaces the old test that showed an email format error under
+// the field (the backend no longer checks the format, fix F-auth-7). The form must send it, not block it.
+test("a malformed email is sent and shows only the generic message", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(jsonResponse(401, apiError(401, "Invalid email or password")));
+  vi.stubGlobal("fetch", fetchMock);
+  const navigate = vi.fn();
+  render(<LoginForm navigate={navigate} />);
 
   logIn("not-an-email");
 
+  expect((await screen.findByRole("alert")).textContent).toContain("Invalid email or password");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: "not-an-email", password: "Secret123" });
+  expect(screen.getByLabelText(/email/i).getAttribute("aria-invalid")).not.toBe("true");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+// source: Excel GEN-02 - field-level validation messages next to each field
+// (the login DTO still answers an empty password with fieldErrors password "Password is required")
+test("a field error from the backend is shown under that field", async () => {
+  const body = apiError(400, "Validation failed", [{ field: "password", messages: ["Password is required"] }]);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(400, body)));
+  render(<LoginForm navigate={vi.fn()} />);
+
+  logIn("demo.user@yallaway.local", "");
+
   await screen.findByRole("alert");
-  const field = screen.getByLabelText(/email/i);
+  const field = screen.getByLabelText(/^password/i);
   expect(field.getAttribute("aria-invalid")).toBe("true");
-  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe("email must be an email");
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe("Password is required");
 });
 
 // source: Excel GEN-16 - loading feedback on every action
