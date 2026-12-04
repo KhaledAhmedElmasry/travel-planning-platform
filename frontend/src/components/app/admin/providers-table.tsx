@@ -643,9 +643,12 @@ export function ProvidersTable({
             <SelectItem value="false">No moderator</SelectItem>
           </SelectContent>
         </Select>
-        <div className="flex items-end">
-          <Button type="submit" className="w-full">
+        <div className="flex flex-wrap content-end items-end gap-2">
+          <Button type="submit" className="flex-1">
             Apply filters
+          </Button>
+          <Button variant="outline" className="flex-1" asChild>
+            <a href="/admin/providers">Clear filters</a>
           </Button>
         </div>
       </form>

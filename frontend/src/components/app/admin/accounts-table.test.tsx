@@ -199,3 +199,11 @@ test("an admin row offers no suspend, reactivate or reset password action", () =
   // a registered user's row keeps its actions
   expect(within(row("Mona Adel")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Suspend", "Reset password"]);
 });
+
+// source: Excel GEN-17 "Menus, buttons, forms, tables ... visually consistent" + Q0 ANSWER (free choice, consistent):
+// the other filtered admin lists (bookings, analytics, reports, audit log) offer "Clear filters" back to the unfiltered list
+test("Clear filters links back to the unfiltered accounts list", () => {
+  render(<AccountsTable accounts={list([mona])} filters={{ page: 2, search: "mona", role: "user", status: "active" }} />);
+
+  expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe("/admin/accounts");
+});

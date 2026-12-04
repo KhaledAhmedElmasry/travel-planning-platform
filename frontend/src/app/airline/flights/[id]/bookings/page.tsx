@@ -1,7 +1,8 @@
 // P-39 Flight bookings: /airline/flights/[id]/bookings
 // Part: T5 Airline dashboard
-// Requirements: FLT-29
-// Endpoints: GET /api/flights/{id}/bookings; GET /api/flights/{id}/passengers/export
+// Requirements: FLT-29; Q21/Q24 (moderator cancels a booking or edits its passenger names)
+// Endpoints: GET /api/flights/{id}/bookings; GET /api/flights/{id}/passengers/export;
+//   POST /api/flights/{id}/bookings/{bookingId}/cancel; PATCH /api/flights/{id}/bookings/{bookingId}
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-39). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";
@@ -12,6 +13,7 @@ import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
+import { FlightBookingActions } from "@/components/app/airline/flight-booking-actions";
 import { PassengerCsvButton } from "@/components/app/airline/passenger-csv-button";
 import { StatusBadge } from "@/components/app/status-badge";
 import { CABIN_LABEL_FALLBACK as CABIN_LABEL } from "@/components/app/checkout/cabin-labels";
@@ -179,6 +181,13 @@ async function Manifest({ flightId, page, manifest }: ManifestProps) {
           {
             header: "Status",
             cell: (booking) => <StatusBadge kind="booking" status={booking.status} />,
+          },
+          {
+            // Q21/Q24, GEN-11: only a Confirmed booking can be cancelled or edited.
+            header: "Actions",
+            cell: (booking) =>
+              booking.status === "confirmed" ? <FlightBookingActions flightId={flightId} booking={booking} /> : "—",
+            align: "end",
           },
         ]}
       />
