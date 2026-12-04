@@ -4,8 +4,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const refresh = vi.hoisted(() => vi.fn());
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("sonner", () => ({ toast }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => nav.params,
+}));
 
 import { AvailabilityRangesEditor, type RoomWithRanges } from "./availability-ranges-editor";
 
@@ -20,6 +24,7 @@ afterEach(() => {
   toast.success.mockReset();
   toast.error.mockReset();
   refresh.mockReset();
+  nav.params = new URLSearchParams();
 });
 
 const ROOM: RoomWithRanges = {
@@ -90,7 +95,6 @@ test("adding bookable dates sends the first and the last night with POST", async
 
 // source: Excel HTL-05 "edit a room's ... availability", HTL-06 "block date ranges"; PDF endpoint table PATCH .../availability
 test.each([
-  ["Remove bookable dates", "Remove dates", "remove"],
   ["Block dates", "Block dates", "block"],
   ["Unblock dates", "Unblock dates", "unblock"],
 ])("%s sends PATCH with the action", async (option, button, action) => {
@@ -100,6 +104,45 @@ test.each([
   fireEvent.click(screen.getByRole("button", { name: button }));
   await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
   expect(sent(fetchMock)).toEqual([["PATCH", URL_, { action, from: "2027-03-05", to: "2027-03-05" }]]);
+});
+
+// source: Excel GEN-03 "ask for confirmation before destructive actions (delete, cancel)"; HTL-05 "availability";
+// PDF endpoint table PATCH .../availability. Replaces the "Remove bookable dates" row of the test above, which sent
+// the removal without asking (F-fe-hotel-dashboard-4). Dialog texts: same as the list's Remove (not in source, Q0).
+test("Remove bookable dates from the form asks first and sends remove only after confirming", async () => {
+  const fetchMock = setup(EMPTY);
+  await chooseAction("Remove bookable dates");
+  await pickNights(/March 5th, 2027/, /March 6th, 2027/);
+  fireEvent.click(screen.getByRole("button", { name: "Remove dates" }));
+  const dialog = within(await screen.findByRole("alertdialog"));
+  expect(dialog.getByRole("heading").textContent).toBe("Remove these bookable dates?");
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Remove dates" }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bookable dates removed"));
+  expect(sent(fetchMock)).toEqual([["PATCH", URL_, { action: "remove", from: "2027-03-05", to: "2027-03-06" }]]);
+});
+
+// source: Excel GEN-03 (cancelling the confirmation changes nothing)
+test("cancelling the form's removal dialog sends nothing and keeps the chosen dates", async () => {
+  const fetchMock = setup(EMPTY);
+  await chooseAction("Remove bookable dates");
+  await pickNights(/March 5th, 2027/, /March 6th, 2027/);
+  fireEvent.click(screen.getByRole("button", { name: "Remove dates" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep dates" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: /^nights/i }).textContent).toContain("Fri, 5 Mar 2027 – Sat, 6 Mar 2027");
+});
+
+// source: Excel GEN-16 "prevent common input errors"; GEN-02 errors at the field (no dialog without dates)
+test("Remove dates without dates shows the field error and opens no dialog", () => {
+  const fetchMock = setup(EMPTY);
+  return chooseAction("Remove bookable dates").then(() => {
+    fireEvent.click(screen.getByRole("button", { name: "Remove dates" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^nights/i }).getAttribute("aria-invalid")).toBe("true");
+  });
 });
 
 // source: Excel GEN-16 "prevent common input errors"; GEN-02 errors at the field
@@ -164,4 +207,51 @@ test("a network failure shows an error, keeps the chosen dates and lets the mode
   expect(screen.getByRole("button", { name: /^nights/i }).textContent).toContain("Fri, 5 Mar 2027 – Mon, 8 Mar 2027");
   expect(refresh).not.toHaveBeenCalled();
   await waitFor(() => expect(button.disabled).toBe(false));
+});
+
+// 11 one-night ranges: 1 Apr .. 11 Apr 2027
+const ELEVEN = Array.from({ length: 11 }, (_, i) => {
+  const day = `2027-04-${String(i + 1).padStart(2, "0")}`;
+  return { from: day, to: day };
+});
+/** The range rows of a list (the page links below it are list items too). */
+const rows = (title: string) => within(section(title).getByRole("list", { name: title })).getAllByRole("listitem");
+
+// source: Excel GEN-05 "paginate every list longer than 10 rows (page size 10)" (F-fe-hotel-dashboard-5);
+// the ?bookablePage= query name and the nav label are not in source (Q0, like ?roomsPage= on P-18)
+test("GEN-05: 11 bookable ranges show 10 and a page link; ?bookablePage=2 shows the 11th", () => {
+  setup({ ...ROOM, availableRanges: ELEVEN, blockedRanges: [] });
+  const list = section("Bookable dates");
+  const first = rows("Bookable dates");
+  expect(first).toHaveLength(10);
+  expect(first[0].textContent).toContain("Thu, 1 Apr 2027 · 1 night");
+  expect(first[9].textContent).toContain("Sat, 10 Apr 2027 · 1 night");
+  expect(list.getByRole("navigation").textContent).toContain("Showing 1–10 of 11");
+  expect(list.getByRole("link", { name: "2" }).getAttribute("href")).toBe("?bookablePage=2");
+  cleanup();
+
+  nav.params = new URLSearchParams("bookablePage=2");
+  setup({ ...ROOM, availableRanges: ELEVEN, blockedRanges: [] });
+  const second = rows("Bookable dates");
+  expect(second).toHaveLength(1);
+  expect(second[0].textContent).toContain("Sun, 11 Apr 2027 · 1 night");
+});
+
+// source: Excel GEN-05 (page size 10); query name ?blockedPage= not in source (Q0)
+test("GEN-05: 11 blocked ranges show 10; ?blockedPage=2 shows the 11th and keeps the other list's page", () => {
+  nav.params = new URLSearchParams("bookablePage=1&blockedPage=2");
+  setup({ ...ROOM, availableRanges: [], blockedRanges: ELEVEN });
+  const list = section("Blocked dates");
+  const items = rows("Blocked dates");
+  expect(items).toHaveLength(1);
+  expect(items[0].textContent).toContain("Sun, 11 Apr 2027 · 1 night");
+  expect(list.getByRole("link", { name: "1" }).getAttribute("href")).toBe("?bookablePage=1&blockedPage=1");
+});
+
+// source: Excel GEN-05 "longer than 10 rows": exactly 10 rows need no page control (boundary)
+test("GEN-05: 10 bookable ranges show all 10 and no page control", () => {
+  setup({ ...ROOM, availableRanges: ELEVEN.slice(0, 10), blockedRanges: [] });
+  const list = section("Bookable dates");
+  expect(rows("Bookable dates")).toHaveLength(10);
+  expect(list.queryByRole("navigation")).toBeNull();
 });

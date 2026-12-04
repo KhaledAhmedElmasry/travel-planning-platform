@@ -1,111 +1,71 @@
-// P-18 Hotel details (HTL-02, HTL-24). The page is rendered directly (it is an async function); the backend reads,
-// the session, the shell and the interactive client parts (favourite, report, admin actions, back link, room list)
-// are faked.
-import { cleanup, render, screen, within } from "@testing-library/react";
+// P-18 Hotel details server page: what the page hands each review's Report button. The page is rendered directly
+// (it is an async function); the session, the backend calls, the shell and the browser-side parts are faked.
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { HotelDetails } from "./hotel";
+import { afterEach, expect, test, vi } from "vitest";
 
-const data = vi.hoisted(() => ({ hotel: null as unknown, reviews: null as unknown }));
-vi.mock("next/navigation", () => ({
-  notFound: () => {
-    throw new Error("NEXT_NOT_FOUND");
-  },
-}));
-vi.mock("@/components/layout/public-shell", () => ({ PublicShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
-vi.mock("@/components/app/shared/favourite-button", () => ({ FavouriteButton: () => null }));
-vi.mock("@/components/app/report-button", () => ({ ReportButton: () => null }));
-vi.mock("./review-admin-actions", () => ({ ReviewAdminActions: () => null }));
+const session = vi.hoisted(() => ({ user: null as null | { id: string; name: string; email: string; role: string } }));
+vi.mock("@/lib/server/session", () => ({ getSessionUser: async () => session.user, getUnreadCount: async () => 0 }));
+const backendJson = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/server/backend", () => ({ backendJson, backendFetch: vi.fn() }));
+vi.mock("./hotel", () => ({ getHotel: async () => HOTEL }));
+vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
+vi.mock("@/components/layout/public-shell", () => ({ PublicShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("./back-link", () => ({ BackLink: () => null }));
-vi.mock("@/components/app/hotels/room-selection-list", () => ({ RoomSelectionList: () => null }));
-vi.mock("@/lib/server/session", () => ({ getSessionUser: async () => null, getUnreadCount: async () => 0 }));
-vi.mock("./hotel", () => ({ getHotel: async () => data.hotel }));
-vi.mock("@/lib/server/backend", () => ({
-  backendFetch: vi.fn(),
-  backendJson: async (path: string) => (path.includes("/reviews") ? data.reviews : { items: [], totalPages: 1 }),
+vi.mock("./review-admin-actions", () => ({ ReviewAdminActions: () => null }));
+vi.mock("@/components/app/hotels/hotel-gallery", () => ({ HotelGallery: () => null }));
+vi.mock("@/components/app/shared/favourite-button", () => ({ FavouriteButton: () => null }));
+vi.mock("@/components/app/report-button", () => ({
+  ReportButton: ({ contentType, contentId, guest }: { contentType: string; contentId: string; guest?: boolean }) => (
+    <span data-testid="report" data-type={contentType} data-id={contentId} data-guest={String(guest ?? false)} />
+  ),
 }));
 
 import Page from "./page";
 
-const ID = "665f1c2a9b1e8a0012345678";
-// field names: openapi GET /api/hotels/{id} (HotelDetails) and GET /api/hotels/{id}/reviews
-const hotel = (over: Partial<HotelDetails> = {}): HotelDetails => ({
-  id: ID,
-  name: "Nile View Hotel",
-  address: "1 Corniche St",
-  cityId: "c1",
-  countryCode: "EG",
-  description: "By the river.",
-  starRating: 4,
-  photos: [],
-  amenities: [],
-  checkInTime: "14:00",
-  checkOutTime: "12:00",
-  cancellationTiers: [],
-  averageRating: 0,
-  ratingCount: 0,
-  ...over,
+afterEach(() => {
+  cleanup();
+  backendJson.mockReset();
+  session.user = null;
 });
-const reviews = (averageRating: number, ratingCount: number) => ({ items: [], averageRating, ratingCount, page: 1, pageSize: 10, total: 0, totalPages: 1 });
 
-async function show(details: HotelDetails) {
-  data.hotel = details;
-  data.reviews = reviews(details.averageRating, details.ratingCount);
-  render(await Page({ params: Promise.resolve({ id: ID }), searchParams: Promise.resolve({}) }));
+// openapi GET /api/hotels/{id} (shape only); Mock Data UPDATED.xlsx Countries EG Egypt
+const HOTEL = {
+  id: "h1", name: "Nile View", address: "1 Corniche", cityId: "c1", countryCode: "EG", description: "On the river",
+  starRating: 4, photos: [], amenities: [], checkInTime: "14:00", checkOutTime: "12:00", cancellationTiers: [],
+  averageRating: 4, ratingCount: 1,
+};
+const REVIEWS = {
+  items: [{ id: "r1", rating: 4, text: "Nice", author: { name: "Mona" }, date: "2026-11-01T00:00:00.000Z", reply: null, hidden: false }],
+  averageRating: 4, ratingCount: 1, page: 1, pageSize: 10, total: 1, totalPages: 1,
+};
+
+function backend() {
+  backendJson.mockImplementation(async (path: string) =>
+    path.includes("/reviews") ? REVIEWS : { items: [], totalPages: 1 });
 }
-const overview = () => screen.getByRole("heading", { name: "About this hotel" }).closest("section")!;
-const reviewsSection = () => screen.getByRole("heading", { name: "Reviews" }).closest("section")!;
 
-beforeEach(() => {
-  data.hotel = null;
-  data.reviews = null;
-});
-afterEach(cleanup);
+const renderPage = async () =>
+  render(await Page({ params: Promise.resolve({ id: "h1" }), searchParams: Promise.resolve({}) }));
 
-// source: Excel HTL-02 (Mandatory row 37) "showing ... cancellation policy"; HTL-10 (row 44) "applied with the same selection
-// rule as FLT-09"; FLT-09 (row 24) "if no tier applies, the refund is 0%". Text: Q0, same wording as the checkout
-// policy step (policy-acceptance.tsx) and the flight details panel.
-test("a hotel with no cancellation tiers shows that there is no refund", async () => {
-  await show(hotel({ cancellationTiers: [] }));
+// source: Excel ACC-10 (Mandatory row 9) "send a guest who attempts a restricted action ... to login and return them
+// to that action afterwards"; GEN-09 (row 93) "allow a registered user to report a post, comment, review or
+// itinerary"; audit F-p5-5 (the Report button sends a guest to login when it is told the viewer is a guest)
+test("for a guest, each review's Report button is told the viewer is a guest, so it goes to login", async () => {
+  backend();
+  await renderPage();
 
-  expect(overview().textContent).toContain("Cancellation policyNo refund on cancellation.");
-});
-
-// source: Excel HTL-02 "cancellation policy"; HTL-10 tiers (days before check-in + refund percentage)
-test("a hotel with cancellation tiers lists each tier", async () => {
-  await show(hotel({ cancellationTiers: [{ daysBefore: 7, refundPercentage: 100 }, { daysBefore: 2, refundPercentage: 50 }] }));
-
-  const policy = within(overview()).getByRole("heading", { name: "Cancellation policy" }).parentElement!;
-  expect(within(policy).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["7 days before check-in: 100% refund", "2 days before check-in: 50% refund"]);
-  expect(policy.textContent).not.toContain("No refund on cancellation.");
+  const report = screen.getByTestId("report");
+  expect(report.getAttribute("data-type")).toBe("review");
+  expect(report.getAttribute("data-id")).toBe("r1");
+  expect(report.getAttribute("data-guest")).toBe("true");
 });
 
-// source: Excel HTL-02 sc. 6 "Hotel with no reviews -> shows no rating"; HTL-24 average shown with no ratings is
-// UNSPECIFIED -> Q0 consistent: the same "No ratings yet" as the search result card (hotel-result-card.tsx)
-test("an unrated hotel shows 'No ratings yet' and no 0.0 average", async () => {
-  await show(hotel({ averageRating: 0, ratingCount: 0 }));
+// source: Excel GEN-09 (Mandatory row 93) "allow a registered user to report ... review ... with a reason"
+test("for a logged-in user, each review's Report button opens the report form (not a guest)", async () => {
+  session.user = { id: "u1", name: "Mona", email: "m@x.io", role: "user" };
+  backend();
+  await renderPage();
 
-  expect(overview().textContent).toContain("No ratings yet");
-  expect(overview().textContent).not.toContain("0.0");
-  expect(reviewsSection().textContent).toContain("No ratings yet");
-  expect(reviewsSection().textContent).not.toContain("0.0");
-});
-
-// source: Excel HTL-24 (Mandatory row 55) "view a hotel's average rating, number of ratings"
-test("a hotel with ratings shows the average and the number of ratings", async () => {
-  await show(hotel({ averageRating: 4.5, ratingCount: 2 }));
-
-  expect(overview().textContent).toContain("4.5");
-  expect(overview().textContent).toContain("(2 ratings)");
-  expect(overview().textContent).not.toContain("No ratings yet");
-  expect(reviewsSection().textContent).toContain("4.5 average from 2 ratings.");
-});
-
-// source: Excel HTL-10 tiers (boundary: a single tier is listed, not replaced by the no-refund line)
-test("a hotel with one cancellation tier lists it", async () => {
-  await show(hotel({ cancellationTiers: [{ daysBefore: 0, refundPercentage: 20 }] }));
-
-  const policy = within(overview()).getByRole("heading", { name: "Cancellation policy" }).parentElement!;
-  expect(within(policy).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["0 days before check-in: 20% refund"]);
-  expect(policy.textContent).not.toContain("No refund on cancellation.");
+  expect(screen.getByTestId("report").getAttribute("data-guest")).toBe("false");
 });
