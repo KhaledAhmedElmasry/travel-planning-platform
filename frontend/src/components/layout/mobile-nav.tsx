@@ -13,10 +13,12 @@ type MobileNavProps = {
   items: NavItem[];
   /** Extra content under the links, e.g. Log in / Sign up buttons for guests. */
   footer?: ReactNode;
+  /** Where the logo leads: the role home when logged in (GEN-14), "/" otherwise. */
+  home?: string;
   className?: string;
 };
 
-export function MobileNav({ items, footer, className }: MobileNavProps) {
+export function MobileNav({ items, footer, home = "/", className }: MobileNavProps) {
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -28,7 +30,7 @@ export function MobileNav({ items, footer, className }: MobileNavProps) {
       <SheetContent side="left" className="w-72 gap-6 bg-sidebar p-4">
         <SheetHeader className="p-0">
           <SheetTitle className="sr-only">Menu</SheetTitle>
-          <Wordmark />
+          <Wordmark href={home} />
         </SheetHeader>
         <nav aria-label="Main">
           <SideNavLinks items={items} onNavigate={() => setOpen(false)} />
