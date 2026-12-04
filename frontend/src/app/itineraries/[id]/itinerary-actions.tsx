@@ -1,6 +1,6 @@
 "use client";
 
-// P-28 buttons: Clone (ITN-21), Save to favourites (BON-02), Report (GEN-09).
+// P-28 buttons: Clone (ITN-21), Save to favourites (BON-02), Report (GEN-09; a guest goes to login, ACC-10).
 // The page is cached for every visitor (ISR), so this asks GET /api/auth/me in the browser to know
 // who is viewing, and for a registered user whether the itinerary is already saved
 // (GET /api/favourites?type=itinerary&targetId=<id>).
@@ -92,7 +92,7 @@ export function ItineraryActions({
         </Button>
       )}
       <FavouriteButton type="itinerary" targetId={itineraryId} favouriteId={favouriteId} role={role} navigate={navigate} />
-      <ReportButton contentType="itinerary" contentId={itineraryId} />
+      <ReportButton contentType="itinerary" contentId={itineraryId} guest={role === null} navigate={navigate} />
       {userId !== null && userId === authorId && <WriteAboutTripLink itineraryId={itineraryId} size="sm" />}
       {role === "admin" && (
         <AdminContentActions type="itinerary" id={itineraryId} hidden={hidden} onDeleted={() => navigate("/itineraries")} />

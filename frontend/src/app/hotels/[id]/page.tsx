@@ -6,7 +6,7 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-18). Use a shell and kit components (frontend/README.md).
 // Built: profile with city and country names (GEN-12), photos, amenities, check-in/out times, cancellation policy,
 // rating; with dates, ALL free rooms (HTL-15) 10 per page with multi-select and "Book selected rooms" (P-19 via
-// ?roomIds=); reviews newest first, paginated, Report (GEN-09), admin hide/unhide/delete (GEN-10), Favourite (BON-02).
+// ?roomIds=); reviews newest first, paginated, Report (GEN-09; a guest goes to login, ACC-10), admin hide/unhide/delete (GEN-10), Favourite (BON-02).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -156,7 +156,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                     hidden={review.hidden}
                     actions={
                       <>
-                        <ReportButton contentType="review" contentId={review.id} />
+                        <ReportButton contentType="review" contentId={review.id} guest={user === null} />
                         {user?.role === "admin" && <ReviewAdminActions id={review.id} hidden={review.hidden} />}
                       </>
                     }
