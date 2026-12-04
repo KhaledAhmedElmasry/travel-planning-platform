@@ -31,6 +31,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
+import { PaginationBar } from "@/components/app/pagination-bar";
 import { Price } from "@/components/app/price";
 import { StatusBadge } from "@/components/app/status-badge";
 import type { FlightBookingListItem, HotelBookingListItem } from "@/components/app/bookings/booking-list-item";
@@ -247,19 +248,17 @@ function PagedList<T>({ items, empty, row }: { items: T[]; empty: ReactNode; row
   return (
     <div className="grid gap-3">
       <ul className="grid gap-2">{items.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map(row)}</ul>
-      {totalPages > 1 && (
-        <nav aria-label="Pagination" className="flex items-center justify-between gap-2">
-          <Button variant="ghost" size="sm" disabled={current === 1} onClick={() => setPage(current - 1)}>
-            Previous
-          </Button>
-          <span className="text-sm text-muted-foreground">
-            Page {current} of {totalPages}
-          </span>
-          <Button variant="ghost" size="sm" disabled={current === totalPages} onClick={() => setPage(current + 1)}>
-            Next
-          </Button>
-        </nav>
-      )}
+      {/* the shared PaginationBar (GEN-17); its #booking-page-N links only change the page shown here */}
+      {totalPages > 1 && <div onClick={(event) => {
+        const target = event.target instanceof Element ? event.target.closest("a") : null;
+        const next = Number(target?.hash.slice("#booking-page-".length));
+        if (!Number.isInteger(next) || next < 1) return;
+        event.preventDefault();
+        setPage(next);
+      }}>
+        <PaginationBar page={current} totalPages={totalPages} total={items.length} pageSize={PAGE_SIZE}
+          hrefFor={(value) => `#booking-page-${value}`} />
+      </div>}
     </div>
   );
 }

@@ -118,3 +118,39 @@ test("a verified traveler has no Resend link button", () => {
   render(<SiteHeader user={{ ...traveler, emailVerified: true }} />);
   expect(screen.queryByRole("button", { name: "Resend link" })).toBeNull();
 });
+
+// Role home links (GEN-14, Mandatory row 102: "correctly structured menus, and intuitive navigation. Users shall be
+// able to return to previous pages"; ACC-04, Mandatory row 3: each role has a home page: user /home, airline
+// moderator /airline, hotel moderator /hotel, admin /admin, team leader 23 Nov). Findings F-fe-shell-auth-1 (a
+// traveler had no link to /home) and F-fe-shell-auth-2 (admins and moderators on public pages had no link back to
+// their dashboard). Where the links sit (logo + first profile-menu item) and their labels: not in source (Q0).
+const ROLE_HOMES = [
+  ["user", "/home", "Home"],
+  ["admin", "/admin", "Dashboard"],
+  ["airline_moderator", "/airline", "Dashboard"],
+  ["hotel_moderator", "/hotel", "Dashboard"],
+] as const;
+
+test.each(ROLE_HOMES)("for a %s the logo leads to %s, in the header and in the phone menu", (role, home) => {
+  render(<SiteHeader user={{ ...traveler, role }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+  // hidden: the open phone menu hides the rest of the page from assistive tech (aria-hidden); count both logos.
+  const logos = screen.getAllByRole("link", { name: "Yallaway home", hidden: true });
+  expect(logos.map((link) => link.getAttribute("href"))).toEqual([home, home]);
+});
+
+test("for a guest the logo leads to the guest home /", () => {
+  render(<SiteHeader user={null} />);
+  fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+  // hidden: the open phone menu hides the rest of the page from assistive tech (aria-hidden); count both logos.
+  const logos = screen.getAllByRole("link", { name: "Yallaway home", hidden: true });
+  expect(logos.map((link) => link.getAttribute("href"))).toEqual(["/", "/"]);
+});
+
+test.each(ROLE_HOMES)("the profile menu of a %s starts with a link to %s", async (role, home, label) => {
+  render(<SiteHeader user={{ ...traveler, role }} />);
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Account menu for Mona Adel" }), { button: 0, ctrlKey: false });
+  const items = await screen.findAllByRole("menuitem");
+  expect(items[0].textContent).toBe(label);
+  expect(items[0].getAttribute("href")).toBe(home);
+});
