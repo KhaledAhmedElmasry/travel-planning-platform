@@ -139,6 +139,17 @@ export class HotelBooking {
   @Prop({ type: Date, default: null })
   completedAt: Date | null;
 
+  // HTL-22 + Q21/Q24: guest name and contact set by the hotel moderator. Absent until edited; the
+  // hotel's reservation list and CSV then show the booking account's name, email and phone.
+  @Prop({ trim: true })
+  guestName?: string;
+
+  @Prop({ trim: true, lowercase: true })
+  guestEmail?: string;
+
+  @Prop({ trim: true })
+  guestPhone?: string;
+
   // Set only between a cancellation and its refund (PAY-03, see PendingRefund).
   @Prop({ type: PendingRefundSchema, default: null })
   pendingRefund: PendingRefund | null;
