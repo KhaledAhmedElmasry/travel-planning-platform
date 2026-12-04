@@ -492,3 +492,11 @@ test("without the country and city lists the hotel cannot be submitted and a ret
   fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
+
+// source: Excel GEN-17 "Menus, buttons, forms, tables ... visually consistent" + Q0 ANSWER (free choice, consistent):
+// the other filtered admin lists (bookings, analytics, reports, audit log) offer "Clear filters" back to the unfiltered list
+test("Clear filters links back to the unfiltered providers list", () => {
+  show({ filters: { type: "hotel", page: 2, search: "nile", active: "true", hasModerator: "false" } });
+
+  expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe("/admin/providers");
+});

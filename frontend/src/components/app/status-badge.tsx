@@ -12,6 +12,7 @@
 //   post     BLG-03  draft | published
 //   content  GEN-10  hidden
 //   itinerary ITN-03 public | private
+//   report   GEN-10  open | dismissed | content_hidden | content_deleted
 // MASTER.md section 6.3. Badge text on its 15% tint passes 4.5:1 for every tone.
 import {
   BanIcon,
@@ -30,6 +31,7 @@ import {
   PlaneLandingIcon,
   PlaneTakeoffIcon,
   TimerOffIcon,
+  Trash2Icon,
   TriangleAlertIcon,
   UserCheckIcon,
   UserXIcon,
@@ -89,10 +91,22 @@ const STATUSES = {
     public: { label: "Public", tone: "info", icon: GlobeIcon },
     private: { label: "Private", tone: "neutral", icon: LockIcon },
   },
+  report: {
+    open: { label: "Open", tone: "warning", icon: FlagIcon },
+    dismissed: { label: "Dismissed", tone: "neutral", icon: CircleXIcon },
+    content_hidden: { label: "Content hidden", tone: "info", icon: EyeOffIcon },
+    content_deleted: { label: "Content deleted", tone: "neutral", icon: Trash2Icon },
+  },
 } satisfies Record<string, Record<string, Look>>;
 
 type Statuses = typeof STATUSES;
 export type StatusKind = keyof Statuses;
+export type StatusOf<K extends StatusKind> = keyof Statuses[K] & string;
+
+/** The badge's word for a status, where only the text fits (e.g. a filter option). */
+export function statusLabel<K extends StatusKind>(kind: K, status: StatusOf<K>): string {
+  return (STATUSES[kind][status] as Look | undefined)?.label ?? status;
+}
 
 const tones: Record<Tone, string> = {
   success: "text-success bg-success/15",

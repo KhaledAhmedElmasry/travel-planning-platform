@@ -133,3 +133,10 @@ test("clearing the filters resets the action and the dates", () => {
   expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("");
   expect((screen.getByLabelText("To") as HTMLInputElement).value).toBe("");
 });
+
+// source: Excel GEN-16 "provide understandable error messages", GEN-17 consistency + Q0 ANSWER (free choice, consistent):
+// From after To is shown as on Analytics and All bookings: the error under "To" plus one alert with the same message
+test("a from date after the to date also shows the message as an alert", async () => {
+  await renderPage({ from: "2026-11-30", to: "2026-11-01" });
+  expect(screen.getByRole("alert").textContent).toBe("From date must not be after to date");
+});
