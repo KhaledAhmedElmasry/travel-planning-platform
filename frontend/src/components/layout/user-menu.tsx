@@ -1,12 +1,9 @@
 "use client";
 
-// Profile menu in the header (ACC-09 profile, ACC-08 password, ACC-06 logout).
+// Profile menu in the header (role home GEN-14, ACC-09 profile, ACC-08 password, ACC-06 logout).
 // Log out sits at the bottom, separated from the other items.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { LogOutIcon } from "lucide-react";
-import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -16,29 +13,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ApiError, apiFetch } from "@/lib/api";
-import { ACCOUNT_NAV, forRole } from "@/lib/nav";
+import { useLogOut } from "@/components/layout/log-out-button";
+import { ACCOUNT_NAV, forRole, HOME_FOR_ROLE } from "@/lib/nav";
 import { initials, ROLE_LABEL, type SessionUser } from "@/lib/session";
 
 export function UserMenu({ user }: { user: SessionUser }) {
-  const router = useRouter();
-  const [leaving, setLeaving] = useState(false);
-
-  async function logOut() {
-    setLeaving(true);
-    try {
-      // POST /api/auth/logout revokes the session and clears both cookies (ACC-06).
-      // A 401 means the session had already ended: the user is logged out either way.
-      await apiFetch("/api/auth/logout", { method: "POST", redirectOnAuthFail: false }).catch((error: unknown) => {
-        if (!(error instanceof ApiError && error.status === 401)) throw error;
-      });
-      router.push("/");
-      router.refresh();
-    } catch {
-      toast.error("We couldn't log you out. Try again.");
-      setLeaving(false);
-    }
-  }
+  const { leaving, logOut } = useLogOut();
 
   return (
     <DropdownMenu>
@@ -60,6 +40,10 @@ export function UserMenu({ user }: { user: SessionUser }) {
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {/* Back to the role home from any page, e.g. a public page opened from a dashboard (GEN-14). */}
+        <DropdownMenuItem asChild>
+          <Link href={HOME_FOR_ROLE[user.role]}>{user.role === "user" ? "Home" : "Dashboard"}</Link>
+        </DropdownMenuItem>
         {forRole(ACCOUNT_NAV, user.role).map((item) => (
           <DropdownMenuItem key={item.href} asChild>
             <Link href={item.href}>{item.label}</Link>
