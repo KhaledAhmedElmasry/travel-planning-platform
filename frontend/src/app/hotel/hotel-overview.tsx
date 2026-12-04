@@ -22,7 +22,8 @@ type BookingStatus = "pending_payment" | "confirmed" | "completed" | "expired" |
 export type Reservation = {
   id: string;
   reference: string | null;
-  guest: { id: string; name: string };
+  // Q21/Q24: the name and contact the moderator set, else the booking account's.
+  guest: { id: string; name: string; email: string; phone: string | null };
   rooms: { roomId: string; roomNumber: string; type: string }[];
   checkIn: string;
   checkOut: string;
