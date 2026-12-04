@@ -207,7 +207,8 @@ export function FlightForm(props: FlightFormProps) {
         setErrors(fields);
         setMessage(error.body?.message ?? "We couldn't save the flight. Check the details and try again.");
       } else {
-        setMessage("We couldn't reach the service to save the flight. Check your connection and try again.");
+        // A network failure is a toast, as on every dashboard form (GEN-17).
+        toast.error("We couldn't reach the service to save the flight. Check your connection and try again.");
       }
     } finally {
       if (!leaving) {

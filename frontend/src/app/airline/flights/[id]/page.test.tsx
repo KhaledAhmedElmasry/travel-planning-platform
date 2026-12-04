@@ -251,3 +251,15 @@ test("the page leads back to all flights", async () => {
 test("search engines do not index the page", () => {
   expect(metadata).toEqual({ title: "Manage flight", robots: { index: false } });
 });
+
+// source: Excel GEN-15 "clearly visible actions ... efficient workflows that minimize unnecessary steps"
+// (F-fe-airline-7: the manage page had no link to its bookings); link text "View bookings" = the flights list's
+// row link (not in source, Q0)
+test.each([["scheduled"], ["departed"]])("a %s flight's page links to its bookings", async (status) => {
+  backend({
+    details: json({ ...DETAILS, status }),
+    list: () => json({ items: [{ ...ITEM, status }], page: 1, totalPages: 1 }),
+  });
+  await showLoaded();
+  expect(screen.getByRole("link", { name: "View bookings" }).getAttribute("href")).toBe("/airline/flights/f1/bookings");
+});

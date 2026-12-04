@@ -350,3 +350,12 @@ test("links back to the flights", async () => {
   expect(screen.getByRole("heading", { level: 1, name: "Flight bookings" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "All flights" }).getAttribute("href")).toBe("/airline/flights");
 });
+
+// source: Excel GEN-15 "clearly visible actions ... efficient workflows that minimize unnecessary steps"
+// (F-fe-airline-7: the bookings page had no link to manage its flight); link text "Manage flight" = the flights
+// list's row link (not in source, Q0)
+test("links to the page that manages this flight", async () => {
+  backendJson.mockResolvedValue(manifest());
+  await renderPage();
+  expect(screen.getByRole("link", { name: "Manage flight" }).getAttribute("href")).toBe(`/airline/flights/${FLIGHT}`);
+});

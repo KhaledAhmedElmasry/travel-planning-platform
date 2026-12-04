@@ -340,15 +340,20 @@ describe("create (FLT-03)", () => {
     expect(screen.getByRole("alert").textContent).toContain("Validation failed");
   });
 
-  // source: Excel GEN-16 "understandable error messages and recovery options"
-  test("a network failure shows a message and keeps what was typed", async () => {
+  // source: Excel GEN-16 "understandable error messages and recovery options"; Excel GEN-17
+  // REPLACED (F-fe-airline-4, Q0/GEN-17 one rule for the airline forms): a network failure is a toast, as on the
+  // profile and cancellation forms; the typed values stay.
+  test("a network failure shows a toast and keeps what was typed", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     render(<FlightForm mode="create" airports={AIRPORTS} />);
     await fillCreate();
     fireEvent.click(createButton());
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "We couldn't reach the service to save the flight. Check your connection and try again.",
+    await waitFor(() =>
+      expect(toast.error.mock.calls).toEqual([
+        ["We couldn't reach the service to save the flight. Check your connection and try again."],
+      ]),
     );
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(number().value).toBe("DA900");
     expect(router.push).not.toHaveBeenCalled();
     await waitFor(() => expect(createButton().disabled).toBe(false));

@@ -251,7 +251,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
-      <PageHeader title="Flights" description="Review your airline's flights, departure and arrival times, and status." />
+      <PageHeader
+        title="Flights"
+        description="Review your airline's flights, departure and arrival times, and status."
+        actions={
+          <Button asChild>
+            <Link href="/airline/flights/new">Create flight</Link>
+          </Button>
+        }
+      />
       <form action="/airline/flights" method="get" className="mb-6 grid items-end gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
         <FormField label="Status" name="status">
           <Select defaultValue={parsed.filters?.status ?? "all"}>

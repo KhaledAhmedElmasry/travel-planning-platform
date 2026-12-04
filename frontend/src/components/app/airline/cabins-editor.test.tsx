@@ -171,13 +171,18 @@ describe("add a cabin category (FLT-04)", () => {
     await waitFor(() => expect(messagesOf(addField(/^total seats/i))).toContain("seats must be a positive number"));
   });
 
-  // source: Excel GEN-16 error feedback with recovery
-  test("a network failure shows a message and keeps what was typed", async () => {
+  // source: Excel GEN-16 error feedback with recovery; Excel GEN-17
+  // REPLACED (F-fe-airline-4, Q0/GEN-17 one rule for the airline forms): a network failure is a toast, as on the
+  // profile and cancellation forms; the typed values stay.
+  test("a network failure shows a toast and keeps what was typed", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     renderEditor();
     await fillAdd("Business");
     fireEvent.click(addButton());
-    expect(await addForm().findByRole("alert")).not.toBeNull();
+    await waitFor(() =>
+      expect(toast.error.mock.calls).toEqual([["We couldn't add this cabin. Check your connection and try again."]]),
+    );
+    expect(addForm().queryByRole("alert")).toBeNull();
     expect(addField(/^total seats/i).value).toBe("150");
     expect(toast.success).not.toHaveBeenCalled();
   });
@@ -299,13 +304,18 @@ describe("edit a cabin (FLT-05)", () => {
     expect(sent()).toEqual({ freeBags: 2 });
   });
 
-  // source: Excel GEN-16 error feedback with recovery
-  test("a network failure shows a message in the cabin and keeps what was typed", async () => {
+  // source: Excel GEN-16 error feedback with recovery; Excel GEN-17
+  // REPLACED (F-fe-airline-4, Q0/GEN-17 one rule for the airline forms): a network failure is a toast, as on the
+  // profile and cancellation forms; the typed values stay.
+  test("a network failure shows a toast and keeps what was typed in the cabin", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     renderEditor();
     type(rowField(/^total seats/i), "160");
     fireEvent.click(rowSave());
-    expect(await row().findByRole("alert")).not.toBeNull();
+    await waitFor(() =>
+      expect(toast.error.mock.calls).toEqual([["We couldn't update this cabin. Check your connection and try again."]]),
+    );
+    expect(row().queryByRole("alert")).toBeNull();
     expect(rowField(/^total seats/i).value).toBe("160");
   });
 });

@@ -142,7 +142,14 @@ async function FlightContent({ details, flight }: { details: FlightDetails; flig
         title={`Flight ${flight.flightNumber}`}
         description={`${details.departureAirport.name} (${details.departureAirport.iataCode}) to ${details.arrivalAirport.name} (${details.arrivalAirport.iataCode})`}
         back={{ href: "/airline/flights", label: "All flights" }}
-        actions={scheduled ? <CancelFlightControl flightId={flight.id} /> : undefined}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/airline/flights/${encodeURIComponent(flight.id)}/bookings`}>View bookings</Link>
+            </Button>
+            {scheduled && <CancelFlightControl flightId={flight.id} />}
+          </>
+        }
       />
 
       <section className="grid gap-5 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-6" aria-label="Flight details">

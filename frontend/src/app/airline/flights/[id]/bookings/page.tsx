@@ -228,12 +228,17 @@ export default async function Page({
         description="Review the passengers, booking status, and remaining seats for this flight."
         back={{ href: "/airline/flights", label: "All flights" }}
         actions={
-          manifest && (
-            // The same key as the list: without it this boundary holds the page change until the bookings came.
-            <Suspense key={page} fallback={<Skeleton className="h-11 w-54" />}>
-              <ExportAction flightId={route.id} manifest={manifest} />
-            </Suspense>
-          )
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/airline/flights/${encodeURIComponent(route.id)}`}>Manage flight</Link>
+            </Button>
+            {manifest && (
+              // The same key as the list: without it this boundary holds the page change until the bookings came.
+              <Suspense key={page} fallback={<Skeleton className="h-11 w-54" />}>
+                <ExportAction flightId={route.id} manifest={manifest} />
+              </Suspense>
+            )}
+          </>
         }
       />
       {!user.airlineId ? (
