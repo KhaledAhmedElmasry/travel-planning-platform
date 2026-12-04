@@ -1,22 +1,17 @@
-// /airline overview server page: the deactivated-airline state (ACC-15, F-fe-airline-2). The session, the backend
-// calls, the shell and the overview cards (AirlineOverview, tested in airline-overview.test.tsx) are faked.
+// Airline overview server page (/airline). The page is rendered directly (it is an async function);
+// the session, the backend call and the shell are faked.
 import { cleanup, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 const backendJson = vi.hoisted(() => vi.fn());
 const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
-const airlineIsActive = vi.hoisted(() => vi.fn<(airlineId: string) => Promise<boolean>>(async () => true));
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
-vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive }));
-vi.mock("@/components/layout/dashboard-shell", () => ({
-  DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}));
-vi.mock("./airline-overview", () => ({
-  AirlineOverview: ({ flights }: { flights: unknown[] }) => <p>Overview of {flights.length} flights</p>,
-}));
+// The airline-status check (ACC-15) is tested in page.deactivated.test.tsx; here the airline is active.
+vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive: async () => true }));
+vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
 import Page from "./page";
 
@@ -25,33 +20,46 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
-  airlineIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Air Mod", email: "mod@x.io", role: "airline_moderator", airlineId: "a1", mustChangePassword: false };
 
-async function renderOverview() {
-  requireUser.mockResolvedValue(MODERATOR);
-  getUnreadCount.mockResolvedValue(0);
-  backendJson.mockResolvedValue({ items: [{ id: "f1" }, { id: "f2" }], totalPages: 1 });
-  render(await Page());
+type Boundary = ReactElement<{ fallback: ReactNode; children: ReactElement }>;
+
+function suspense(node: ReactNode): Boundary | null {
+  if (!isValidElement(node)) return null;
+  const el = node as ReactElement<{ children?: ReactNode }>;
+  if (el.type === Suspense) return el as Boundary;
+  const kids = el.props.children;
+  for (const kid of Array.isArray(kids) ? kids : [kids]) {
+    const found = suspense(kid);
+    if (found) return found;
+  }
+  return null;
 }
 
-// source: Excel ACC-04 role home; an active airline shows its overview and no deactivated message
-test("an active airline shows the overview", async () => {
-  await renderOverview();
-  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
-  expect(screen.queryByText("Overview of 2 flights")).not.toBeNull();
-  expect(screen.queryByText("Your airline is deactivated")).toBeNull();
+// source: Excel GEN-16 (Mandatory row 104) "clear feedback for user actions, including loading ... states";
+// label text: not in source (Q0), same wording as the other airline pages ("Loading cancellation policy")
+test("a loading placeholder is shown while the airline's flights load", async () => {
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  backendJson.mockResolvedValue({ items: [], totalPages: 1 });
+
+  const page = await Page();
+  render(<>{suspense(page)?.props.fallback}</>);
+
+  expect(screen.queryByRole("status")?.getAttribute("aria-label")).toBe("Loading airline overview");
 });
 
-// source: Excel ACC-15 "deactivate ... an airline"; Q0 (one behavior on every airline page, F-fe-airline-2); Khaled
-// decision 2026-12-04 "Block all pages, but keep reservations": the overview is blocked like P-35/P-40/P-41
-test("a deactivated airline shows the deactivated message instead of the overview", async () => {
-  airlineIsActive.mockResolvedValueOnce(false);
-  await renderOverview();
-  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Airline overview");
-  expect(screen.queryByRole("heading", { level: 2, name: "Your airline is deactivated" })).not.toBeNull();
-  expect(screen.queryByText("Overview of 2 flights")).toBeNull();
+// source: page header "GET /api/airlines/{id}/flights" (status=scheduled, every page, GEN-05); Excel GEN-04 empty state
+test("once loaded, the overview lists the airline's scheduled flights", async () => {
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  backendJson.mockResolvedValue({ items: [], totalPages: 1 });
+
+  const child = suspense(await Page())!.props.children;
+  render(await (child.type as (p: unknown) => Promise<ReactNode>)(child.props));
+
+  expect(backendJson.mock.calls).toEqual([["/api/airlines/a1/flights?status=scheduled&page=1"]]);
+  expect(screen.getByText("No upcoming flights")).toBeTruthy();
 });
