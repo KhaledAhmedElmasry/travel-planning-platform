@@ -6,11 +6,13 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-03, P-04). Use a shell and kit components (frontend/README.md).
 // Frame (team leader, 23 Nov): forced change (temporary password) = AuthLayout, no menus;
 // normal change = AppShell for travelers, DashboardShell for admins and moderators.
+// The forced frame has no menu, so it offers Log out itself (ACC-06, F-fe-shell-auth-3).
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/page-header";
 import { AppShell } from "@/components/layout/app-shell";
 import { AuthLayout } from "@/components/layout/auth-layout";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { LogOutButton } from "@/components/layout/log-out-button";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 import { PasswordForm } from "./password-form";
 
@@ -24,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
 
   if (user.mustChangePassword) {
     return (
-      <AuthLayout title="Set a new password">
+      <AuthLayout title="Set a new password" footer={<LogOutButton />}>
         <PasswordForm forced role={user.role} returnTo={returnTo} />
       </AuthLayout>
     );

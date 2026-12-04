@@ -138,19 +138,22 @@ test("reads every page of the backend list", async () => {
   expect(fetchMock.mock.calls.map((c) => c[0])).toContain("/api/flight-bookings?group=upcoming&page=2");
 });
 
-// source: GEN-05 - paginate every list longer than 10 rows
-test("shows 10 bookings per page with Next and Previous", async () => {
+// source: GEN-05 - paginate every list longer than 10 rows; GEN-17 "component styling consistent across all
+// pages" + Q0 answer (consistent): the same PaginationBar as every other list (replaces the old own
+// "Page 1 of 2" / Next / Previous pager, F-fe-itineraries-5).
+test("shows 10 bookings per page with the shared pagination bar", async () => {
   const many = Array.from({ length: 11 }, (_, i) => flight(`f${i}`, "confirmed", `NA${100 + i}`));
   vi.stubGlobal("fetch", backend({ flights: [page(many)] }));
   open();
 
   await screen.findByText(/NA100/);
   expect(screen.queryByText(/NA110/)).toBeNull();
-  expect(screen.getByText("Page 1 of 2")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("Showing 1–10 of 11")).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "Next page" }));
   expect(screen.getByText(/NA110/)).toBeTruthy();
   expect(screen.queryByText(/NA100/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+  expect(screen.getByText("Showing 11–11 of 11")).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "Previous page" }));
   expect(screen.getByText(/NA100/)).toBeTruthy();
 });
 

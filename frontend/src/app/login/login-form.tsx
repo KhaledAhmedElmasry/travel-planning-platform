@@ -19,16 +19,19 @@ type LoginResponse = { role: Role; mustChangePassword: boolean };
 
 type LoginFormProps = {
   returnTo?: string | null;
+  /** "cookies": sent here by /resume-session because the browser did not keep the session cookie (GEN-16). */
+  reason?: string | null;
   /** Full page load by default, so server components read the new session cookie. */
   navigate?: (path: string) => void;
 };
 
-/** Reads ?returnTo= from the URL (ACC-10). Render inside <Suspense> so the page stays static. */
+/** Reads ?returnTo= (ACC-10) and ?reason= from the URL. Render inside <Suspense> so the page stays static. */
 export function LoginFormFromUrl() {
-  return <LoginForm returnTo={useSearchParams().get("returnTo")} />;
+  const params = useSearchParams();
+  return <LoginForm returnTo={params.get("returnTo")} reason={params.get("reason")} />;
 }
 
-export function LoginForm({ returnTo, navigate = (path) => window.location.assign(path) }: LoginFormProps) {
+export function LoginForm({ returnTo, reason, navigate = (path) => window.location.assign(path) }: LoginFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -66,6 +69,12 @@ export function LoginForm({ returnTo, navigate = (path) => window.location.assig
             &ldquo;Log in first, habibi.&rdquo;
           </p>
         </div>
+      )}
+      {reason === "cookies" && (
+        <p role="alert" className="rounded-md border border-error/40 bg-error/10 px-3 py-2 text-sm">
+          You were logged out because your browser did not keep the login cookie. Allow cookies for this site, then log
+          in again.
+        </p>
       )}
       {error && (
         <FormErrorSummary

@@ -212,6 +212,29 @@ test("nobody can click Like before the viewer is known", async () => {
   expect(enabled(await likeButton())).toBe(false);
 });
 
+// source: Excel GEN-16 "error states ... understandable error messages and recovery options"; audit F-fe-blog-3
+// (message text: not in source, Q0)
+test("when the user's own like can't be read, an error with Try again is shown instead of a silently disabled button", async () => {
+  backend(USER, {}, { "GET /api/posts/p1": () => error(500, "Server error.") });
+  actions();
+  expect((await screen.findByRole("alert")).textContent).toBe("We couldn't load your like.");
+  expect(await button("Try again")).toBeTruthy();
+  expect(enabled(await likeButton())).toBe(false);
+});
+
+// source: Excel GEN-16 "recovery options"; audit F-fe-blog-3
+test("Try again reads the like again and then Like can be used", async () => {
+  let reads = 0;
+  backend(USER, { likedByMe: true }, {
+    "GET /api/posts/p1": () => (++reads === 1 ? error(500, "Server error.") : json(200, post)),
+  });
+  actions();
+  fireEvent.click(await button("Try again"));
+  expect(enabled(await screen.findByRole("button", { name: "Unlike this post (9 likes)" }))).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(reads).toBe(2);
+});
+
 // ---------------------------------------------------------------------------------------------------------
 // Report (GEN-09)
 
@@ -242,6 +265,30 @@ test.each([
   actions();
   await screen.findByText(/^9/); // everything is loaded
   expect(screen.queryByRole("button", { name: "Report" }) !== null).toBe(offered);
+});
+
+// source: Excel ACC-10 "send a guest who attempts a restricted action ... to login and return them to that action
+// afterwards"; BLG-02 "reporting require[s] login (ACC-10)"; audit F-fe-blog-4 (same guest pattern as Like)
+test("a guest who reports the post goes to login and comes back, without a report form", async () => {
+  backend(null);
+  window.history.replaceState(null, "", "/blog/p1?commentsPage=2");
+  actions();
+  fireEvent.click(await button("Report"));
+  expect(navigate).toHaveBeenCalledWith("/login?returnTo=%2Fblog%2Fp1%3FcommentsPage%3D2");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(sent("POST", "/api/reports")).toHaveLength(0);
+});
+
+// source: Excel ACC-10; BLG-02 "reporting require[s] login (ACC-10)"; audit F-fe-blog-4 (comment rows too)
+test("a guest who reports a comment goes to login and comes back, without a report form", async () => {
+  nav.query = "commentsPage=2";
+  window.history.replaceState(null, "", "/blog/p1?commentsPage=2");
+  backend(null, { comments: [comment(11)], commentCount: 11 });
+  comments({ navigate });
+  fireEvent.click(await button("Report this comment"));
+  expect(navigate).toHaveBeenCalledWith("/login?returnTo=%2Fblog%2Fp1%3FcommentsPage%3D2");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(sent("POST", "/api/reports")).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------

@@ -21,22 +21,11 @@ export type AnalyticsChartItem = {
 type AnalyticsChartsProps = {
   items: AnalyticsChartItem[];
   currency: string;
-  // `{}` when no from/to date was chosen (Khaled decision 1 Dec 2026: shown as "All dates").
-  period: { from?: string; to?: string };
-  totalRevenue: number;
   page: number;
   total: number;
 };
 
-// Khaled decision 1 Dec 2026: "X to Y", "From X", "Until Y", or "All dates" when no date was chosen.
-function periodLabel({ from, to }: AnalyticsChartsProps["period"]) {
-  if (from && to) return `${from} to ${to}`;
-  if (from) return `From ${from}`;
-  if (to) return `Until ${to}`;
-  return "All dates";
-}
-
-export function AnalyticsCharts({ items, currency, period, totalRevenue, page, total }: AnalyticsChartsProps) {
+export function AnalyticsCharts({ items, currency, page, total }: AnalyticsChartsProps) {
   const formatBookings = (value: number) => value.toLocaleString("en-US");
   const formatRevenue = (cents: number) => `${formatCents(cents, currency)} ${currency}`;
   const providerLabels = items.map((item) => `${item.providerName} (${item.providerType})`);
@@ -62,29 +51,6 @@ export function AnalyticsCharts({ items, currency, period, totalRevenue, page, t
         data={items.map((item) => ({ label: labelFor(item), value: item.totalRevenue }))}
         format={formatRevenue}
       />
-      <section className="grid gap-3 rounded-xl border border-border bg-card p-5" aria-labelledby="revenue-over-time-title">
-        <div>
-          <h2 id="revenue-over-time-title" className="font-semibold">Revenue over time</h2>
-          <p role="status" className="text-sm text-muted-foreground">
-            A line chart cannot be produced from this endpoint: it returns a period total, not revenue values by date.
-          </p>
-        </div>
-        <table className="w-full text-sm">
-          <caption className="sr-only">Revenue total for the selected period</caption>
-          <thead>
-            <tr className="text-left text-xs font-semibold tracking-wide text-subtle-foreground uppercase">
-              <th scope="col" className="py-2">Selected period</th>
-              <th scope="col" className="py-2 text-right">Revenue total</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="border-t border-border">
-              <td className="py-2">{periodLabel(period)}</td>
-              <td className="tabular py-2 text-right">{formatRevenue(totalRevenue)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
     </section>
   );
 }
