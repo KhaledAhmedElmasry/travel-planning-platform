@@ -16,6 +16,7 @@ import { FlightDetailsPanel, type FlightDetailsData } from "@/components/app/fli
 import { PublicShell } from "@/components/layout/public-shell";
 import { backendFetch } from "@/lib/server/backend";
 import { getSessionUser, getUnreadCount } from "@/lib/server/session";
+import { backToSearchHref, withSearch } from "@/app/flights/(search)/search-params";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -41,8 +42,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function Page({ params }: Props) {
+export default async function Page({ params, searchParams }: Props & { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
+  // GEN-14: P-12 links here with its query as `search`; the back link and Book keep it.
+  const { search } = await searchParams;
+  const query = typeof search === "string" ? search : undefined;
   const [flight, user] = await Promise.all([loadFlight(id), getSessionUser()]);
   if (!flight) notFound();
   const unread = user ? await getUnreadCount() : 0;
@@ -53,9 +57,9 @@ export default async function Page({ params }: Props) {
         <PageHeader
           title={`${flight.airline.name} ${flight.flightNumber}`}
           description={`${flight.departureAirport.iataCode} to ${flight.arrivalAirport.iataCode}`}
-          back={{ href: "/flights", label: "Flight search" }}
+          back={{ href: backToSearchHref(query), label: "Flight search" }}
         />
-        <FlightDetailsPanel flight={flight} bookHref={(cabinClass) => `/flights/${flight.id}/book?cabinClass=${cabinClass}`} />
+        <FlightDetailsPanel flight={flight} bookHref={(cabinClass) => withSearch(`/flights/${flight.id}/book?cabinClass=${cabinClass}`, query)} />
       </div>
     </PublicShell>
   );

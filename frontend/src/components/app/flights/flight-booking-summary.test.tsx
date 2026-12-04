@@ -1,6 +1,6 @@
 // P-14 Book a flight (FLT-19, FLT-12, FLT-08, FLT-21, FLT-22, PAY-02): Passengers → Summary (nothing held) →
 // Proceed to payment holds the seats → Policies → P-16. Only fetch (the backend), the router and the toast are faked.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { formatCents } from "@/lib/format";
 
@@ -68,8 +68,8 @@ const policies = {
 const held = { id: "b1", holdExpiresAt: "2099-01-01T00:10:00.000Z", totalAmount: 27000, currency: "USD" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const view = (counts: PassengerCounts = { adults: 1, children: 0, infants: 0 }, flights = [outbound]) =>
-  render(<FlightBookingSummary flights={flights} cabins={flights.map(() => "economy")} counts={counts} searchHref="/flights" />);
+const view = (counts: PassengerCounts = { adults: 1, children: 0, infants: 0 }, flights = [outbound], searchHref = "/flights") =>
+  render(<FlightBookingSummary flights={flights} cabins={flights.map(() => "economy")} counts={counts} searchHref={searchHref} />);
 const currentStep = () => screen.getByRole("listitem", { current: "step" }).textContent;
 const card = (name: string) => screen.getByRole("group", { name });
 const stepper = (label: string) => screen.getByRole("group", { name: label });
@@ -241,9 +241,9 @@ test("on a round trip the extra-bag preview charges each bag on both flights", (
 
 // ---- Proceed to payment ----
 
-const toSummary = async (fetchMock: ReturnType<typeof vi.fn>) => {
+const toSummary = async (fetchMock: ReturnType<typeof vi.fn>, searchHref?: string) => {
   vi.stubGlobal("fetch", fetchMock);
-  view();
+  view(undefined, undefined, searchHref);
   fill("Adult 1", "Mona Hassan", "1990-01-01");
   continueClick();
   await screen.findByRole("button", { name: "Proceed to payment" });
@@ -281,4 +281,22 @@ test("a refused hold shows the backend's message, stays on the Summary and links
   expect(within(alert).getByRole("link", { name: "Back to the search" }).getAttribute("href")).toBe("/flights");
   expect(currentStep()).toContain("Summary");
   expect(new URLSearchParams(window.location.search).get("bookingId")).toBeNull();
+});
+
+// source: Excel FLT-22 "If payment does not succeed within the hold, the booking becomes Expired"; GEN-16 "understandable
+// error messages and recovery options"; GEN-14 back to the search without losing it. The link text "Search again" and
+// hiding the policy acceptance of an expired booking are not in source (Q0).
+test("when the hold expires the policies are no longer offered and Search again returns to the search", async () => {
+  const expiredHold = { ...held, holdExpiresAt: "2000-01-01T00:10:00.000Z" };
+  const fetchMock = vi.fn().mockResolvedValueOnce(json(200, quote)).mockResolvedValueOnce(json(201, expiredHold)).mockResolvedValueOnce(json(200, policies));
+  await toSummary(fetchMock, "/flights?origin=CAI&destination=DXB&departureDate=2027-03-01");
+
+  fireEvent.click(screen.getByRole("button", { name: "Proceed to payment" }));
+
+  const message = await screen.findByText("The seat hold has expired. Please search again.");
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  expect(within(message.closest("[role=alert]") as HTMLElement).getByRole("link", { name: "Search again" }).getAttribute("href")).toBe(
+    "/flights?origin=CAI&destination=DXB&departureDate=2027-03-01",
+  );
+  expect(screen.queryByRole("checkbox")).toBeNull();
 });

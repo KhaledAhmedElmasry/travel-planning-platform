@@ -85,7 +85,9 @@ test("a one-way search lists every flight found", () => {
 });
 
 // source: Excel FLT-11 "allow the user to select a flight and cabin category to continue";
-// team leader (26 Nov): P-14 URL /flights/{outboundId}/book?cabinClass=&adults=&children=&infants=
+// team leader (26 Nov): P-14 URL /flights/{outboundId}/book?cabinClass=&adults=&children=&infants=;
+// GEN-14 "return to previous pages ... without losing unrelated data": + search= (the P-12 query, for the back links;
+// name not in source, Q0; assertion replaced by G18 F-fe-flights-3)
 test("choosing a cabin of a one-way flight opens booking with the flight, cabin and passengers", () => {
   render(<FlightResults criteria={oneWay} {...state(oneWay)} result={page([flight("f1", "DA101")])} />);
 
@@ -94,11 +96,17 @@ test("choosing a cabin of a one-way flight opens booking with the flight, cabin 
   expect(router.push).toHaveBeenCalledTimes(1);
   const url = new URL(router.push.mock.calls[0][0] as string, "http://x");
   expect(url.pathname).toBe("/flights/f1/book");
-  expect(Object.fromEntries(url.searchParams)).toEqual({ cabinClass: "business", adults: "2", children: "1", infants: "1" });
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    cabinClass: "business",
+    adults: "2",
+    children: "1",
+    infants: "1",
+    search: "tripType=one_way&origin=CAI&destination=DXB&departureDate=2027-03-01&adults=2&children=1&infants=1&minPrice=10000&sortBy=duration&sortOrder=asc",
+  });
 });
 
 // source: Excel FLT-12 (a) round trip outbound and return booked as one booking;
-// team leader (26 Nov): P-14 URL plus returnFlightId=&returnCabinClass=
+// team leader (26 Nov): P-14 URL plus returnFlightId=&returnCabinClass=; GEN-14 + search= (Q0; replaced by G18 F-fe-flights-3)
 test("a round trip continues to booking with both flights and cabins", () => {
   render(
     <FlightResults
@@ -124,6 +132,8 @@ test("a round trip continues to booking with both flights and cabins", () => {
     infants: "1",
     returnFlightId: "ret1",
     returnCabinClass: "business",
+    search:
+      "tripType=round_trip&origin=CAI&destination=DXB&departureDate=2027-03-01&returnDate=2027-03-08&adults=2&children=1&infants=1&minPrice=10000&sortBy=duration&sortOrder=asc",
   });
 });
 
@@ -189,4 +199,94 @@ test("applying a price filter keeps every search criterion and the sort", () => 
     sortBy: "duration",
     sortOrder: "asc",
   });
+});
+
+const ret = (id: string, number: string) => flight(id, number, DXB, CAI);
+const linkParams = (link: HTMLElement) => Object.fromEntries(new URL(link.getAttribute("href")!, "http://x").searchParams);
+
+// source: Excel GEN-05 (Mandatory row 89) "paginate every list longer than 10 rows (page size 10)"; Q28 UI lists
+// paginate; FLT-12 (a) "returning outbound and return options". The URL parameter name returnPage is not in source (Q0).
+test("a round trip pages each list on its own: the return pager is under the return list", () => {
+  const threeOut = [flight("o1", "DA101"), flight("o2", "DA103"), flight("o3", "DA105")];
+  const tenBack = Array.from({ length: 10 }, (_, i) => ret(`r${i}`, `DA${200 + i}`));
+  render(
+    <FlightResults
+      criteria={roundTrip}
+      {...state(roundTrip)}
+      result={{ outbound: page(threeOut), return: page(tenBack, { total: 12, totalPages: 2 }) }}
+    />,
+  );
+
+  const outbound = screen.getByRole("region", { name: "Outbound" });
+  const back = screen.getByRole("region", { name: "Return" });
+  expect(within(outbound).queryByRole("navigation")).toBeNull();
+  expect(linkParams(within(back).getByRole("link", { name: "2" }))).toEqual({
+    tripType: "round_trip",
+    origin: "CAI",
+    destination: "DXB",
+    departureDate: "2027-03-01",
+    returnDate: "2027-03-08",
+    adults: "2",
+    children: "1",
+    infants: "1",
+    minPrice: "10000",
+    sortBy: "duration",
+    sortOrder: "asc",
+    returnPage: "2",
+  });
+});
+
+// source: Excel GEN-05 page size 10; GEN-14 "without losing unrelated data" (paging one list keeps the other list's page)
+test("paging the outbound list keeps the page of the return list", () => {
+  const tenOut = Array.from({ length: 10 }, (_, i) => flight(`o${i}`, `DA${100 + i}`));
+  render(
+    <FlightResults
+      criteria={roundTrip}
+      {...state(roundTrip)}
+      result={{ outbound: page(tenOut, { total: 15, totalPages: 2 }), return: page([ret("r9", "DA299")], { page: 2, total: 11, totalPages: 2 }) }}
+    />,
+  );
+
+  const outboundPager = within(screen.getByRole("region", { name: "Outbound" })).getByRole("navigation");
+  const { page: outboundPage, returnPage } = linkParams(within(outboundPager).getByRole("link", { name: "2" }));
+  expect([outboundPage, returnPage]).toEqual(["2", "2"]);
+  const returnPager = within(screen.getByRole("region", { name: "Return" })).getByRole("navigation");
+  const back = linkParams(within(returnPager).getByRole("link", { name: "1" }));
+  expect([back.page, back.returnPage]).toEqual([undefined, undefined]);
+});
+
+// source: Excel GEN-14 (Mandatory row 102) "return to previous pages ... without losing unrelated data"; FLT-17 details page.
+// The P-12 query rides along as search= (name not in source, Q0), so P-13's back link returns to the same results.
+test("View details carries the current search, filter, sort and page", () => {
+  render(<FlightResults criteria={oneWay} {...state(oneWay)} result={page([flight("f1", "DA101")], { page: 2, total: 11, totalPages: 2 })} />);
+
+  const url = new URL(screen.getByRole("link", { name: "View details" }).getAttribute("href")!, "http://x");
+  expect(url.pathname).toBe("/flights/f1");
+  expect(url.searchParams.get("search")).toBe(
+    "tripType=one_way&origin=CAI&destination=DXB&departureDate=2027-03-01&adults=2&children=1&infants=1&minPrice=10000&sortBy=duration&sortOrder=asc&page=2",
+  );
+});
+
+// source: Excel GEN-14 (same as above), round trip lists (FLT-12 (a)) keep both pages
+test("View details in a round trip carries both list pages", () => {
+  render(
+    <FlightResults
+      criteria={roundTrip}
+      {...state(roundTrip)}
+      result={{ outbound: page([flight("o1", "DA101")]), return: page([ret("r1", "DA201")], { page: 2, total: 11, totalPages: 2 }) }}
+    />,
+  );
+
+  const link = within(screen.getByRole("region", { name: "Outbound" })).getByRole("link", { name: "View details" });
+  const search = new URLSearchParams(new URL(link.getAttribute("href")!, "http://x").searchParams.get("search")!);
+  expect([search.get("page"), search.get("returnPage")]).toEqual([null, "2"]);
+});
+
+// source: Excel FLT-15 "filter flight results by an inclusive minimum and maximum price"; GEN-15 "understandable labels".
+// Which price is filtered is not in source (Q0): the backend filters the cabin fare per person, while each result's
+// large price is the total for all passengers, so the filter says it is per person.
+test("the price filter says the prices are the fare per person", () => {
+  render(<FlightFilters {...state(oneWay)} currency="USD" />);
+
+  expect(within(screen.getByRole("form", { name: "Filters" }).parentElement!).getByText("Prices are the fare per person.")).toBeDefined();
 });

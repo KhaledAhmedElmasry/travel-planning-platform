@@ -5,7 +5,8 @@
 // Rendering: Dynamic SSR + Client Components. Not in .md section 9, decided by the team leader (23 Nov): per-user data read with the session cookie on every request, so it can't be cached for everyone; the multi-step form and the 10-minute hold countdown run in the browser.
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-14). Use a shell and kit components (frontend/README.md).
 // Flights come from P-12 / P-13: /flights/{id}/book?cabinClass=economy&adults=1&children=0&infants=0
-// and for a round trip also &returnFlightId=...&returnCabinClass=... (FLT-12). The flights are read with
+// and for a round trip also &returnFlightId=...&returnCabinClass=... (FLT-12), plus &search=<the P-12 query>
+// so the back links return to the same results (GEN-14). The flights are read with
 // GET /api/flights/{id} for the summary before the hold. Only travellers (role user) can book: a guest
 // is sent to log in and back (ACC-10). After the hold the page adds &bookingId=..., so a refresh goes on
 // to P-16 (it accepts the policies too) instead of holding again, like P-19.
@@ -20,6 +21,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { backendFetch } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
+import { backToSearchHref, withSearch } from "@/app/flights/(search)/search-params";
 
 export const metadata: Metadata = { title: "Book a flight", robots: { index: false } };
 
@@ -74,7 +76,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
   // A flight that departed or was cancelled, or a sold-out cabin, cannot be booked (FLT-22).
   const blocked = flights.find((f, i) => !f.bookable || !f.cabins.some((c) => c.cabinClass === cabins[i] && !c.soldOut));
-  const detailsHref = `/flights/${outbound.id}`;
+  // GEN-14: P-12/P-13 pass their search as `search`; the back links return to the same results.
+  const search = first(query.search);
+  const detailsHref = withSearch(`/flights/${outbound.id}`, search);
+  const searchHref = backToSearchHref(search);
   const route = `${outbound.departureAirport.iataCode} to ${outbound.arrivalAirport.iataCode}${back ? " and back" : ""}`;
 
   return (
@@ -92,12 +97,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             description="Go back and pick another flight or cabin."
             action={
               <Button asChild>
-                <Link href="/flights">Search flights</Link>
+                <Link href={searchHref}>Search flights</Link>
               </Button>
             }
           />
         ) : (
-          <FlightBookingSummary flights={flights} cabins={cabins} counts={counts} searchHref="/flights" />
+          <FlightBookingSummary flights={flights} cabins={cabins} counts={counts} searchHref={searchHref} />
         )}
       </div>
     </AppShell>

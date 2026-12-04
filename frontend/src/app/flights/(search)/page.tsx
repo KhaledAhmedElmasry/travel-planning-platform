@@ -11,7 +11,9 @@
 import type { Metadata } from "next";
 import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
-import type { Airport } from "@/components/app/search/flight-search-form";
+import type { SearchFilters } from "@/components/app/search/filter-panel";
+import type { Airport, FlightSearchParams } from "@/components/app/search/flight-search-form";
+import type { SortValue } from "@/components/app/search/sort-select";
 import { PublicShell } from "@/components/layout/public-shell";
 import { allPages } from "@/lib/all-pages";
 import { backendFetch, backendJson } from "@/lib/server/backend";
@@ -29,6 +31,7 @@ export const metadata: Metadata = {
 };
 
 type Paginated<T> = { items: T[]; totalPages: number };
+type SearchState = { filters: SearchFilters; sort?: SortValue };
 
 /** The search, or the backend's 400 message for criteria it rejects (e.g. an airport not in the list). */
 async function search(query: string): Promise<{ result?: FlightSearchResult; error?: string }> {
@@ -41,12 +44,25 @@ async function search(query: string): Promise<{ result?: FlightSearchResult; err
   throw new Error(`GET /api/flights/search failed with ${res.status}`);
 }
 
+/**
+ * GEN-05: a round trip pages its two lists on their own. The backend takes one page for both lists, so
+ * when the return list is on another page it is read from a second search with that page.
+ */
+async function searchPages(criteria: FlightSearchParams, state: SearchState, page: number, returnPage = page) {
+  const first = search(searchQuery(criteria, state.filters, state.sort, page));
+  if (returnPage === page) return first;
+  const [outbound, back] = await Promise.all([first, search(searchQuery(criteria, state.filters, state.sort, returnPage))]);
+  if (!outbound.result || !back.result) return outbound.result ? back : outbound;
+  if (!("outbound" in outbound.result) || !("outbound" in back.result)) return outbound;
+  return { result: { outbound: outbound.result.outbound, return: back.result.return } };
+}
+
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { criteria, initial, filters, sort, page } = parseFlightSearch(await searchParams);
+  const { criteria, initial, filters, sort, page, returnPage } = parseFlightSearch(await searchParams);
   const [user, airports, found] = await Promise.all([
     getSessionUser(),
     allPages((p) => backendJson<Paginated<Airport>>(`/api/airports?page=${p}`)),
-    criteria ? search(searchQuery(criteria, filters, sort, page)) : Promise.resolve(undefined),
+    criteria ? searchPages(criteria, { filters, sort }, page, returnPage) : Promise.resolve(undefined),
   ]);
   const unread = user ? await getUnreadCount() : 0;
   const result = found?.result;

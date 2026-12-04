@@ -71,6 +71,13 @@ export function formatDate(iso: string, timeZone?: string): string {
   }).format(new Date(iso));
 }
 
+/** Flight duration, one format on every page (GEN-17): 215 -> "3h 35m", 180 -> "3h", 45 -> "45m". */
+export function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`;
+}
+
 /** 754 seconds -> "12:34" (hold countdown). */
 export function formatCountdown(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
