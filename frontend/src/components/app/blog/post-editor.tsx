@@ -55,6 +55,8 @@ export type EditablePost = {
   tags: string[];
   images: { id: string; url: string }[];
   status: "draft" | "published";
+  /** The attached itinerary (BLG-13): null when none; left out when not known. */
+  itineraryId?: string | null;
 };
 
 type PostStatus = EditablePost["status"];
@@ -112,7 +114,11 @@ export function PostEditor({ post, itineraries, itineraryId, navigate }: PostEdi
   const router = useRouter();
   const go = navigate ?? ((path: string) => router.push(path));
   const editing = post !== undefined;
-  const noChange = editing ? KEEP_ITINERARY : NO_ITINERARY;
+  // Edit: the picker starts on the attached itinerary (or "No itinerary"); "Keep the current itinerary" only
+  // when the attached one is not known or not in the author's list, so it can't be named.
+  const attached = post?.itineraryId;
+  const known = attached === null || (attached !== undefined && itineraries?.some((it) => it.id === attached));
+  const noChange = !editing ? NO_ITINERARY : known ? (attached ?? NO_ITINERARY) : KEEP_ITINERARY;
 
   const [title, setTitle] = useState(post?.title ?? "");
   const [body, setBody] = useState(post?.body ?? "");
@@ -306,7 +312,7 @@ export function PostEditor({ post, itineraries, itineraryId, navigate }: PostEdi
           itineraries={itineraries}
           value={itinerary}
           onChange={setItinerary}
-          keepOption={editing}
+          keepOption={noChange === KEEP_ITINERARY}
           error={errors.itineraryId}
           disabled={busy}
         />

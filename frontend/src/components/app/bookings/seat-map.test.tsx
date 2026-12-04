@@ -118,6 +118,17 @@ test("a seat taken in the meantime shows the backend's message", async () => {
   expect(router.refresh).not.toHaveBeenCalled();
 });
 
+// source: Excel GEN-16 - error states with understandable messages; the text is not in source (Q0)
+test("a seat that cannot be saved because the server is unreachable shows an error", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  render(<SeatMap booking={booking} map={map} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Seat 1C, available" }));
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't save the seat. Try again."));
+  expect(router.refresh).not.toHaveBeenCalled();
+});
+
 // source: openapi SeatMap segments (outbound, then return); seat body segment outbound | return
 test("a round trip has a map for each flight; the return map saves the return seat", async () => {
   const fetchMock = vi.fn().mockResolvedValue(json(200, { id: "fb1", seatAssignments: [] }));

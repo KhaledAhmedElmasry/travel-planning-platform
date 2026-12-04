@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { formatDuration } from "@/lib/format";
 
 type FlightAirport = { iataCode: string; name: string; cityId: string; countryCode: string; timeZone: string };
 
@@ -60,13 +61,6 @@ type FlightDetailsPanelProps = {
   bookHref?: (cabinClass: CabinClass) => string;
 };
 
-/** 215 -> "3h 35m" */
-function duration(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`;
-}
-
 export function FlightDetailsPanel({ flight, bookHref }: FlightDetailsPanelProps) {
   const { departureAirport: from, arrivalAirport: to, currency } = flight;
   const bags = flight.extraBaggage;
@@ -93,7 +87,7 @@ export function FlightDetailsPanel({ flight, bookHref }: FlightDetailsPanelProps
             <LocalTime iso={flight.departureAt} timeZone={from.timeZone} airport={from.iataCode} showDate />
             <div className="flex flex-col items-center text-sm text-muted-foreground">
               <ArrowRightIcon className="size-4" aria-hidden="true" />
-              <span>{duration(flight.durationMinutes)}</span>
+              <span>{formatDuration(flight.durationMinutes)}</span>
             </div>
             <LocalTime iso={flight.arrivalAt} timeZone={to.timeZone} airport={to.iataCode} showDate align="end" />
           </div>

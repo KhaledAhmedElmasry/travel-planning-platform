@@ -92,3 +92,9 @@ test("Owner texts kept: no tiers and no extra bags", () => {
   expect(screen.getByText("No refund on cancellation.")).toBeTruthy();
   expect(screen.getByText("This airline does not sell extra bags on this flight.")).toBeTruthy();
 });
+
+test("FLT-17: shows the duration in the same format as the search results", () => {
+  // source: Excel FLT-17 "duration"; GEN-17 consistent styling; format not in source (Q0), same as P-12
+  render(<FlightDetailsPanel flight={flight({ durationMinutes: 180 })} bookHref={bookHref} />);
+  expect(screen.getByText("3h")).toBeDefined();
+});

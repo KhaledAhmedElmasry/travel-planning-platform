@@ -10,10 +10,14 @@ const STATIC = ["/", "/flights", "/hotels", "/itineraries", "/blog", "/login", "
   (path) => `http://localhost:3001${path === "/" ? "" : path}`,
 );
 
-function backend(pages: Record<number, { items: { id: string }[]; totalPages: number }>) {
+type ListPage = { items: object[]; totalPages: number };
+
+// Answers GET /api/itineraries/public/search with `pages` and GET /api/posts with `posts` (404 for any other page).
+function backend(pages: Record<number, ListPage>, posts: Record<number, ListPage> = {}) {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
-    const page = Number(new URL(url).searchParams.get("page"));
-    const body = pages[page];
+    const { pathname, searchParams } = new URL(url);
+    const page = Number(searchParams.get("page"));
+    const body = pathname === "/api/posts" ? posts[page] : pages[page];
     return body ? new Response(JSON.stringify(body)) : new Response("", { status: 404 });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -52,4 +56,32 @@ test("adds every public itinerary from all pages of GET /api/itineraries/public/
 test("still returns the static pages when the backend is not reachable", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("ECONNREFUSED"))));
   expect((await sitemap()).map((e) => e.url)).toEqual(STATIC);
+});
+
+// source: description line 603 (C18) "Public pages should include appropriate metadata for SEO where applicable";
+// section 9 lines 582 + 584: "Published Blog Post" and "Public Author Page" are ISR / Static public pages; finding
+// F-fe-shell-auth-5 (the sitemap left them out). Listing them from GET /api/posts (published posts of active
+// authors, 10 per page, GEN-05), each author once: not in source (Q0).
+test("adds every published post and each of their authors once, from all pages of GET /api/posts", async () => {
+  const fetchMock = backend(
+    { 1: { items: [{ id: "i1" }], totalPages: 1 } },
+    {
+      1: { items: [{ id: "p1", author: { id: "u1", name: "Omar Ali" } }, { id: "p2", author: { id: "u2", name: "Mona Adel" } }], totalPages: 2 },
+      2: { items: [{ id: "p3", author: { id: "u1", name: "Omar Ali" } }], totalPages: 2 },
+    },
+  );
+  const urls = (await sitemap()).map((e) => e.url);
+  expect(urls).toEqual([
+    ...STATIC,
+    "http://localhost:3001/itineraries/i1",
+    "http://localhost:3001/blog/p1",
+    "http://localhost:3001/blog/p2",
+    "http://localhost:3001/blog/p3",
+    "http://localhost:3001/authors/u1",
+    "http://localhost:3001/authors/u2",
+  ]);
+  const postCalls = fetchMock.mock.calls.filter(([url]) => new URL(url).pathname === "/api/posts");
+  expect(postCalls.map(([url]) => new URL(url).search)).toEqual(["?page=1", "?page=2"]);
+  // Public data only: no cookies, cached like the ISR pages.
+  expect(postCalls[0][1]).toEqual({ next: { revalidate: 60 } });
 });

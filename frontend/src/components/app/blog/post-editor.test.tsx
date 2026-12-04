@@ -476,3 +476,65 @@ test("the preselected itinerary can be cleared, and then nothing is attached", a
   await saved();
   expect(net.keys()).toEqual(["POST /api/posts"]);
 });
+
+// ---- the attached itinerary of an existing post (F-fe-blog-1) ----
+
+const optionNames = async () => {
+  fireEvent.keyDown(itinerarySelect(), { key: "Enter" });
+  return (await screen.findAllByRole("option")).map((o) => o.textContent);
+};
+
+// source: Bonus BLG-13 "The system shall allow an author to attach an itinerary to a post."; audit F-fe-blog-1
+// (GET /api/posts/{id} returns itineraryId, the edit page must show the attached one)
+test("editing a post shows its attached itinerary in the picker", async () => {
+  stubFetch();
+  editPost({ itineraryId: "it1" });
+  expect(itinerarySelect().textContent).toContain("Nile trip");
+});
+
+// source: Bonus BLG-13; user decision 29 Nov (#362): an existing post keeps its itinerary unless another choice is made
+test("saving a post with its attached itinerary unchanged sends no itinerary request", async () => {
+  const net = stubFetch();
+  editPost({ itineraryId: "it1" });
+  saveDraft();
+  await saved();
+  expect(net.keys()).toEqual(["PATCH /api/posts/p1"]);
+});
+
+// source: Bonus BLG-13; user decision 29 Nov (#362): detach (openapi: itineraryId null detaches)
+test("the attached itinerary shown in the picker can be detached", async () => {
+  const net = stubFetch();
+  editPost({ itineraryId: "it1" });
+  await pick(/^no itinerary$/i);
+  saveDraft();
+  await saved();
+  expect(net.bodyOf("PATCH /api/posts/p1/itinerary")).toEqual({ itineraryId: null });
+});
+
+// source: Bonus BLG-13 "attach an itinerary to a post"
+test("a post without an itinerary shows No itinerary, and choosing one attaches it", async () => {
+  const net = stubFetch();
+  editPost({ itineraryId: null });
+  expect(itinerarySelect().textContent).toBe("No itinerary");
+  await pick(/nile trip/i);
+  saveDraft();
+  await saved();
+  expect(net.bodyOf("PATCH /api/posts/p1/itinerary")).toEqual({ itineraryId: "it1" });
+});
+
+// source: not in source (Q0): when the attachment is known and shown, "Keep the current itinerary" is not offered
+test.each(["it1", null])("with the attachment known (%s), the picker offers no 'Keep' choice", async (itineraryId) => {
+  stubFetch();
+  editPost({ itineraryId });
+  expect(await optionNames()).toEqual(["No itinerary", expect.stringMatching(/^Nile trip · /)]);
+});
+
+// source: not in source (Q0): an attached itinerary that is not in the author's list (it can't be named) keeps "Keep"
+test("an attached itinerary missing from the author's list is kept and sends no itinerary request", async () => {
+  const net = stubFetch();
+  editPost({ itineraryId: "gone" });
+  expect(itinerarySelect().textContent).toBe("Keep the current itinerary");
+  saveDraft();
+  await saved();
+  expect(net.keys()).toEqual(["PATCH /api/posts/p1"]);
+});

@@ -19,7 +19,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
-const itineraryDays = vi.hoisted(() => vi.fn<(props: { convertedGroups?: unknown }) => null>(() => null));
+const itineraryDays = vi.hoisted(() => vi.fn<(props: { convertedGroups?: unknown; countryNames?: unknown }) => null>(() => null));
 vi.mock("./itinerary-days", () => ({ ItineraryDays: itineraryDays }));
 vi.mock("@/components/app/itineraries/find-flights-panel", () => ({ FindFlightsPanel: () => null }));
 vi.mock("@/components/app/itineraries/export-pdf-button", () => ({ ExportPdfButton: () => <button type="button">Export PDF</button> }));
@@ -147,6 +147,25 @@ test("the days list gets the converted city-group subtotals of the budget summar
 
   expect(itineraryDays).toHaveBeenCalledTimes(1);
   expect(itineraryDays.mock.calls[0][0].convertedGroups).toEqual(converted);
+});
+
+// source: Mock Data UPDATED Countries.csv rows 2-3 "EG, Egypt", "AE, United Arab Emirates" (GET /api/countries);
+// Q0 answer (consistent): the hotels found per city group (ITN-25) use the platform's country names (F-fe-itineraries-6)
+test("the days list gets the platform's country names", async () => {
+  requireUser.mockResolvedValue(USER);
+  getUnreadCount.mockResolvedValue(0);
+  backendFetch.mockResolvedValue(json(details("665f1c2a9b1e8a00123400a1"), 200));
+  const list = (items: unknown[]) => ({ items, page: 1, pageSize: 10, total: items.length, totalPages: 1 });
+  backendJson.mockImplementation(async (path: string) => {
+    if (path.startsWith("/api/countries")) return list([{ code: "EG", name: "Egypt" }, { code: "AE", name: "United Arab Emirates" }]);
+    if (path.startsWith("/api/cities")) return list([{ cityId: "cairo", name: "Cairo" }]);
+    if (path.startsWith("/api/currencies")) return list([{ code: "EGP", name: "Egyptian pound" }]);
+    return list([]);
+  });
+  render(await resolve(await open("665f1c2a9b1e8a00123400a1")));
+
+  expect(itineraryDays).toHaveBeenCalledTimes(1);
+  expect(itineraryDays.mock.calls[0][0].countryNames).toEqual({ EG: "Egypt", AE: "United Arab Emirates" });
 });
 
 // source: Excel ITN-03 "open any itinerary to view its full details". How fast is not in source (Q0); the e2e

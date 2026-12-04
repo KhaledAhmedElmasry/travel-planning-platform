@@ -1,7 +1,7 @@
 // P-12 Flight search: the search criteria in the URL and the query sent to GET /api/flights/search.
 // Parameter names and defaults: docs/api/openapi.yaml, GET /api/flights/search.
 import { expect, test } from "vitest";
-import { parseFlightSearch, searchQuery } from "./search-params";
+import { pageQuery, parseFlightSearch, searchQuery } from "./search-params";
 
 const params = (query: string) => Object.fromEntries(new URLSearchParams(query));
 
@@ -124,4 +124,28 @@ test("a written query is read back as the same search", () => {
   const back = parseFlightSearch(params(searchQuery(criteria, { maxPrice: 90000 }, { sortBy: "price", sortOrder: "desc" }, 4)));
 
   expect(back).toEqual({ criteria, initial: criteria, filters: { maxPrice: 90000 }, sort: { sortBy: "price", sortOrder: "desc" }, page: 4 });
+});
+
+// source: Excel GEN-05 "paginate every list longer than 10 rows"; FLT-12 (a) outbound and return options, each list
+// paged on its own. The parameter name returnPage and its default 1 are not in source (Q0).
+test.each([
+  ["returnPage=3", 3],
+  ["", 1],
+  ["returnPage=0", 1],
+])("a round trip reads the return list's page from the URL (%s -> %i)", (extra, returnPage) => {
+  const search = parseFlightSearch(params(`tripType=round_trip&origin=CAI&destination=DXB&departureDate=2027-03-01&returnDate=2027-03-08&${extra}`));
+  expect(search.returnPage).toBe(returnPage);
+});
+
+// source: Excel GEN-05; a one-way search has one list (not in source (Q0): returnPage ignored)
+test("a one-way search has no return page", () => {
+  expect(parseFlightSearch(params("origin=CAI&destination=DXB&departureDate=2027-03-01&returnPage=3")).returnPage).toBeUndefined();
+});
+
+// source: Excel GEN-05 + FLT-15 "preserving the other search criteria" (Q0: returnPage left out on page 1, like page)
+test("the page URL adds the return page of a round trip after the search query, and leaves page 1 out", () => {
+  const roundTrip = { tripType: "round_trip" as const, origin: "CAI", destination: "DXB", departureDate: "2027-03-01", returnDate: "2027-03-08", adults: 1, children: 0, infants: 0 };
+  expect(params(pageQuery(roundTrip, {}, undefined, 2, 3))).toEqual({ ...params(searchQuery(roundTrip, {}, undefined, 2)), returnPage: "3" });
+  expect(params(pageQuery(roundTrip, {}, undefined, 2, 1)).returnPage).toBeUndefined();
+  expect(params(pageQuery({ ...roundTrip, tripType: "one_way" }, {}, undefined, 1, 3)).returnPage).toBeUndefined();
 });

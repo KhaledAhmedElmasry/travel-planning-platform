@@ -64,7 +64,7 @@ function FlightSeats({ booking, flight }: { booking: SeatBooking; flight: SeatMa
       toast.success(`Seat ${seatNumber} saved for ${name}`);
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message);
+      toast.error(err instanceof ApiError ? err.message : "We couldn't save the seat. Try again.");
     } finally {
       setBusy(false);
     }

@@ -1,7 +1,7 @@
 // lib/format.ts: amountToCents, the amount a moderator types -> integer cents (PAY-04).
 // Shared by the room form (HTL-03, HTL-05), the cabins editor (FLT-04, FLT-05) and the baggage policy form (FLT-08).
 import { describe, expect, test } from "vitest";
-import { amountToCents } from "./format";
+import { amountToCents, formatDuration } from "./format";
 
 describe("amountToCents", () => {
   // source: Khaled decision 29 Nov "No raw cents anywhere" (the moderator types the amount, it is sent as integer cents);
@@ -38,4 +38,19 @@ describe("amountToCents", () => {
       expect(amountToCents(text)).toBeNull();
     },
   );
+});
+
+describe("formatDuration", () => {
+  // source: Excel GEN-17 (Mandatory row 105) consistent component styling on every page; FLT-17 "duration";
+  // the format itself is not in source (Q0): hours and minutes, a zero part left out
+  test.each([
+    [215, "3h 35m"],
+    [180, "3h"],
+    [61, "1h 1m"],
+    [60, "1h"],
+    [59, "59m"],
+    [1, "1m"],
+  ])("%i minutes -> %s", (minutes, text) => {
+    expect(formatDuration(minutes)).toBe(text);
+  });
 });
