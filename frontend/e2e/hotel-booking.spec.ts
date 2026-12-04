@@ -3,6 +3,7 @@
 // and project; it expires by itself after 10 minutes, HTL-18). Needs the demo data (npm run seed:demo).
 // The room and dates are looked up first, so a room still held by an earlier run is never picked.
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { inBatches } from "./support/batches";
 import { loginAsDemo } from "./support/login";
 
 type Room = { id: string; roomNumber: string; maxOccupancy: number; pricePerNight: number; nights: number; totalPrice: number };
@@ -27,9 +28,9 @@ async function stayAt(request: APIRequestContext, start: number) {
  *  file scan from day 7 forward, hotel-search.spec.ts from day 1). */
 async function freeStay(request: APIRequestContext, count: number, latest = false) {
   const starts = Array.from({ length: 57 }, (_, i) => 7 + 2 * i); // day 7 to day 119
-  // From the end most stays are past the bookable range, so they are all looked up at once (hotel-search.spec.ts
+  // From the end most stays are past the bookable range, so they are looked up 10 at a time (hotel-search.spec.ts
   // does the same); from the start the first stays usually match, so one at a time.
-  const stays = latest ? (await Promise.all(starts.map((s) => stayAt(request, s)))).reverse() : null;
+  const stays = latest ? (await inBatches(starts, 10, (s) => stayAt(request, s))).reverse() : null;
   for (const [i, start] of starts.entries()) {
     const stay = stays ? stays[i] : await stayAt(request, start);
     if (stay.rooms.length >= count) return { ...stay, rooms: stay.rooms.slice(0, count) };
