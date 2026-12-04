@@ -9,6 +9,8 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const airlineIsActive = vi.hoisted(() => vi.fn<(airlineId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
 import { PageHeader } from "@/components/app/page-header";
@@ -19,6 +21,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  airlineIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Air Mod", email: "mod@x.io", role: "airline_moderator", airlineId: "a1", mustChangePassword: false };
@@ -140,4 +143,14 @@ test("the Flights page header has a Create flight link to the new flight form", 
   if (!header) throw new Error("no page header");
   render(header);
   expect(screen.getByRole("link", { name: "Create flight" }).getAttribute("href")).toBe("/airline/flights/new");
+});
+
+// source: Excel ACC-15 "deactivate ... an airline"; Q0 (one behavior on every airline page, F-fe-airline-2); Khaled
+// decision 2026-12-04 "Block all pages, but keep reservations" (only the bookings page P-39 stays open)
+test("a deactivated airline sees the deactivated message instead of its flights", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  await renderPage({}, { items: [flight("1", "scheduled")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
+  expect(screen.queryByRole("heading", { level: 2, name: "Your airline is deactivated" })).not.toBeNull();
+  expect(screen.queryByRole("table")).toBeNull();
 });

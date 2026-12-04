@@ -10,11 +10,13 @@ import { Suspense } from "react";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
+import { AirlineDeactivated } from "@/components/app/airline/airline-deactivated";
 import { FlightForm, type FlightFormAirport } from "@/components/app/airline/flight-form";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { allPages } from "@/lib/all-pages";
+import { airlineIsActive } from "@/lib/server/airline-status";
 import { backendFetch } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
@@ -49,7 +51,10 @@ function AirportLoadError() {
   );
 }
 
-async function AirportForm() {
+async function AirportForm({ airlineId }: { airlineId: string }) {
+  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2).
+  if (!(await airlineIsActive(airlineId))) return <AirlineDeactivated />;
+
   let airports: FlightFormAirport[];
   try {
     airports = await allPages(async (page) => {
@@ -94,7 +99,7 @@ export default async function Page() {
         <ErrorState message="This airline moderator account is not linked to an airline. Contact your administrator to correct the account." />
       ) : (
         <Suspense fallback={<AirportsLoading />}>
-          <AirportForm />
+          <AirportForm airlineId={user.airlineId} />
         </Suspense>
       )}
     </DashboardShell>

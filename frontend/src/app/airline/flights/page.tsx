@@ -7,6 +7,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AirlineDeactivated } from "@/components/app/airline/airline-deactivated";
 import { DataTable } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { airlineIsActive } from "@/lib/server/airline-status";
 import { backendJson } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
@@ -141,11 +143,13 @@ async function FlightsTable({ airlineId, filters }: { airlineId: string; filters
   if (filters.from) query.set("from", filters.from);
   if (filters.to) query.set("to", filters.to);
 
+  let active: boolean;
   let data: AirlineFlightList | null;
   try {
-    data = await backendJson<AirlineFlightList>(
-      `/api/airlines/${encodeURIComponent(airlineId)}/flights?${query.toString()}`,
-    );
+    [active, data] = await Promise.all([
+      airlineIsActive(airlineId),
+      backendJson<AirlineFlightList>(`/api/airlines/${encodeURIComponent(airlineId)}/flights?${query.toString()}`),
+    ]);
   } catch {
     return (
       <FlightLoadError
@@ -154,6 +158,9 @@ async function FlightsTable({ airlineId, filters }: { airlineId: string; filters
       />
     );
   }
+
+  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2).
+  if (!active) return <AirlineDeactivated />;
 
   if (!data) {
     return (

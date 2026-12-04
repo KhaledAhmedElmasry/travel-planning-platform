@@ -8,6 +8,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AirlineDeactivated } from "@/components/app/airline/airline-deactivated";
 import { CabinsEditor, CancelFlightControl, type FlightCabin } from "@/components/app/airline/cabins-editor";
 import { FlightForm, type FlightFormAirport } from "@/components/app/airline/flight-form";
 import { LocalTime } from "@/components/app/local-time";
@@ -16,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/app/status-badge";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { allPages } from "@/lib/all-pages";
+import { airlineIsActive } from "@/lib/server/airline-status";
 import { backendFetch } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 import { Button } from "@/components/ui/button";
@@ -210,6 +212,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const user = await requireUser(["airline_moderator"]);
   const unread = await getUnreadCount();
   const { id } = await params;
+  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2). Asked first,
+  // because the flight's GET answers 404 for a deactivated airline.
+  if (user.airlineId && !(await airlineIsActive(user.airlineId))) {
+    return (
+      <DashboardShell user={user} unreadNotifications={unread}>
+        <PageHeader title="Manage flight" back={{ href: "/airline/flights", label: "All flights" }} />
+        <AirlineDeactivated />
+      </DashboardShell>
+    );
+  }
   // Before the Suspense boundary, so notFound() answers HTTP 404; the airports still load behind the skeleton.
   const loaded = user.airlineId ? await loadFlight(id, user.airlineId) : null;
 

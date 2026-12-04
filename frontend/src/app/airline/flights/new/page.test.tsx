@@ -9,6 +9,8 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendFetch }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const airlineIsActive = vi.hoisted(() => vi.fn<(airlineId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 
@@ -26,6 +28,7 @@ afterEach(() => {
   backendFetch.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  airlineIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Airline Mod", email: "mod@x.io", role: "airline_moderator", airlineId: "a1", mustChangePassword: false };
@@ -136,4 +139,15 @@ test("the page is titled Create flight and leads back to all flights", async () 
 // source: spec section 1 (dashboards are not indexed)
 test("search engines do not index the page", () => {
   expect(metadata).toEqual({ title: "Create flight", robots: { index: false } });
+});
+
+// source: Excel ACC-15 "deactivate ... an airline"; Q0 (one behavior on every airline page, F-fe-airline-2); Khaled
+// decision 2026-12-04 "Block all pages, but keep reservations" (only the bookings page P-39 stays open)
+test("a deactivated airline sees the deactivated message instead of the form", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  answerPages([["CAI", "DXB"]]);
+  await showLoaded();
+  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
+  expect(screen.queryByRole("heading", { level: 2, name: "Your airline is deactivated" })).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Create flight" })).toBeNull();
 });

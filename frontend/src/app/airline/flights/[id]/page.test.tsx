@@ -10,6 +10,8 @@ const getUnreadCount = vi.hoisted(() => vi.fn());
 const notFound = vi.hoisted(() => vi.fn(() => { throw new Error("NEXT_NOT_FOUND"); }));
 vi.mock("@/lib/server/backend", () => ({ backendFetch }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const airlineIsActive = vi.hoisted(() => vi.fn<(airlineId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), notFound }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -32,6 +34,7 @@ afterEach(() => {
   requireUser.mockReset();
   getUnreadCount.mockReset();
   notFound.mockClear();
+  airlineIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Airline Mod", email: "mod@x.io", role: "airline_moderator", airlineId: "a1", mustChangePassword: false };
@@ -262,4 +265,18 @@ test.each([["scheduled"], ["departed"]])("a %s flight's page links to its bookin
   });
   await showLoaded();
   expect(screen.getByRole("link", { name: "View bookings" }).getAttribute("href")).toBe("/airline/flights/f1/bookings");
+});
+
+// source: Excel ACC-15 "deactivate ... an airline"; Q0 (one behavior on every airline page, F-fe-airline-2); Khaled
+// decision 2026-12-04 "Block all pages, but keep reservations" (only the bookings page P-39 stays open)
+// The flight's GET answers 404 for a deactivated airline, so the page asks first and shows the message, not a 404.
+test("a deactivated airline sees the deactivated message, not the not found page", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  backend({ details: json({ statusCode: 404, message: "Flight not found." }, 404) });
+  await showLoaded();
+  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
+  expect(notFound).not.toHaveBeenCalled();
+  expect(screen.queryByRole("heading", { level: 2, name: "Your airline is deactivated" })).not.toBeNull();
+  expect(button("Save flight changes")).toBeNull();
+  expect(button("Cancel flight")).toBeNull();
 });
