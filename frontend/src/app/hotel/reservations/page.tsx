@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDay } from "@/lib/dates";
 import { backendJson } from "@/lib/server/backend";
+import { hotelIsActive } from "@/lib/server/hotel-status";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 import type { Reservation } from "../hotel-overview";
 
@@ -37,11 +38,13 @@ type ReservationPage = {
 };
 
 async function ReservationsList({ hotelId, page }: { hotelId: string; page: number }) {
-  // A deactivated hotel keeps this page (Khaled decision 2026-12-04, F-fe-hotel-dashboard-6): its moderator can
-  // still export, edit and cancel the existing reservations (ACC-15 "existing Confirmed bookings remain valid").
-  const data = await backendJson<ReservationPage>(
-    `/api/hotels/${encodeURIComponent(hotelId)}/reservations?page=${page}`,
-  );
+  // A deactivated hotel keeps this page with a notice above the list (Khaled decisions 2026-12-04,
+  // F-fe-hotel-dashboard-6): its moderator can still export, edit and cancel the existing reservations
+  // (ACC-15 "existing Confirmed bookings remain valid").
+  const [active, data] = await Promise.all([
+    hotelIsActive(hotelId),
+    backendJson<ReservationPage>(`/api/hotels/${encodeURIComponent(hotelId)}/reservations?page=${page}`),
+  ]);
   if (!data) throw new Error("Could not load the reservations of your hotel");
 
   if (data.total === 0) {
@@ -71,6 +74,11 @@ async function ReservationsList({ hotelId, page }: { hotelId: string; page: numb
 
   return (
     <div className="grid gap-4">
+      {!active && (
+        <p role="status" className="rounded-lg border border-border bg-muted px-4 py-2 text-sm">
+          Your hotel is deactivated. You can still manage its existing reservations.
+        </p>
+      )}
       <DataTable
         caption="Reservations of your hotel"
         rows={data.items}

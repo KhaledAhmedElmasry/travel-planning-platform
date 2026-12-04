@@ -214,3 +214,32 @@ test("a deactivated hotel still shows its reservations and no deactivated messag
   expect(screen.queryByText("Mona Adel")).not.toBeNull();
   expect(backendJson.mock.calls.map(([url]) => new URL(url as string, "http://x").pathname)).toEqual(["/api/hotels/h1/reservations"]);
 });
+
+const NOTICE = "Your hotel is deactivated. You can still manage its existing reservations.";
+
+// source: Khaled decision 2026-12-04 (F-fe-hotel-dashboard-6 follow-up): a deactivated hotel's P-47 shows one line
+// with this exact text above the list, which stays
+test("a deactivated hotel shows the notice above the still-present reservations list", async () => {
+  arrange({ items: [reservation("a1", "Mona Adel", "2027-03-01", "2027-03-03", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  hotelIsActive.mockResolvedValue(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
+  const notice = screen.getByRole("status");
+  expect(notice.textContent).toBe(NOTICE);
+  const table = screen.getByRole("table");
+  expect(within(table).queryByText("Mona Adel")).not.toBeNull();
+  expect(notice.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+// source: Khaled decision 2026-12-04: an active hotel shows no such notice
+test("an active hotel shows no deactivated notice", async () => {
+  arrange({ items: [reservation("a1", "Mona Adel", "2027-03-01", "2027-03-03", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
+  expect(screen.queryByText(NOTICE)).toBeNull();
+  expect(screen.queryByText("Mona Adel")).not.toBeNull();
+});
