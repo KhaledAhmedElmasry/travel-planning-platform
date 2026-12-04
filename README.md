@@ -68,7 +68,6 @@ npm run dev                  # or: npm run build && npm start
 | http://localhost:3001 | The website. Always open it here, not on :3000: the frontend forwards `/api` and `/uploads` to the backend, so the browser sees one site and the login cookies work |
 | http://localhost:3000/api/docs | Swagger UI |
 | http://localhost:3000/api/health | Health check |
-| http://localhost:3001/kit | The design-system component gallery (for developers; hidden from search engines) |
 
 ## Demo Accounts
 

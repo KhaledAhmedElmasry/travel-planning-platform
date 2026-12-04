@@ -54,7 +54,7 @@ Every page file already starts with a header comment like this. **Keep it and fo
 
 Build steps for a page:
 1. Read: the header comment, the spec section for the page id, the requirement rows, the endpoints in openapi.yaml.
-2. Look at http://localhost:3001/kit and `frontend/README.md` for the components to use.
+2. Look at `frontend/README.md` for the components to use.
 3. Look at a finished page with the same rendering strategy for the pattern (for example `src/app/login`,
    `src/app/account`, `src/app/checkout`, `src/app/notifications`, `src/app/hotel`, `src/app/page.tsx`).
 4. Write the page from kit parts: shell + `PageHeader` + kit components + layout classes.

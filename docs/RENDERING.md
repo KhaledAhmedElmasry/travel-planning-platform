@@ -39,8 +39,7 @@ by search engines (SEO metadata, sitemap). Serving the cached page is fast and s
   session cookie; the backend converts the budget to the logged-in viewer's preferred currency and the block
   shows it under the budget. A guest gets no conversion, so nothing extra is shown. The page stays ISR
   (section 9 "Public Itinerary Detail") because only this one block depends on the viewer.
-- Home page (not in section 9, team choice): the same search box, featured itineraries and destinations
-  for everyone. Featured itineraries may be up to a minute old.
+- Home page (not in section 9, team choice): the same search box for everyone.
 - `/itineraries/[id]` shows as `●` with no Revalidate value in the build table. It still uses ISR:
   `generateStaticParams` returns an empty list, so no itinerary is rendered at build time. Each one is
   rendered on its first visit, then cached for 60 s (headers below).
@@ -66,7 +65,7 @@ card data never reaches our backend (PAY-01).
 **Client Components: likes and comments (section 9).** They change on a click and only for the clicking
 user, so they run in the browser inside the ISR post page.
 
-**Static: log in, sign up, forgot / reset password, terms, kit, resume session** (not in section 9, team
+**Static: log in, sign up, forgot / reset password, terms, resume session** (not in section 9, team
 choice). They are the same for everyone and read no user data on the server. Only the form is a Client
 Component, and it submits from the browser.
 
@@ -93,7 +92,7 @@ Build symbols: `○` static, `●` static with `generateStaticParams`, `ƒ` dyna
 
 | Route | Page | State | Strategy | Why (source) | `next build` |
 |---|---|---|---|---|---|
-| `/` | Home page (guest landing) | built | ISR / Static | Team choice: same page for every visitor, fast and good for SEO; featured itineraries may be a few minutes old | ○ static, revalidate 1m |
+| `/` | Home page (guest landing) | built | ISR / Static | Team choice: same page for every visitor, fast and good for SEO | ○ static, revalidate 1m |
 | `/account` | P-05, P-06 Profile | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; the edit form and the deactivate dialog are Client Components | ƒ dynamic |
 | `/account/password` | P-03, P-04 Change password | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone (requireUser also routes forced password changes here); the form is a Client Component | ƒ dynamic |
 | `/admin` | Admin overview | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
@@ -141,7 +140,6 @@ Build symbols: `○` static, `●` static with `generateStaticParams`, `ƒ` dyna
 | `/hotels/[id]/book` | P-19 Book a hotel | stub | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; the multi-step form and the 10-minute hold countdown run in the browser | ƒ dynamic |
 | `/itineraries` | P-27 Explore itineraries | built | Dynamic SSR | §9 "Public Itinerary Search" | ƒ dynamic |
 | `/itineraries/[id]` | P-28 Public itinerary | built | ISR / Static | §9 "Public Itinerary Detail" | ● static (SSG) |
-| `/kit` | kit | built | Static | Team choice: the same demo content for everyone, built once; not linked and hidden from search | ○ static |
 | `/login` | P-02 Log in | built | Static + Client Component form | Team choice: same page for every visitor and no per-user data on the server, so it is prerendered; the form is a Client Component that submits from the browser (if it reads the URL with useSearchParams, wrap it in <Suspense>, Next.js 16 docs) | ○ static |
 | `/my/itineraries` | P-24 My itineraries | stub | Dynamic SSR | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone (private itineraries); same reason as .md section 9 "Private Itinerary Detail" | ○ static |
 | `/my/itineraries/[id]` | P-25, P-26 Itinerary editor | stub | Dynamic SSR + Client Components | §9 "Private Itinerary Detail" + "Itinerary Editor" | ƒ dynamic |
