@@ -161,6 +161,7 @@ test("an unknown hotel id answers 404 with the not-found page", async ({ page })
 
 // source: Excel ACC-11 - unknown resources are rejected with 404; team leader 1 Dec: a malformed id (the backend
 // answers 400 for it) shows the not-found page, not the error page
+// The backend's 400 for a malformed id: not in source (Q0), the same on every id route (openapi Id parameter).
 test("a malformed hotel id answers 404 with the not-found page", async ({ page }) => {
   expect((await page.request.get("/api/hotels/not-a-hotel")).status()).toBe(400);
   const response = await page.goto("/hotels/not-a-hotel");

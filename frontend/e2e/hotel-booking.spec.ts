@@ -93,6 +93,7 @@ test("an unknown hotel id on the booking page answers 404 with the not-found pag
 
 // source: Excel ACC-11; Khaled decision 1 Dec 2026 - a malformed id (the backend answers 400 for the id path param)
 // shows the not-found page with a real HTTP 404, not the error page
+// The backend's 400 for a malformed id: not in source (Q0), the same on every id route (openapi Id parameter).
 test("a malformed hotel id on the booking page answers 404 with the not-found page", async ({ page }) => {
   const { checkIn, checkOut, rooms } = await freeStay(page.request, 1);
   await loginAsDemo(page, "demo.user@yallaway.local");

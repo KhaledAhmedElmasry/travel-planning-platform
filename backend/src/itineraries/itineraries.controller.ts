@@ -264,12 +264,12 @@ export class ItinerariesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
   update(
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateItineraryDto,
   ): Promise<ItineraryResponse> {
     return this.refresh(
-      this.itinerariesService.update(id, user.id, dto),
+      this.itinerariesService.update(String(id), user.id, dto),
       id,
       user.id,
     );
@@ -280,11 +280,11 @@ export class ItinerariesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
   async remove(
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @CurrentUser() user: AuthUser,
   ): Promise<void> {
     await this.refresh(
-      this.itinerariesService.remove(id, user.id),
+      this.itinerariesService.remove(String(id), user.id),
       id,
       user.id,
     );
