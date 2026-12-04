@@ -48,6 +48,8 @@ import {
 import { Flight, FlightDocument, FlightStatus } from './schemas/flight.schema';
 import { ListAirlineFlightsQueryDto } from './dto/list-airline-flights-query.dto';
 import { platformCurrency } from '../payments/platform-currency';
+import type { RefundResponse } from '../payments/refunds.service';
+import { UpdateFlightBookingPassengersDto } from './dto/update-flight-booking-passengers.dto';
 
 // One cabin in a flight response (FLT-04).
 export interface CabinResponse {
@@ -245,6 +247,74 @@ export class FlightsService {
       seats: booking.seats,
       status: booking.status,
     };
+  }
+
+  // Q21: the moderator of the flight's airline cancels one booking of the flight (404/403 as the
+  // manifest). The booking rules, 100% refund and notification are in
+  // FlightBookingLifecycleService.cancelByAirline().
+  async cancelBooking(
+    user: AuthUser,
+    flightId: Types.ObjectId,
+    bookingId: Types.ObjectId,
+  ): Promise<FlightManifestItem & { refund: RefundResponse | null }> {
+    const flight = await this.findManagedFlight(user, flightId);
+    const { booking, refund } = await this.bookingLifecycle.cancelByAirline(
+      flight._id.toString(),
+      bookingId.toString(),
+    );
+    return { ...this.toManifestItem(booking, flight._id), refund };
+  }
+
+  // Q21, Q24: the moderator of the flight's airline corrects the passenger names of a booking
+  // (names only; a flight booking has no contact details). Like the moderator's cancel: only a
+  // Confirmed booking, before its first flight departs.
+  async updateBookingPassengers(
+    user: AuthUser,
+    flightId: Types.ObjectId,
+    bookingId: Types.ObjectId,
+    dto: UpdateFlightBookingPassengersDto,
+  ): Promise<FlightManifestItem> {
+    const flight = await this.findManagedFlight(user, flightId);
+    const booking = await this.bookingModel
+      .findOne({ _id: bookingId, 'segments.flightId': flight._id })
+      .exec();
+    if (!booking) {
+      throw new NotFoundException('Booking not found on this flight.');
+    }
+    if (booking.status !== BookingStatus.Confirmed) {
+      throw new ConflictException(
+        `This booking is ${booking.status}; only a confirmed booking can be edited.`,
+      );
+    }
+    if (booking.segments[0].departureAt <= new Date()) {
+      throw new ConflictException(
+        'The flight has already departed; the booking cannot be edited.',
+      );
+    }
+    const count = booking.passengers.length;
+    if (dto.passengers.length !== count) {
+      throw new BadRequestException(
+        `Send one name for each of the ${count} passengers, in the booking order.`,
+      );
+    }
+
+    const names: Record<string, string> = {};
+    dto.passengers.forEach((passenger, i) => {
+      names[`passengers.${i}.fullName`] = passenger.fullName.trim();
+    });
+    const updated = await this.bookingModel
+      .findOneAndUpdate(
+        { _id: booking._id, status: BookingStatus.Confirmed },
+        { $set: names },
+        { new: true, runValidators: true },
+      )
+      .exec();
+    if (!updated) {
+      throw new ConflictException(
+        'This booking is no longer confirmed and cannot be edited.',
+      );
+    }
+    return this.toManifestItem(updated, flight._id);
   }
 
   // FLT-29: export one row per passenger from confirmed and completed bookings (after departure

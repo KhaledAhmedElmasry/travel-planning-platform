@@ -51,6 +51,17 @@ export function flightCancelledByAirlineText(
   };
 }
 
+// Q21, PAY-03: the airline moderator cancelled this one booking (refund 100%).
+export function flightBookingCancelledByAirlineText(
+  booking: FlightBooking,
+  refund: RefundResponse | null,
+): NotificationText {
+  return {
+    title: 'Flight booking cancelled by the airline',
+    message: `The airline cancelled booking ${booking.reference} (${flightsLine(booking)}). ${refundSentence(refund)}`,
+  };
+}
+
 // FLT-06: the airline cancelled a flight while the booking was still on hold (not paid).
 export function flightHoldEndedByAirlineText(
   booking: FlightBooking,
