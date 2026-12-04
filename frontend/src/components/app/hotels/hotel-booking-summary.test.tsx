@@ -231,3 +231,47 @@ test("accepting the policies goes to the payment page of this booking", async ()
 
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/hotel/b1"));
 });
+
+// ---- Field-level guest messages (GEN-02) ----
+const describedText = (input: HTMLElement) => (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join("");
+
+// source: Excel GEN-02 (Mandatory row 86) "field-level validation messages on all forms"; HTL-16 "children (ages 0-17)";
+// message text: not in source (Q0)
+test("Continue with a child's age missing shows the message under that age field in that room", () => {
+  view();
+  const room101 = screen.getByRole("group", { name: "Room 101" });
+  fireEvent.click(within(room101).getByRole("button", { name: "More children" }));
+
+  toSummary();
+
+  expect(describedText(within(room101).getByRole("spinbutton", { name: /Child 1 age/ }))).toBe("Enter an age from 0 to 17.");
+  expect(currentStep()).toContain("Guests");
+});
+
+// source: Excel GEN-02; openapi HotelBookingRequest "every room needs at least one guest"; message text: not in source (Q0)
+test("Continue with an empty room shows the message inside that room only", () => {
+  view();
+  const room101 = screen.getByRole("group", { name: "Room 101" });
+  const room201 = screen.getByRole("group", { name: "Room 201" });
+  fireEvent.click(within(room201).getByRole("button", { name: "Fewer adults" }));
+
+  toSummary();
+
+  expect(within(room201).queryAllByRole("alert").map((a) => a.textContent)).toEqual(["This room needs at least one guest."]);
+  expect(within(room101).queryAllByRole("alert")).toEqual([]);
+});
+
+// source: Excel GEN-02; Excel HTL-16 "No room's guests may exceed its maximum occupancy" (room 101 holds 2);
+// message text: not in source (Q0)
+test("Continue with a room over its maximum occupancy shows the message inside that room", () => {
+  view();
+  const room101 = screen.getByRole("group", { name: "Room 101" });
+  fireEvent.click(within(room101).getByRole("button", { name: "More children" }));
+  fireEvent.change(within(room101).getByRole("spinbutton", { name: /Child 1 age/ }), { target: { value: "4" } });
+  fireEvent.click(within(room101).getByRole("button", { name: "More adults" }));
+
+  toSummary();
+
+  expect(within(room101).queryAllByRole("alert").map((a) => a.textContent)).toEqual(["This room holds at most 2 guests."]);
+  expect(currentStep()).toContain("Guests");
+});

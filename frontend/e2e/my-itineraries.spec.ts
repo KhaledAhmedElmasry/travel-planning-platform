@@ -92,6 +92,7 @@ test("an unknown itinerary id answers 404 with the not-found page", async ({ pag
 
 // source: Excel ACC-11; Khaled decision 1 Dec 2026 - a malformed id (the backend answers 400 for the id path param)
 // shows the not-found page with a real HTTP 404
+// The backend's 400 for a malformed id: not in source (Q0), the same on every id route (openapi Id parameter).
 test("a malformed itinerary id answers 404 with the not-found page", async ({ page }) => {
   await loginAsDemo(page, "demo.user@yallaway.local");
   expect((await page.request.get("/api/itineraries/not-an-itinerary")).status()).toBe(400);

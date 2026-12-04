@@ -13,6 +13,8 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import { Types } from 'mongoose';
 import type { Request } from 'express';
 import { CurrentUser } from '../common/decorators';
 import { BookingType } from '../common/enums';
@@ -65,9 +67,9 @@ export class PaymentsController {
   getPolicies(
     @CurrentUser() user: AuthUser,
     @Param('type', bookingTypePipe()) type: BookingType,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
   ): Promise<PoliciesResponse> {
-    return this.policiesService.getPolicies(user.id, type, id);
+    return this.policiesService.getPolicies(user.id, type, String(id));
   }
 
   // PAY-02: accept the policies; stored with a timestamp on the booking.
@@ -77,11 +79,11 @@ export class PaymentsController {
   acceptPolicies(
     @CurrentUser() user: AuthUser,
     @Param('type', bookingTypePipe()) type: BookingType,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     // Validated only (accepted must be true); the value itself is not needed.
     @Body() _dto: AcceptPoliciesDto,
   ): Promise<AcceptPoliciesResponse> {
-    return this.policiesService.acceptPolicies(user.id, type, id);
+    return this.policiesService.acceptPolicies(user.id, type, String(id));
   }
 
   // PAY-01: create a Stripe PaymentIntent for a pending_payment booking.
@@ -109,10 +111,10 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   retryPayment(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Body() dto: RetryPaymentDto,
   ): Promise<PaymentResponse> {
-    return this.paymentsService.retryPayment(user.id, id, dto ?? {});
+    return this.paymentsService.retryPayment(user.id, String(id), dto ?? {});
   }
 
   // PAY-01: payment status for the user who made it.
@@ -120,9 +122,9 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   getPayment(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
   ): Promise<PaymentResponse> {
-    return this.paymentsService.getPayment(user.id, id);
+    return this.paymentsService.getPayment(user.id, String(id));
   }
 
   // PAY-03: a refund and its status (pending, refunded, failed) for the owner of the booking.
@@ -130,9 +132,9 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   getRefund(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
   ): Promise<RefundResponse> {
-    return this.refundsService.getRefund(user.id, id);
+    return this.refundsService.getRefund(user.id, String(id));
   }
 }
 

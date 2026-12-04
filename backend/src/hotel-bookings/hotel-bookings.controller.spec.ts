@@ -1,4 +1,5 @@
 jest.mock('../common/guards/auth.guard', () => ({ JwtAuthGuard: class {} }));
+import { Types } from 'mongoose';
 import { HotelBookingsController } from './hotel-bookings.controller';
 
 // HTL-23 (with HTL-20): the reservation details include the user's own review, or null, so the
@@ -6,6 +7,8 @@ import { HotelBookingsController } from './hotel-bookings.controller';
 describe('HotelBookingsController details', () => {
   const user = { id: '665f1c2a9b1e8a0012340001', role: 'user' };
   const bookingId = '665f1c2a9b1e8a0012340003';
+  // ParseObjectIdPipe hands the controller an ObjectId.
+  const bookingParam = new Types.ObjectId(bookingId);
 
   function setup(review: unknown) {
     const booking = { _id: bookingId, hotelId: { toString: () => 'h1' } };
@@ -37,7 +40,7 @@ describe('HotelBookingsController details', () => {
     const review = { id: 'r1', rating: 5, hidden: false };
     const { controller, reviews } = setup(review);
 
-    const result = await controller.details(user as never, bookingId);
+    const result = await controller.details(user as never, bookingParam);
 
     expect(reviews.findForReservation).toHaveBeenCalledWith(bookingId, user.id);
     expect(result.review).toBe(review);
@@ -46,7 +49,7 @@ describe('HotelBookingsController details', () => {
   it('returns review null when the reservation has none', async () => {
     const { controller } = setup(null);
 
-    const result = await controller.details(user as never, bookingId);
+    const result = await controller.details(user as never, bookingParam);
 
     expect(result.review).toBeNull();
   });
@@ -55,9 +58,9 @@ describe('HotelBookingsController details', () => {
     const { controller, service, reviews } = setup(null);
     service.findOwned.mockRejectedValue(new Error('not found'));
 
-    await expect(controller.details(user as never, bookingId)).rejects.toThrow(
-      'not found',
-    );
+    await expect(
+      controller.details(user as never, bookingParam),
+    ).rejects.toThrow('not found');
     expect(reviews.findForReservation).not.toHaveBeenCalled();
   });
 });
