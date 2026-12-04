@@ -16,16 +16,18 @@ import { fieldErrorMap } from "@/lib/api-error";
 export type Option = { value: string; label: string };
 export type Errors = Record<string, string>;
 
-export function InlinePages({ items }: { items: ReactNode[] }) {
+/** listClassName: the page's items are <li> rows, wrapped in a <ul> with this class (the pager stays outside the list). */
+export function InlinePages({ items, listClassName }: { items: ReactNode[]; listClassName?: string }) {
   const id = useId();
   const [requestedPage, setPage] = useState(1);
   const size = 10;
   const pageCount = Math.max(1, Math.ceil(items.length / size));
   const page = Math.min(requestedPage, pageCount);
   const prefix = `#list-${id}-`;
+  const shown = items.slice((page - 1) * size, page * size);
   return (
     <>
-      {items.slice((page - 1) * size, page * size)}
+      {listClassName === undefined ? shown : <ul className={listClassName}>{shown}</ul>}
       {pageCount > 1 && (
         <div onClick={(event) => {
           const link = event.target instanceof Element ? event.target.closest("a") : null;
