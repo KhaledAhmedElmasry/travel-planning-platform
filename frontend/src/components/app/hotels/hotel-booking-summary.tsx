@@ -36,11 +36,22 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** The first broken Guests rule (HTL-16, openapi "every room needs at least one guest"), or null. */
 export function guestsError(rooms: AvailableRoom[], guests: Record<string, RoomGuests>): string | null {
   const of = (room: AvailableRoom) => guests[room.id];
-  if (rooms.some((room) => of(room).childrenAges.some((age) => !Number.isInteger(age) || age < 0 || age > 17))) return "Enter each child's age (0 to 17).";
+  if (rooms.some((room) => of(room).childrenAges.some((age) => !validAge(age)))) return "Enter each child's age (0 to 17).";
   if (rooms.some((room) => guestsIn(of(room)) === 0)) return "Each room needs at least one guest.";
   if (rooms.reduce((sum, room) => sum + of(room).adults, 0) < 1) return "At least one adult is required.";
   if (rooms.some((room) => guestsIn(of(room)) > room.maxOccupancy)) return "A room has more guests than its maximum occupancy.";
   return null;
+}
+
+const validAge = (age: number) => Number.isInteger(age) && age >= 0 && age <= 17;
+
+/** GEN-02: the messages shown next to the fields of one room (its child ages and the room itself). */
+export function roomGuestErrors(room: AvailableRoom, guests: RoomGuests): { room?: string; ages: (string | undefined)[] } {
+  const ages = guests.childrenAges.map((age) => (validAge(age) ? undefined : "Enter an age from 0 to 17."));
+  const count = guestsIn(guests);
+  if (count === 0) return { room: "This room needs at least one guest.", ages };
+  if (count > room.maxOccupancy) return { room: `This room holds at most ${room.maxOccupancy} guests.`, ages };
+  return { ages };
 }
 
 export function HotelBookingSummary({ hotel, rooms, checkIn, checkOut, hotelHref }: Props) {
@@ -51,6 +62,8 @@ export function HotelBookingSummary({ hotel, rooms, checkIn, checkOut, hotelHref
   const [policies, setPolicies] = useState<BookingPolicies | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // After the first Continue, each room shows its own messages next to its fields (GEN-02).
+  const [checked, setChecked] = useState(false);
   const [holdFailed, setHoldFailed] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
 
@@ -60,6 +73,7 @@ export function HotelBookingSummary({ hotel, rooms, checkIn, checkOut, hotelHref
 
   function toSummary() {
     const problem = guestsError(rooms, guests);
+    setChecked(true);
     setError(problem);
     if (!problem) setStep(1);
   }
@@ -108,9 +122,12 @@ export function HotelBookingSummary({ hotel, rooms, checkIn, checkOut, hotelHref
       {step === 0 && (
         <div className="grid gap-6">
           <h2 className="text-lg font-semibold">Guests per room</h2>
-          {rooms.map((room) => (
-            <GuestsPerRoom key={room.id} roomNumber={room.roomNumber} maxOccupancy={room.maxOccupancy} value={guests[room.id]} onChange={(value) => setGuests((current) => ({ ...current, [room.id]: value }))} />
-          ))}
+          {rooms.map((room) => {
+            const fieldErrors = checked ? roomGuestErrors(room, guests[room.id]) : undefined;
+            return (
+              <GuestsPerRoom key={room.id} roomNumber={room.roomNumber} maxOccupancy={room.maxOccupancy} value={guests[room.id]} onChange={(value) => setGuests((current) => ({ ...current, [room.id]: value }))} error={fieldErrors?.room} ageErrors={fieldErrors?.ages} />
+            );
+          })}
           {error && <p role="alert" className="text-sm text-error">{error}</p>}
           <Button className="justify-self-end" onClick={toSummary}>Continue</Button>
         </div>
