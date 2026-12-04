@@ -10,7 +10,7 @@ afterEach(cleanup);
 const stay = (id: string, checkIn: string, checkOut: string, roomIds: string[], guest = "Mona Adel"): Reservation => ({
   id,
   reference: `TP${id.toUpperCase()}`,
-  guest: { id: "u1", name: guest },
+  guest: { id: "u1", name: guest, email: "mona@x.io", phone: null },
   rooms: roomIds.map((roomId) => ({ roomId, roomNumber: roomId.replace("r", "1"), type: "Double" })),
   checkIn,
   checkOut,

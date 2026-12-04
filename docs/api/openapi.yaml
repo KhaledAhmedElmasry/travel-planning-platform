@@ -4019,7 +4019,7 @@ paths:
         - $ref: '#/components/parameters/Page'
       responses:
         '200':
-          description: Each reservation - booking reference, guest name, rooms, check-in and check-out dates, status.
+          description: Each reservation - booking reference, guest name and contact, rooms, check-in and check-out dates, status.
           content:
             application/json:
               schema:
@@ -4042,6 +4042,164 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations", "timestamp": "2026-11-01T10:00:00.000Z"}
+
+  /api/hotels/{id}/reservations/export:
+    get:
+      operationId: getHotelsByIdReservationsExport
+      tags: [Hotels and Rooms]
+      summary: 'Export the reservations of own hotel as CSV (HTL-22, Q21)'
+      description: |
+        **Access:** the hotel moderator assigned to this hotel (ACC-11).
+
+        Not in PDF section 8; added by decision Q21 (moderators of their own provider can export the
+        passenger / guest list). Same approach as the FLT-29 passenger CSV: one row per Confirmed or
+        Completed reservation, ordered by check-in date. Guest name, email and phone are the ones the
+        moderator set (PATCH below), else the booking account's. Rooms are separated by "; ".
+      security: *auth
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: CSV file (attachment `reservations-<hotel id>.csv`) with the columns reference, guestName, guestEmail, guestPhone, rooms, checkIn, checkOut, status.
+          content:
+            text/csv:
+              schema:
+                type: string
+                example: |
+                  reference,guestName,guestEmail,guestPhone,rooms,checkIn,checkOut,status
+                  TP7K2Q,Mona Adel,mona@example.com,+20 100 123 4567,101; 102,2027-03-15,2027-03-18,confirmed
+                  AB3D5F,Omar Adel,omar@example.com,,204,2027-02-01,2027-02-03,completed
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a hotel moderator, or not the moderator of this hotel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/export", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '404':
+          description: Hotel not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/export", "timestamp": "2026-11-01T10:00:00.000Z"}
+
+  /api/hotels/{id}/reservations/{reservationId}:
+    patch:
+      operationId: patchHotelsByIdReservationsByReservationId
+      tags: [Hotels and Rooms]
+      summary: 'Edit the guest name and contact of a reservation of own hotel (HTL-22, Q21, Q24)'
+      description: |
+        **Access:** the hotel moderator assigned to this hotel (ACC-11).
+
+        Not in PDF section 8; added by decisions Q21 (moderators can edit booking details) and Q24
+        (only names and contact: no dates, rooms or status). Send only the fields to change: guestName,
+        guestEmail, guestPhone. Any other field (for example checkIn, rooms, status) is refused with 400
+        and nothing changes. Only a Confirmed reservation can be changed (409 otherwise). The reservation
+        list and the CSV then show these values instead of the booking account's.
+      security: *auth
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/ReservationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReservationGuestRequest'
+      responses:
+        '200':
+          description: The reservation as shown in the hotel's reservation list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HotelReservationListItem'
+        '400':
+          description: A field other than guestName, guestEmail, guestPhone was sent; no field was sent; a field is invalid (fieldErrors); or an id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Only the guest name and contact can be changed (guestName, guestEmail, guestPhone). Not allowed: checkIn.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/665f1c2a9b1e8a00123400c3", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a hotel moderator, or not the moderator of this hotel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/665f1c2a9b1e8a00123400c3", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '404':
+          description: Hotel not found, or the reservation is not one of this hotel's.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Reservation not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/665f1c2a9b1e8a00123400c3", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '409':
+          description: The reservation is not Confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "This reservation is pending_payment; only a confirmed reservation can be changed.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/665f1c2a9b1e8a00123400c3", "timestamp": "2026-11-01T10:00:00.000Z"}
+
+  /api/hotels/{id}/reservations/{reservationId}/cancel:
+    post:
+      operationId: postHotelsByIdReservationsByReservationIdCancel
+      tags: [Hotels and Rooms]
+      summary: 'The hotel cancels a reservation of own hotel; 100% refund (HTL-22, Q21, GEN-11, PAY-03)'
+      description: |
+        **Access:** the hotel moderator assigned to this hotel (ACC-11). The dashboard asks for
+        confirmation first (GEN-03).
+
+        Not in PDF section 8; added by decision Q21 (moderators can cancel a booking). This is the
+        provider cancellation of GEN-11 (Confirmed -> Cancelled). Same rule as the user's cancellation
+        (HTL-21): only a Confirmed reservation, as a whole, before the check-in date. All its rooms are
+        released for those dates; the refund is 100% of the amount paid (PAY-03 "provider-initiated
+        cancellations at 100%", reason `provider_cancellation`), and the user gets an in-app notification
+        "Hotel reservation cancelled by the hotel" (GEN-01).
+      security: *auth
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: The cancelled reservation with `refund` (refundPercentage 100, tierDaysBefore null, reason provider_cancellation).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelledHotelBooking'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a hotel moderator, or not the moderator of this hotel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/665f1c2a9b1e8a00123400c3/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '404':
+          description: Hotel not found, or the reservation is not one of this hotel's.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Reservation not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/665f1c2a9b1e8a00123400c3/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '409':
+          description: The reservation is not Confirmed, or the check-in date has been reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "This reservation is cancelled; only a confirmed reservation can be cancelled.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/reservations/665f1c2a9b1e8a00123400c3/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   # ---------------------------------------------------------------------------
   # 8.6 Hotel Booking and Reviews
@@ -6964,6 +7122,14 @@ components:
       schema:
         type: string
         example: '665f1c2a9b1e8a0012345680'
+    ReservationId:
+      name: reservationId
+      in: path
+      required: true
+      description: Id of a reservation of the hotel.
+      schema:
+        type: string
+        example: '665f1c2a9b1e8a00123400c3'
     RoomId:
       name: roomId
       in: path
@@ -10942,11 +11108,19 @@ components:
           nullable: true
         guest:
           type: object
+          description: Name and contact the hotel moderator set (Q21/Q24), else the booking account's.
+          required: [id, name, email, phone]
           properties:
             id:
               type: string
+              description: The booking account's id.
             name:
               type: string
+            email:
+              type: string
+            phone:
+              type: string
+              nullable: true
         rooms:
           type: array
           items:
@@ -10959,6 +11133,23 @@ components:
           format: date
         status:
           $ref: '#/components/schemas/BookingStatus'
+    UpdateReservationGuestRequest:
+      type: object
+      description: Q24 - guest name and contact only; send at least one field. Same rules as the account's name, email and phone.
+      properties:
+        guestName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Mona Adel
+        guestEmail:
+          type: string
+          format: email
+          example: mona@example.com
+        guestPhone:
+          type: string
+          description: 7 to 20 characters - digits, spaces, ( ) and -, optionally starting with +.
+          example: '+20 100 123 4567'
     BookedRoomSummary:
       type: object
       properties:

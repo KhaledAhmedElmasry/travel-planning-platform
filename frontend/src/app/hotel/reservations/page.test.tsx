@@ -1,7 +1,7 @@
 // P-47 Reservations server page (HTL-22). The page is rendered directly (it is an async function);
 // the session, the backend call and the shell are faked.
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { formatDay } from "@/lib/dates";
 
@@ -27,40 +27,38 @@ const MODERATOR = { id: "m1", name: "Hotel Mod", email: "mod@x.io", role: "hotel
 const reservation = (id: string, guest: string, checkIn: string, checkOut: string, status: string) => ({
   id,
   reference: `TP${id.toUpperCase()}`,
-  guest: { id: `u-${id}`, name: guest },
+  guest: { id: `u-${id}`, name: guest, email: `${id}@guest.io`, phone: null },
   rooms: [{ roomId: "r1", roomNumber: "101", type: "Double" }],
   checkIn,
   checkOut,
   status,
 });
 
-// Vitest cannot render the async child inside <Suspense>: find it and await it directly
+// Vitest cannot render the async child inside <Suspense>: find it and await it directly. Other components
+// are left to React (not called here), so client components with hooks (Export CSV, row actions) render
+// normally; the same helper as the airline P-39 page test.
 async function resolve(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map(resolve));
   if (!isValidElement(node)) return node;
-  const el = node as ReactElement<{ children?: ReactNode }>;
+  const el = node as ReactElement<Record<string, ReactNode>>;
   if (el.type === Suspense) {
     const child = el.props.children as ReactElement;
     return (child.type as (p: unknown) => Promise<ReactNode>)(child.props);
   }
-  if (typeof el.type === "function") return resolve((el.type as (p: unknown) => ReactNode)(el.props));
-  const kids = el.props.children;
-  if (kids === undefined) return el;
-  const resolved = await Promise.all((Array.isArray(kids) ? kids : [kids]).map(resolve));
-  return { ...el, props: { ...el.props, children: resolved } };
+  const props: Record<string, ReactNode> = {};
+  for (const [name, value] of Object.entries(el.props)) {
+    props[name] = isValidElement(value) || Array.isArray(value) ? await resolve(value) : value;
+  }
+  return cloneElement(el, props);
 }
 
 // Finds the fallback of the <Suspense> boundary without resolving its child
 function findFallback(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(findFallback).find(Boolean) ?? null;
   if (!isValidElement(node)) return null;
   const el = node as ReactElement<{ children?: ReactNode; fallback?: ReactNode }>;
   if (el.type === Suspense) return el.props.fallback;
-  if (typeof el.type === "function") return findFallback((el.type as (p: unknown) => ReactNode)(el.props));
-  const kids = el.props.children;
-  for (const kid of Array.isArray(kids) ? kids : [kids]) {
-    const found = findFallback(kid);
-    if (found) return found;
-  }
-  return null;
+  return Object.values(el.props as Record<string, ReactNode>).map(findFallback).find(Boolean) ?? null;
 }
 
 function arrange(data: unknown) {
@@ -171,4 +169,31 @@ test("a backend failure is not shown as an empty list", async () => {
   arrange(null);
 
   await expect(resolve(await Page({ searchParams: Promise.resolve({}) }))).rejects.toThrow();
+});
+
+// source: Q21 ANSWER "view + export passenger list" (the hotel moderator's own reservations)
+test("the page offers the CSV export of the hotel's reservations", async () => {
+  arrange({ items: [reservation("a1", "Mona Adel", "2027-03-15", "2027-03-18", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(screen.getByRole("button", { name: "Export reservations CSV" })).toBeTruthy();
+});
+
+// source: Q21 "cancel a booking; edit booking details" + Q24 "contact details"; GEN-11 only Confirmed is cancelled
+test("each row shows the guest's email, and only a Confirmed row offers Edit guest and Cancel", async () => {
+  arrange({
+    items: [
+      reservation("a1", "Mona Adel", "2027-03-15", "2027-03-18", "confirmed"),
+      reservation("b2", "Omar Ali", "2027-04-01", "2027-04-03", "cancelled"),
+    ],
+    page: 1, pageSize: 10, total: 2, totalPages: 1,
+  });
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  const rows = within(screen.getByRole("table")).getAllByRole("row");
+  expect(rows[1].textContent).toContain("a1@guest.io");
+  expect(within(rows[1]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Edit guest", "Cancel"]);
+  expect(within(rows[2]).queryAllByRole("button")).toHaveLength(0);
 });
