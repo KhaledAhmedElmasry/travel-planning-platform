@@ -3,7 +3,7 @@
 // Expected results come from the Excel sheet "Mandatory" (row in brackets) and the project
 // description sections 6.3, 8.5 and 8.6.
 import { HotelBookingLifecycleService } from '../../src/hotel-bookings/hotel-booking-lifecycle.service';
-import { Account, JPG, PNG, TestApp, day } from '../support/harness';
+import { Account, JPG, PNG, TestApp, day, unique } from '../support/harness';
 import {
   HotelSetup,
   acceptPolicies,
@@ -1675,6 +1675,332 @@ describe('Hotels, reservations and reviews', () => {
       expect((await setHidden(a.id, 'unhide')).status).toBe(200);
       expect(await aggregate()).toEqual({ averageRating: 4, ratingCount: 1 });
       expect(await found(4)).toBe(true);
+    });
+  });
+
+  // HTL-22 (Mandatory row 53) + Q21 ANSWER (01-questions.md): "moderators (own provider's bookings)
+  // can: view + export passenger list; cancel a booking; edit booking details" + Q24 ANSWER: "edit
+  // booking details = names/contact only (passenger names, guest names, contact details); no
+  // dates/rooms/seats/flights". GEN-11 (row 95): "Confirmed -> Cancelled (user or provider
+  // cancellation)". PAY-03 (row 58): "provider-initiated cancellations at 100%", refund through
+  // Stripe, status on the booking details, in-app notification. Not in source (Q0): routes, CSV
+  // columns, Confirmed + Completed in the CSV (as FLT-29), editable statuses, status codes, texts.
+  describe('HTL-22 + Q21/Q24: the hotel moderator exports, cancels and edits reservations (GEN-11, PAY-03)', () => {
+    let hotel: HotelSetup;
+    let guest: Account;
+    let rooms: { id: string; roomNumber: string }[];
+    const base = () => `/api/hotels/${hotel.hotelId}/reservations`;
+    beforeAll(async () => {
+      hotel = await hotelWithModerator(t);
+      // A user cancelling 20 days before would get 50%; the hotel's cancellation gives 100%.
+      await hotel.moderator.client.put(
+        `/api/hotels/${hotel.hotelId}/policies`,
+        {
+          checkInTime: '14:00',
+          checkOutTime: '12:00',
+          cancellationTiers: [{ daysBefore: 14, refundPercentage: 50 }],
+        },
+      );
+      rooms = [
+        await addRoom(hotel, { roomNumber: unique('A').slice(-6) }),
+        await addRoom(hotel, { roomNumber: unique('B').slice(-6) }),
+        await addRoom(hotel, { roomNumber: unique('C').slice(-6) }),
+      ];
+      guest = await t.user('Export Guest');
+    });
+
+    const confirmedStay = async (
+      roomIds: string[],
+      checkIn: number,
+      checkOut: number,
+    ) => {
+      const created = await book(
+        guest,
+        hotel.hotelId,
+        checkIn,
+        checkOut,
+        roomIds.map((roomId) => ({ roomId, adults: 1 })),
+      );
+      expect(created.status).toBe(201);
+      const { booking } = await payAndConfirm(
+        t,
+        guest.client,
+        'hotel',
+        created.body.id as string,
+      );
+      return booking as { id: string; reference: string; totalAmount: number };
+    };
+
+    it('export: CSV of the Confirmed and Completed reservations of this hotel; nobody else may export', async () => {
+      const confirmed = await confirmedStay([rooms[0].id, rooms[1].id], 30, 32);
+      const completed = await confirmedStay([rooms[2].id], 40, 41);
+      await t
+        .collection('hotelbookings')
+        .updateOne(
+          { _id: t.oid(completed.id) },
+          { $set: { status: 'completed' } },
+        );
+      const pending = await book(guest, hotel.hotelId, 50, 51, [
+        { roomId: rooms[2].id, adults: 1 },
+      ]);
+      expect(pending.status).toBe(201);
+
+      const res = await hotel.moderator.client.get(`${base()}/export`);
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+      expect(res.headers['content-disposition']).toBe(
+        `attachment; filename="reservations-${hotel.hotelId}.csv"`,
+      );
+      expect(res.text.split('\n')).toEqual([
+        'reference,guestName,guestEmail,guestPhone,rooms,checkIn,checkOut,status',
+        `${confirmed.reference},Export Guest,${guest.email},,${rooms[0].roomNumber}; ${rooms[1].roomNumber},${day(30)},${day(32)},confirmed`,
+        `${completed.reference},Export Guest,${guest.email},,${rooms[2].roomNumber},${day(40)},${day(41)},completed`,
+        '',
+      ]);
+
+      const other = await hotelWithModerator(t);
+      expect(
+        (await other.moderator.client.get(`${base()}/export`)).status,
+      ).toBe(403);
+      expect((await guest.client.get(`${base()}/export`)).status).toBe(403);
+      expect((await t.guest().get(`${base()}/export`)).status).toBe(401);
+    });
+
+    it('edit (Q24): guest name, email and phone change on a Confirmed reservation; the list and the CSV show them', async () => {
+      const stay = await confirmedStay([rooms[0].id], 60, 62);
+      const res = await hotel.moderator.client.patch(`${base()}/${stay.id}`, {
+        guestName: '  Mona Ali ',
+        guestEmail: 'mona@example.com',
+        guestPhone: '+20 100 123 4567',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        id: stay.id,
+        reference: stay.reference,
+        guest: {
+          id: guest.id,
+          name: 'Mona Ali',
+          email: 'mona@example.com',
+          phone: '+20 100 123 4567',
+        },
+        rooms: [
+          {
+            roomId: rooms[0].id,
+            roomNumber: rooms[0].roomNumber,
+            type: 'Double',
+          },
+        ],
+        checkIn: day(60),
+        checkOut: day(62),
+        status: 'confirmed',
+      });
+      const list = await hotel.moderator.client.get(base(), {
+        query: { status: 'confirmed', from: day(60), to: day(61) },
+      });
+      expect(list.body.items).toEqual([res.body]);
+      const csv = await hotel.moderator.client.get(`${base()}/export`);
+      expect(csv.text.split('\n')).toContain(
+        `${stay.reference},Mona Ali,mona@example.com,+20 100 123 4567,${rooms[0].roomNumber},${day(60)},${day(62)},confirmed`,
+      );
+
+      // Only the sent fields change.
+      const nameOnly = await hotel.moderator.client.patch(
+        `${base()}/${stay.id}`,
+        { guestName: 'Mona A.' },
+      );
+      expect(nameOnly.body.guest).toEqual({
+        id: guest.id,
+        name: 'Mona A.',
+        email: 'mona@example.com',
+        phone: '+20 100 123 4567',
+      });
+    });
+
+    it('edit (Q24): dates, rooms, status and any other field are refused with 400 and nothing changes', async () => {
+      const stay = await confirmedStay([rooms[1].id], 64, 65);
+      const res = await hotel.moderator.client.patch(`${base()}/${stay.id}`, {
+        guestName: 'Changed',
+        checkIn: day(70),
+        rooms: [],
+        status: 'cancelled',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        'Only the guest name and contact can be changed (guestName, guestEmail, guestPhone). Not allowed: checkIn, rooms, status.',
+      );
+      const empty = await hotel.moderator.client.patch(
+        `${base()}/${stay.id}`,
+        {},
+      );
+      expect(empty.status).toBe(400);
+      expect(empty.body.message).toBe(
+        'Send at least one of guestName, guestEmail, guestPhone.',
+      );
+      const badEmail = await hotel.moderator.client.patch(
+        `${base()}/${stay.id}`,
+        { guestEmail: 'not-an-email', guestName: '' },
+      );
+      expect(badEmail.status).toBe(400);
+      expect(
+        (badEmail.body.fieldErrors as { field: string }[])
+          .map((e) => e.field)
+          .sort(),
+      ).toEqual(['guestEmail', 'guestName']);
+      const badPhone = await hotel.moderator.client.patch(
+        `${base()}/${stay.id}`,
+        { guestPhone: 'abc' },
+      );
+      expect(badPhone.status).toBe(400);
+      const row = await t
+        .collection('hotelbookings')
+        .findOne({ _id: t.oid(stay.id) });
+      expect(row).toMatchObject({ status: 'confirmed' });
+      expect(row!.guestName).toBeUndefined();
+      expect(row!.guestEmail).toBeUndefined();
+      expect(row!.guestPhone).toBeUndefined();
+      expect((row!.checkIn as Date).toISOString().slice(0, 10)).toBe(day(64));
+    });
+
+    it('edit: only the moderator of this hotel, only a Confirmed reservation of this hotel', async () => {
+      const stay = await confirmedStay([rooms[2].id], 66, 67);
+      const body = { guestName: 'Someone Else' };
+      const other = await hotelWithModerator(t);
+      expect(
+        (await other.moderator.client.patch(`${base()}/${stay.id}`, body))
+          .status,
+      ).toBe(403);
+      expect(
+        (await guest.client.patch(`${base()}/${stay.id}`, body)).status,
+      ).toBe(403);
+      expect((await t.guest().patch(`${base()}/${stay.id}`, body)).status).toBe(
+        401,
+      );
+      // The reservation id under another hotel's path.
+      const foreign = await other.moderator.client.patch(
+        `/api/hotels/${other.hotelId}/reservations/${stay.id}`,
+        body,
+      );
+      expect(foreign.status).toBe(404);
+      expect(foreign.body.message).toBe('Reservation not found.');
+      const pending = await book(guest, hotel.hotelId, 68, 69, [
+        { roomId: rooms[2].id, adults: 1 },
+      ]);
+      const notConfirmed = await hotel.moderator.client.patch(
+        `${base()}/${pending.body.id}`,
+        body,
+      );
+      expect(notConfirmed.status).toBe(409);
+      expect(notConfirmed.body.message).toBe(
+        'This reservation is pending_payment; only a confirmed reservation can be changed.',
+      );
+    });
+
+    it('cancel (GEN-11 provider cancellation, PAY-03 100%): Cancelled, rooms released, full refund, the user is notified', async () => {
+      const stay = await confirmedStay([rooms[0].id, rooms[1].id], 20, 22);
+      // The user would get 50% (tier 14 days).
+      expect(
+        (await bookingDetails(guest.client, 'hotel', stay.id)).body
+          .cancellation,
+      ).toMatchObject({ refundPercentage: 50 });
+
+      const res = await hotel.moderator.client.post(
+        `${base()}/${stay.id}/cancel`,
+      );
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: stay.id,
+        status: 'cancelled',
+        refund: {
+          amount: stay.totalAmount,
+          refundPercentage: 100,
+          tierDaysBefore: null,
+          reason: 'provider_cancellation',
+        },
+      });
+      expect(
+        await t
+          .collection('roomnights')
+          .countDocuments({ bookingId: t.oid(stay.id) }),
+      ).toBe(0);
+      const refund = await t.eventually(async () => {
+        const details = await bookingDetails(guest.client, 'hotel', stay.id);
+        return details.body.refund?.status === 'refunded'
+          ? details.body.refund
+          : undefined;
+      }, 'the hotel-cancellation refund');
+      expect(
+        await t.stripe.refunds.retrieve(refund.stripeRefundId as string),
+      ).toMatchObject({ amount: stay.totalAmount, status: 'succeeded' });
+      // PAY-03 refundSentence(): the text follows the refund status the cancellation got.
+      const amount = `${(stay.totalAmount / 100).toFixed(2)} USD`;
+      const note = (await notifications(guest.client)).find(
+        (n) => n.title === 'Hotel reservation cancelled by the hotel',
+      );
+      expect(note?.message).toBe(
+        `The hotel cancelled reservation ${stay.reference} (${hotel.name}, ${day(20)} to ${day(22)} (2 nights), 2 rooms). ${
+          res.body.refund.status === 'refunded'
+            ? `${amount} has been refunded.`
+            : `A refund of ${amount} is being processed.`
+        }`,
+      );
+      // GEN-11: Cancelled is final.
+      const again = await hotel.moderator.client.post(
+        `${base()}/${stay.id}/cancel`,
+      );
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe(
+        'This reservation is cancelled; only a confirmed reservation can be cancelled.',
+      );
+    });
+
+    it('cancel: refused for a reservation that is not Confirmed, on the check-in date, for others and for another hotel', async () => {
+      const pending = await book(guest, hotel.hotelId, 80, 81, [
+        { roomId: rooms[0].id, adults: 1 },
+      ]);
+      const notPaid = await hotel.moderator.client.post(
+        `${base()}/${pending.body.id}/cancel`,
+      );
+      expect(notPaid.status).toBe(409);
+      expect(notPaid.body.message).toBe(
+        'This reservation is pending_payment; only a confirmed reservation can be cancelled.',
+      );
+
+      const stay = await confirmedStay([rooms[1].id], 82, 83);
+      const other = await hotelWithModerator(t);
+      expect(
+        (await other.moderator.client.post(`${base()}/${stay.id}/cancel`))
+          .status,
+      ).toBe(403);
+      expect(
+        (await guest.client.post(`${base()}/${stay.id}/cancel`)).status,
+      ).toBe(403);
+      expect((await t.guest().post(`${base()}/${stay.id}/cancel`)).status).toBe(
+        401,
+      );
+      expect(
+        (
+          await other.moderator.client.post(
+            `/api/hotels/${other.hotelId}/reservations/${stay.id}/cancel`,
+          )
+        ).status,
+      ).toBe(404);
+
+      await t
+        .collection('hotelbookings')
+        .updateOne(
+          { _id: t.oid(stay.id) },
+          { $set: { checkIn: new Date(`${day(0)}T00:00:00.000Z`) } },
+        );
+      const late = await hotel.moderator.client.post(
+        `${base()}/${stay.id}/cancel`,
+      );
+      expect(late.status).toBe(409);
+      expect(late.body.message).toBe(
+        'The check-in date has been reached; the reservation can no longer be cancelled.',
+      );
+      expect(
+        (await bookingDetails(guest.client, 'hotel', stay.id)).body.status,
+      ).toBe('confirmed');
     });
   });
 

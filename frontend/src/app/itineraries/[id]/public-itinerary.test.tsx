@@ -1,7 +1,7 @@
 // P-28 public itinerary, read-only (ITN-21): author, days, activities and budget.
 // Budget as entered, each amount in its own currency, plus per-category totals per currency
 // (team leader decision 24 Nov - P-28 budget). Nothing is faked: plain rendering.
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { PublicItineraryView, type PublicItinerary } from "./public-itinerary";
 
@@ -133,4 +133,32 @@ test("shows the images of each activity", () => {
 
   const images = within(screen.getAllByRole("region", { name: /^Day / })[0]).getAllByRole("img", { name: "Pyramids" });
   expect(images.map((img) => img.getAttribute("src"))).toEqual(["/uploads/images/a1.png", "/uploads/images/b2.png"]);
+});
+
+// source: Excel GEN-05 "The system shall paginate every list longer than 10 rows (page size 10)"; Q28 answer
+// (GEN-05 applies to UI lists). Days on P-28: page 1 shows days 1-10, page 2 shows day 11.
+test("shows 10 days per page and the next page shows the rest", () => {
+  const days = Array.from({ length: 11 }, (_, i) => ({
+    id: `d${i + 1}`, number: i + 1, date: "2027-03-01", cityId: "cairo", notes: "", activities: [], budgets: [],
+  }));
+  render(<PublicItineraryView itinerary={{ ...itinerary, days, transportCosts: [] }} />);
+
+  const shown = () => screen.getAllByRole("region", { name: /^Day / }).map((d) => d.getAttribute("aria-label"));
+  expect(shown()).toEqual(Array.from({ length: 10 }, (_, i) => `Day ${i + 1}`));
+  expect(screen.getByText("Showing 1–10 of 11")).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "2" }));
+  expect(shown()).toEqual(["Day 11"]);
+});
+
+// source: Excel GEN-05 "paginate every list longer than 10 rows (page size 10)"; Q28 answer. Activities of one day.
+test("shows 10 activities of a day per page and the next page shows the rest", () => {
+  const activities = Array.from({ length: 11 }, (_, i) => ({ id: `a${i + 1}`, name: `Activity ${i + 1}`, description: "" }));
+  render(<PublicItineraryView itinerary={{ ...itinerary, days: [{ ...itinerary.days[0], activities }], transportCosts: [] }} />);
+
+  const day = within(screen.getByRole("region", { name: "Day 1" }));
+  const shown = () => day.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  expect(shown()).toEqual(Array.from({ length: 10 }, (_, i) => `Activity ${i + 1}`));
+  expect(day.getByText("Showing 1–10 of 11")).toBeTruthy();
+  fireEvent.click(day.getByRole("link", { name: "2" }));
+  expect(shown()).toEqual(["Activity 11"]);
 });

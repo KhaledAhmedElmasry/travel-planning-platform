@@ -36,7 +36,7 @@ export function DashboardShell({ children, user, unreadNotifications }: Dashboar
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-card/95 px-4 backdrop-blur sm:px-6">
-          <MobileNav items={items} className="lg:hidden" />
+          <MobileNav items={items} home={home} className="lg:hidden" />
           <Wordmark href={home} className="lg:hidden" />
           <div className="ml-auto flex items-center gap-2">
             <NotificationBell unread={unreadNotifications} />

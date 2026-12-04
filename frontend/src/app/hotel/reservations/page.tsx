@@ -1,11 +1,13 @@
 // P-47 Reservations: /hotel/reservations
 // Part: T6 Hotel dashboard
-// Requirements: HTL-22
-// Endpoints: GET /api/hotels/{id}/reservations
+// Requirements: HTL-22; Q21/Q24 (export, cancel, edit guest name and contact), GEN-11, PAY-03
+// Endpoints: GET /api/hotels/{id}/reservations, GET .../reservations/export, PATCH .../reservations/{reservationId},
+//   POST .../reservations/{reservationId}/cancel
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-47). Use a shell and kit components (frontend/README.md).
 // Built (27 Nov): paginated table (GEN-05, ?page=N) of reference, guest, rooms, dates and status;
-// loading skeleton while the list streams in, empty state (GEN-04), error page if the backend fails.
+/// loading skeleton while the list streams in, empty state (GEN-04), error page if the backend fails.
+// Export CSV in the header; Edit guest and Cancel on each Confirmed row (ReservationActions).
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,6 +15,8 @@ import { DataTable } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
+import { ReservationActions } from "@/components/app/hotel-dashboard/reservation-actions";
+import { ReservationsCsvButton } from "@/components/app/hotel-dashboard/reservations-csv-button";
 import { StatusBadge } from "@/components/app/status-badge";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Button } from "@/components/ui/button";
@@ -71,7 +75,15 @@ async function ReservationsList({ hotelId, page }: { hotelId: string; page: numb
         rowKey={(reservation) => reservation.id}
         columns={[
           { header: "Reference", cell: (r) => <span className="font-semibold">{r.reference ?? "-"}</span> },
-          { header: "Guest", cell: (r) => r.guest.name },
+          {
+            header: "Guest",
+            cell: (r) => (
+              <div className="grid">
+                <span>{r.guest.name}</span>
+                <span className="text-xs text-muted-foreground">{r.guest.email}</span>
+              </div>
+            ),
+          },
           {
             header: "Rooms",
             cell: (r) => r.rooms.map((room) => `Room ${room.roomNumber}`).join(", "),
@@ -80,6 +92,7 @@ async function ReservationsList({ hotelId, page }: { hotelId: string; page: numb
           { header: "Check-in", cell: (r) => formatDay(r.checkIn) },
           { header: "Check-out", cell: (r) => formatDay(r.checkOut) },
           { header: "Status", cell: (r) => <StatusBadge kind="booking" status={r.status} /> },
+          { header: "Actions", align: "end", cell: (r) => <ReservationActions hotelId={hotelId} reservation={r} /> },
         ]}
       />
       <PaginationBar
@@ -113,7 +126,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
-      <PageHeader title="Reservations" description="Everyone who has booked a room in your hotel." />
+      <PageHeader
+        title="Reservations"
+        description="Everyone who has booked a room in your hotel."
+        actions={<ReservationsCsvButton hotelId={user.hotelId} />}
+      />
       <Suspense key={page} fallback={<ReservationsSkeleton />}>
         <ReservationsList hotelId={user.hotelId} page={page} />
       </Suspense>

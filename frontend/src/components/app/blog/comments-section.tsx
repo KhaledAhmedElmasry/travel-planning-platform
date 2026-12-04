@@ -47,6 +47,8 @@ type CommentsSectionProps = {
   hrefFor: (page: number) => string;
   /** The path to come back to after login (ACC-10). */
   returnTo: string;
+  /** For tests; defaults to a full page load (a guest's Report goes to login). */
+  navigate?: (path: string) => void;
   /** After a new comment: the page shows the last page, where it is (chronological order). */
   onAdded: (newCount: number | null) => void;
   /** After a comment is edited, hidden or unhidden: show the new version in its place. */
@@ -66,6 +68,7 @@ export function CommentsSection({
   error: loadError,
   hrefFor,
   returnTo,
+  navigate,
   onAdded,
   onUpdated,
   onDeleted,
@@ -155,6 +158,7 @@ export function CommentsSection({
                 comment={comment}
                 viewer={viewer}
                 viewerKnown={viewerKnown}
+                navigate={navigate}
                 onUpdated={onUpdated}
                 onDeleted={onDeleted}
               />

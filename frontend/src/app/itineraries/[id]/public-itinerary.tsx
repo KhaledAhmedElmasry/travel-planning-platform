@@ -5,9 +5,11 @@
 // Server-rendered (no "use client"): the page is cached for everyone (ISR); `actions` holds the
 // interactive buttons (Clone, Save, Report); `convertedBudget` holds the browser-side block with the budget
 // in a logged-in viewer's preferred currency (ITN-18, Q33 / Q-fe-ITN-2 answers: ViewerBudget).
+// Days and each day's activities show 10 per page (GEN-05, Q28), with the editor's InlinePages.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BudgetAmount } from "@/components/app/budget-amount";
+import { InlinePages } from "@/components/app/itineraries/editor-form";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay } from "@/lib/dates";
 
@@ -116,7 +118,7 @@ export function PublicItineraryView({ itinerary: it, actions, convertedBudget, c
 
       <div className="grid gap-8 lg:grid-cols-[2fr_1fr]">
         <div className="grid gap-4">
-          {it.days.map((day) => {
+          <InlinePages items={it.days.map((day) => {
             const transport = it.transportCosts.filter((t) => t.dayId === day.id);
             const costs = day.budgets ?? [];
             return (
@@ -129,7 +131,7 @@ export function PublicItineraryView({ itinerary: it, actions, convertedBudget, c
                   </span>
                 </header>
                 {day.notes && <p className="text-sm">{day.notes}</p>}
-                {(day.activities ?? []).map((a) => (
+                <InlinePages items={(day.activities ?? []).map((a) => (
                   <article key={a.id} className="grid gap-1 rounded-lg bg-muted p-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <h3 className="font-medium">{a.name}</h3>
@@ -148,7 +150,7 @@ export function PublicItineraryView({ itinerary: it, actions, convertedBudget, c
                       </div>
                     )}
                   </article>
-                ))}
+                ))} />
                 {(costs.length > 0 || transport.length > 0) && (
                   <ul className="grid gap-1">
                     {costs.map((b) => (
@@ -165,7 +167,7 @@ export function PublicItineraryView({ itinerary: it, actions, convertedBudget, c
                 )}
               </section>
             );
-          })}
+          })} />
         </div>
 
         <section aria-label="Budget" className="grid h-fit gap-3 rounded-xl border border-border bg-card p-4">

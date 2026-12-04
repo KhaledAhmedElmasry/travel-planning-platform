@@ -85,6 +85,9 @@ export function PostActions({
   const { known, viewer } = useViewer();
   const [like, setLike] = useState<{ count: number; liked: boolean } | null>(null);
   const [hidden, setHidden] = useState(initialHidden);
+  // The fresh read failed: a user can't like while their own like is not known, so say so and offer a retry (GEN-16).
+  const [likeFailed, setLikeFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const published = status === "published" && !hidden;
   const role = viewer?.role ?? null;
   const isAuthor = viewer !== null && viewer.id === authorId;
@@ -98,13 +101,13 @@ export function PostActions({
         setLike({ count: p.likeCount, liked: Boolean(p.likedByMe) });
         setHidden(p.hidden);
       })
-      .catch(() => {
-        // Keep the cached count; a user can't like while their own like is not known.
-      });
+      .catch(() => !cancelled && setLikeFailed(true)); // the cached count stays
     return () => {
       cancelled = true;
     };
-  }, [known, published, postId]);
+  }, [known, published, postId, attempt]);
+
+  const retryLike = () => setAttempt((n) => n + 1);
 
   async function deletePost() {
     try {
@@ -130,7 +133,19 @@ export function PostActions({
           navigate={navigate}
         />
       )}
-      {known && published && !isAuthor && (role === null || role === "user") && <ReportButton contentType="post" contentId={postId} />}
+      {published && role === "user" && like === null && likeFailed && (
+        <>
+          <span role="alert" className="text-sm text-error">
+            We couldn&apos;t load your like.
+          </span>
+          <Button type="button" variant="ghost" size="sm" onClick={retryLike}>
+            Try again
+          </Button>
+        </>
+      )}
+      {known && published && !isAuthor && (role === null || role === "user") && (
+        <ReportButton contentType="post" contentId={postId} guest={role === null} navigate={navigate} />
+      )}
       {known && isAuthor && (
         <>
           <Button asChild variant="secondary" size="sm">
@@ -174,9 +189,11 @@ type PostCommentsProps = {
   postId: string;
   /** False for a hidden post: the list is shown, but no new comments. */
   canComment?: boolean;
+  /** For tests; defaults to a full page load (a guest's Report goes to login). */
+  navigate?: (path: string) => void;
 };
 
-export function PostComments({ postId, canComment = true }: PostCommentsProps) {
+export function PostComments({ postId, canComment = true, navigate }: PostCommentsProps) {
   const { known, viewer } = useViewer();
   const router = useRouter();
   const pathname = usePathname();
@@ -219,6 +236,7 @@ export function PostComments({ postId, canComment = true }: PostCommentsProps) {
       error={failed?.key === key && <ErrorState title="Comments didn't load" message={failed.message} onRetry={reload} compact />}
       hrefFor={hrefFor}
       returnTo={hrefFor(page)}
+      navigate={navigate}
       onAdded={(newCount) => {
         if (newCount === null) return reload();
         // Oldest first: the new comment is on the last page.
