@@ -46,39 +46,47 @@ async function ReservationsList({ hotelId, page }: { hotelId: string; page: numb
     backendJson<ReservationPage>(`/api/hotels/${encodeURIComponent(hotelId)}/reservations?page=${page}`),
   ]);
   if (!data) throw new Error("Could not load the reservations of your hotel");
+  // Above the list, the empty state and the past-the-end page alike (Khaled decision 2026-12-04).
+  const notice = !active && (
+    <p role="status" className="rounded-lg border border-border bg-muted px-4 py-2 text-sm">
+      Your hotel is deactivated. You can still manage its existing reservations.
+    </p>
+  );
 
   if (data.total === 0) {
     return (
-      <EmptyState
-        title="No reservations yet"
-        line="So quiet! Guests will show up here."
-        description="Reservations for your hotel appear here once guests book a room."
-      />
+      <div className="grid gap-4">
+        {notice}
+        <EmptyState
+          title="No reservations yet"
+          line="So quiet! Guests will show up here."
+          description="Reservations for your hotel appear here once guests book a room."
+        />
+      </div>
     );
   }
 
   // ?page=99 on a list with fewer pages: say so and offer the way back (GEN-04, GEN-14).
   if (data.items.length === 0) {
     return (
-      <EmptyState
-        title="That page doesn't exist"
-        description="There are no reservations on this page."
-        action={
-          <Button asChild variant="secondary">
-            <Link href="/hotel/reservations">Go to the first page</Link>
-          </Button>
-        }
-      />
+      <div className="grid gap-4">
+        {notice}
+        <EmptyState
+          title="That page doesn't exist"
+          description="There are no reservations on this page."
+          action={
+            <Button asChild variant="secondary">
+              <Link href="/hotel/reservations">Go to the first page</Link>
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
   return (
     <div className="grid gap-4">
-      {!active && (
-        <p role="status" className="rounded-lg border border-border bg-muted px-4 py-2 text-sm">
-          Your hotel is deactivated. You can still manage its existing reservations.
-        </p>
-      )}
+      {notice}
       <DataTable
         caption="Reservations of your hotel"
         rows={data.items}

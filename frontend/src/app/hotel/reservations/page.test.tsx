@@ -243,3 +243,35 @@ test("an active hotel shows no deactivated notice", async () => {
   expect(screen.queryByText(NOTICE)).toBeNull();
   expect(screen.queryByText("Mona Adel")).not.toBeNull();
 });
+
+// source: Khaled decision 2026-12-04: the notice also shows when the deactivated hotel has no reservations (empty state)
+test("a deactivated hotel without reservations shows the notice together with the empty state", async () => {
+  arrange({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  hotelIsActive.mockResolvedValue(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(screen.getByRole("status").textContent).toBe(NOTICE);
+  expect(screen.queryByRole("heading", { name: "No reservations yet" })).not.toBeNull();
+});
+
+// source: Khaled decision 2026-12-04: the notice also shows on a page past the end of a deactivated hotel's list
+test("a deactivated hotel on a page past the end shows the notice together with the way back", async () => {
+  arrange({ items: [], page: 9, pageSize: 10, total: 3, totalPages: 1 });
+  hotelIsActive.mockResolvedValue(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({ page: "9" }) })));
+
+  expect(screen.getByRole("status").textContent).toBe(NOTICE);
+  expect(screen.queryByRole("heading", { name: "That page doesn't exist" })).not.toBeNull();
+});
+
+// source: Khaled decision 2026-12-04: an active hotel without reservations shows the empty state and no notice
+test("an active hotel without reservations shows the empty state and no notice", async () => {
+  arrange({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(screen.queryByText(NOTICE)).toBeNull();
+  expect(screen.queryByRole("heading", { name: "No reservations yet" })).not.toBeNull();
+});
