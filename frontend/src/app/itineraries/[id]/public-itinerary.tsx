@@ -5,7 +5,8 @@
 // Server-rendered (no "use client"): the page is cached for everyone (ISR); `actions` holds the
 // interactive buttons (Clone, Save, Report); `convertedBudget` holds the browser-side block with the budget
 // in a logged-in viewer's preferred currency (ITN-18, Q33 / Q-fe-ITN-2 answers: ViewerBudget).
-// Days and each day's activities show 10 per page (GEN-05, Q28), with the editor's InlinePages.
+// Days, each day's activities and each day's budget entries + transport costs (one list) show 10 per page
+// (GEN-05, Q28), with the editor's InlinePages.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BudgetAmount } from "@/components/app/budget-amount";
@@ -152,18 +153,18 @@ export function PublicItineraryView({ itinerary: it, actions, convertedBudget, c
                   </article>
                 ))} />
                 {(costs.length > 0 || transport.length > 0) && (
-                  <ul className="grid gap-1">
-                    {costs.map((b) => (
+                  <InlinePages listClassName="grid gap-1" items={[
+                    ...costs.map((b) => (
                       <Row key={b.id} label={b.description ? `${CATEGORY[b.category]} · ${b.description}` : CATEGORY[b.category]}>
                         <BudgetAmount amount={b.amount} currency={b.currency} />
                       </Row>
-                    ))}
-                    {transport.map((t) => (
+                    )),
+                    ...transport.map((t) => (
                       <Row key={t.id} label={`${mode(t.mode)} · ${city(t.fromCityId)} → ${city(t.toCityId)}`}>
                         <BudgetAmount amount={t.amount} currency={t.currency} />
                       </Row>
-                    ))}
-                  </ul>
+                    )),
+                  ]} />
                 )}
               </section>
             );
