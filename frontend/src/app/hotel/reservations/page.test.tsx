@@ -22,7 +22,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
-  hotelIsActive.mockClear();
+  hotelIsActive.mockClear().mockResolvedValue(true);
 });
 
 const MODERATOR = { id: "m1", name: "Hotel Mod", email: "mod@x.io", role: "hotel_moderator", hotelId: "h1", mustChangePassword: false };
@@ -201,15 +201,16 @@ test("each row shows the guest's email, and only a Confirmed row offers Edit gue
   expect(within(rows[2]).queryAllByRole("button")).toHaveLength(0);
 });
 
-// source: Excel ACC-15 "deactivate ... a hotel"; Q0 "free choice, but consistent" (01-questions Q0): every /hotel/* page
-// shows the same deactivated state as P-41/P-42/P-48 (F-fe-hotel-dashboard-6)
-test("a deactivated hotel shows the deactivated message instead of the reservations", async () => {
+// source: Khaled decision 2026-12-04 (F-fe-hotel-dashboard-6) "Block all pages, but keep reservations": a deactivated
+// hotel's moderator keeps the full P-47 list (export, edit guest, cancel) so existing travellers can still be handled;
+// Excel ACC-15 "existing Confirmed bookings remain valid"
+test("a deactivated hotel still shows its reservations and no deactivated message", async () => {
   arrange({ items: [reservation("a1", "Mona Adel", "2027-03-01", "2027-03-03", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
-  hotelIsActive.mockResolvedValueOnce(false);
+  hotelIsActive.mockResolvedValue(false);
 
   render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
 
-  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
-  expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
-  expect(screen.queryByText("Mona Adel")).toBeNull();
+  expect(screen.queryByText("Your hotel is deactivated")).toBeNull();
+  expect(screen.queryByText("Mona Adel")).not.toBeNull();
+  expect(backendJson.mock.calls.map(([url]) => new URL(url as string, "http://x").pathname)).toEqual(["/api/hotels/h1/reservations"]);
 });
