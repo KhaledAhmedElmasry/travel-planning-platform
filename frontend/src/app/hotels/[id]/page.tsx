@@ -101,11 +101,16 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <h2 id="hotel-overview" className="text-2xl font-bold">About this hotel</h2>
           <p className="max-w-prose whitespace-pre-line text-muted-foreground">{hotel.description}</p>
           <div className="flex flex-wrap items-center gap-4">
-            <span className="flex items-center gap-2" aria-label={`${hotel.averageRating} out of 5 stars`}>
-              <StarRating value={hotel.averageRating} />
-              <strong>{hotel.averageRating.toFixed(1)}</strong>
-              <span className="text-muted-foreground">({hotel.ratingCount} ratings)</span>
-            </span>
+            {/* HTL-24: no rating yet reads the same as on the search result card (Q0 consistent). */}
+            {hotel.ratingCount > 0 ? (
+              <span className="flex items-center gap-2" aria-label={`${hotel.averageRating} out of 5 stars`}>
+                <StarRating value={hotel.averageRating} />
+                <strong>{hotel.averageRating.toFixed(1)}</strong>
+                <span className="text-muted-foreground">({hotel.ratingCount} ratings)</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">No ratings yet</span>
+            )}
             <span className="text-muted-foreground">{hotel.starRating}-star hotel</span>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -120,14 +125,17 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               </ul>
             </div>
           )}
-          {hotel.cancellationTiers.length > 0 && (
-            <div className="grid gap-2">
-              <h3 className="font-semibold">Cancellation policy</h3>
+          <div className="grid gap-2">
+            <h3 className="font-semibold">Cancellation policy</h3>
+            {/* HTL-10 + FLT-09: with no tier the refund is 0%. */}
+            {hotel.cancellationTiers.length > 0 ? (
               <ul className="grid gap-1 text-muted-foreground">
                 {hotel.cancellationTiers.map((tier) => <li key={tier.daysBefore}>{tier.daysBefore} days before check-in: {tier.refundPercentage}% refund</li>)}
               </ul>
-            </div>
-          )}
+            ) : (
+              <p className="text-muted-foreground">No refund on cancellation.</p>
+            )}
+          </div>
         </section>
 
         <section className="grid gap-4" aria-labelledby="available-rooms">
@@ -145,7 +153,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </section>
 
         <section className="grid gap-4" aria-labelledby="hotel-reviews">
-          <PageHeader title={<span id="hotel-reviews">Reviews</span>} description={`${reviewData.averageRating.toFixed(1)} average from ${reviewData.ratingCount} ratings.`} />
+          <PageHeader title={<span id="hotel-reviews">Reviews</span>} description={reviewData.ratingCount > 0 ? `${reviewData.averageRating.toFixed(1)} average from ${reviewData.ratingCount} ratings.` : "No ratings yet"} />
           {reviewData.items.length === 0 ? <EmptyState title="No reviews yet" pose="sit" /> : (
             <>
               <div className="grid gap-4">

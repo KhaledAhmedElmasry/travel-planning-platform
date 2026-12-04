@@ -22,20 +22,33 @@ export function HotelGallery({ hotelName, photos }: HotelGalleryProps) {
     );
   }
 
+  // HTL-02: every photo is shown: the first three on top, any others in a grid below.
   return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <div className="aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted sm:aspect-auto sm:min-h-80">
-        {/* eslint-disable-next-line @next/next/no-img-element -- hotel uploads are backend-hosted URLs. */}
-        <img src={photos[0].url} alt={`${hotelName} photo 1`} className="size-full object-cover" />
+    <div className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted sm:aspect-auto sm:min-h-80">
+          {/* eslint-disable-next-line @next/next/no-img-element -- hotel uploads are backend-hosted URLs. */}
+          <img src={photos[0].url} alt={`${hotelName} photo 1`} className="size-full object-cover" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-1">
+          {photos.slice(1, 3).map((photo, index) => (
+            <div key={photo.id} className="aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted sm:aspect-auto">
+              {/* eslint-disable-next-line @next/next/no-img-element -- hotel uploads are backend-hosted URLs. */}
+              <img src={photo.url} alt={`${hotelName} photo ${index + 2}`} className="size-full object-cover" loading="lazy" />
+            </div>
+          ))}
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-1">
-        {photos.slice(1, 3).map((photo, index) => (
-          <div key={photo.id} className="aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted sm:aspect-auto">
-            {/* eslint-disable-next-line @next/next/no-img-element -- hotel uploads are backend-hosted URLs. */}
-            <img src={photo.url} alt={`${hotelName} photo ${index + 2}`} className="size-full object-cover" loading="lazy" />
-          </div>
-        ))}
-      </div>
+      {photos.length > 3 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {photos.slice(3).map((photo, index) => (
+            <div key={photo.id} className="aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted">
+              {/* eslint-disable-next-line @next/next/no-img-element -- hotel uploads are backend-hosted URLs. */}
+              <img src={photo.url} alt={`${hotelName} photo ${index + 4}`} className="size-full object-cover" loading="lazy" />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
