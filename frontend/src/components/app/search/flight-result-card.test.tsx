@@ -79,3 +79,14 @@ test("links to the flight details page", () => {
   const card = screen.getByRole("article", { name: /NA101/ });
   expect(within(card).getByRole("link", { name: "View details" }).getAttribute("href")).toBe("/flights/665f1c2a9b1e8a00123400a1");
 });
+
+// source: Excel GEN-17 (Mandatory row 105) "consistent ... component styling across all pages"; the duration
+// format itself is not in source (Q0): one format everywhere, the P-13 one ("3h", "45m", "3h 30m")
+test.each([
+  [180, "3h"],
+  [45, "45m"],
+])("shows a %i-minute flight as %s, the same format as the flight details page", (durationMinutes, text) => {
+  render(<FlightResultCard flight={{ ...flight, durationMinutes }} onSelect={vi.fn()} />);
+
+  expect(within(screen.getByRole("article", { name: /NA101/ })).getByText(text)).toBeDefined();
+});
