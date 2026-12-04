@@ -54,11 +54,13 @@ type CommentItemProps = {
   viewer: CommentViewer;
   /** False while the viewer is not known yet: no buttons are shown. */
   viewerKnown?: boolean;
+  /** For tests; defaults to a full page load (a guest's Report goes to login). */
+  navigate?: (path: string) => void;
   onUpdated: (comment: PostComment) => void;
   onDeleted?: () => void;
 };
 
-export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, onDeleted }: CommentItemProps) {
+export function CommentItem({ comment, viewer, viewerKnown = true, navigate, onUpdated, onDeleted }: CommentItemProps) {
   const [editing, setEditing] = useState(false);
   // After an edit the focus goes back to the Edit button, which is mounted again.
   const [edited, setEdited] = useState(false);
@@ -127,7 +129,9 @@ export function CommentItem({ comment, viewer, viewerKnown = true, onUpdated, on
           </time>
           {comment.hidden && <StatusBadge kind="content" status="hidden" />}
         </p>
-        {canReport && !editing && <ReportButton contentType="comment" contentId={comment.id} look="icon" />}
+        {canReport && !editing && (
+          <ReportButton contentType="comment" contentId={comment.id} look="icon" guest={viewer === null} navigate={navigate} />
+        )}
       </div>
 
       {editing ? (

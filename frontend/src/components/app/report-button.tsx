@@ -3,7 +3,8 @@
 // Report a post, comment, review or itinerary (GEN-09): POST /api/reports with
 // { contentType, contentId, reason } (reason up to 500 characters).
 // <ReportButton contentType="post" contentId={post.id} />
-// - guest (401): goes to login and comes back to this page (ACC-10);
+// - guest (`guest`): the button goes to login and back to this page at once, without the form, so no typed
+//   reason is lost (ACC-10, the same as Like); an ended session (401) is sent there by apiFetch;
 // - already reported (409): shows "You already reported this" instead of an error;
 // - not a registered user (403, admin/moderators): explains that only travelers report.
 import { useState } from "react";
@@ -23,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/app/form-field";
 import { ApiError, apiFetch } from "@/lib/api";
 import { fieldErrorMap } from "@/lib/api-error";
+import { loginPath } from "@/lib/return-to";
 
 export type ReportableType = "post" | "comment" | "review" | "itinerary";
 
@@ -33,6 +35,10 @@ type ReportButtonProps = {
   alreadyReported?: boolean;
   /** "icon" for tight places (comment rows), "text" elsewhere. */
   look?: "text" | "icon";
+  /** The viewer is a guest: the button goes to login (ACC-10). */
+  guest?: boolean;
+  /** For tests; defaults to a full page load (login). */
+  navigate?: (path: string) => void;
 };
 
 const NOUN: Record<ReportableType, string> = {
@@ -42,7 +48,14 @@ const NOUN: Record<ReportableType, string> = {
   itinerary: "itinerary",
 };
 
-export function ReportButton({ contentType, contentId, alreadyReported = false, look = "text" }: ReportButtonProps) {
+export function ReportButton({
+  contentType,
+  contentId,
+  alreadyReported = false,
+  look = "text",
+  guest = false,
+  navigate = (path) => window.location.assign(path),
+}: ReportButtonProps) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | undefined>();
@@ -92,19 +105,22 @@ export function ReportButton({ contentType, contentId, alreadyReported = false, 
     }
   }
 
+  const trigger = (onClick?: () => void) =>
+    look === "icon" ? (
+      <Button variant="ghost" size="icon-sm" aria-label={`Report this ${noun}`} onClick={onClick}>
+        <FlagIcon />
+      </Button>
+    ) : (
+      <Button variant="ghost" size="sm" onClick={onClick}>
+        <FlagIcon /> Report
+      </Button>
+    );
+
+  if (guest) return trigger(() => navigate(loginPath(window.location.pathname + window.location.search)));
+
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-      <DialogTrigger asChild>
-        {look === "icon" ? (
-          <Button variant="ghost" size="icon-sm" aria-label={`Report this ${noun}`}>
-            <FlagIcon />
-          </Button>
-        ) : (
-          <Button variant="ghost" size="sm">
-            <FlagIcon /> Report
-          </Button>
-        )}
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger()}</DialogTrigger>
       <DialogContent className="gap-5 p-6 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold">Report this {noun}</DialogTitle>
