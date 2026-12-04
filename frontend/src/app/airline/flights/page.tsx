@@ -1,12 +1,13 @@
 // P-36 Flights: /airline/flights
 // Part: T5 Airline dashboard
-// Requirements: FLT-30
-// Endpoints: GET /api/airlines/{id}/flights
+// Requirements: FLT-30, ACC-15 (deactivated airline)
+// Endpoints: GET /api/airlines/{id}/flights; GET /api/airlines/{id} (active check)
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-36). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AirlineDeactivated } from "@/components/app/airline/airline-deactivated";
 import { DataTable } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { airlineIsActive } from "@/lib/server/airline-status";
 import { backendJson } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
@@ -141,11 +143,13 @@ async function FlightsTable({ airlineId, filters }: { airlineId: string; filters
   if (filters.from) query.set("from", filters.from);
   if (filters.to) query.set("to", filters.to);
 
+  let active: boolean;
   let data: AirlineFlightList | null;
   try {
-    data = await backendJson<AirlineFlightList>(
-      `/api/airlines/${encodeURIComponent(airlineId)}/flights?${query.toString()}`,
-    );
+    [active, data] = await Promise.all([
+      airlineIsActive(airlineId),
+      backendJson<AirlineFlightList>(`/api/airlines/${encodeURIComponent(airlineId)}/flights?${query.toString()}`),
+    ]);
   } catch {
     return (
       <FlightLoadError
@@ -154,6 +158,9 @@ async function FlightsTable({ airlineId, filters }: { airlineId: string; filters
       />
     );
   }
+
+  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2).
+  if (!active) return <AirlineDeactivated />;
 
   if (!data) {
     return (
@@ -251,7 +258,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
-      <PageHeader title="Flights" description="Review your airline's flights, departure and arrival times, and status." />
+      <PageHeader
+        title="Flights"
+        description="Review your airline's flights, departure and arrival times, and status."
+        actions={
+          <Button asChild>
+            <Link href="/airline/flights/new">Create flight</Link>
+          </Button>
+        }
+      />
       <form action="/airline/flights" method="get" className="mb-6 grid items-end gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
         <FormField label="Status" name="status">
           <Select defaultValue={parsed.filters?.status ?? "all"}>

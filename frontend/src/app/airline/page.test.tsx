@@ -9,6 +9,8 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+// The airline-status check (ACC-15) is tested in page.deactivated.test.tsx; here the airline is active.
+vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive: async () => true }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
 import Page from "./page";

@@ -2236,7 +2236,8 @@ paths:
         **Access:** the airline moderator assigned to this airline.
 
         Replaces all cancellation tiers of the airline. Each tier has a unique days-before-departure
-        threshold (integer of 0 or more) and a refund percentage from 0 to 100.
+        threshold (integer of 0 or more) and a refund percentage, a whole number from 0 to 100
+        (12.5 is refused with 400 "refundPercentage must be a whole number").
 
         **Refund rule:** a cancellation uses the tier with the highest threshold that does not exceed
         the days remaining before departure. If no tier applies, the refund is 0%.
@@ -2342,7 +2343,8 @@ paths:
       tags: ['Airlines, Flights, and Flight Inventory']
       summary: 'View the bookings of a flight (FLT-29)'
       description: |
-        **Access:** the airline moderator of the flight's airline (ACC-11).
+        **Access:** the airline moderator of the flight's airline (ACC-11). It stays open to the moderator of a
+        deactivated airline (ACC-15: existing bookings are still managed).
       security: *auth
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2394,7 +2396,8 @@ paths:
       summary: 'Cancel one booking of the flight (airline moderator, FLT-29)'
       description: |
         **Access:** the airline moderator of the flight's airline (Q21: moderators can cancel a booking
-        of their own airline). The frontend asks for confirmation first (GEN-03).
+        of their own airline). The frontend asks for confirmation first (GEN-03). It stays open to the moderator of a
+        deactivated airline (ACC-15: existing bookings are still managed).
 
         A provider cancellation (GEN-11 "Confirmed -> Cancelled (user or provider cancellation)"): the
         Confirmed booking becomes `cancelled`, a refund of **100%** of its amount is issued through Stripe
@@ -2439,7 +2442,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this flight's airline (also a user, an admin, another airline's moderator, or a deactivated airline).
+          description: Not the moderator of this flight's airline (also a user, an admin or another airline's moderator).
           content:
             application/json:
               schema:
@@ -2470,7 +2473,8 @@ paths:
       summary: 'Edit the passenger names of a booking (airline moderator, FLT-29)'
       description: |
         **Access:** the airline moderator of the flight's airline (Q21: moderators can edit booking
-        details of their own airline).
+        details of their own airline). It stays open to the moderator of a
+        deactivated airline (ACC-15: existing bookings are still managed).
 
         Only the passenger names can change (Q24: "names/contact only ... no dates/rooms/seats/flights";
         a flight booking stores no contact details). Send one `fullName` per passenger, in the booking's
@@ -2565,7 +2569,8 @@ paths:
       tags: ['Airlines, Flights, and Flight Inventory']
       summary: 'Export the passenger list as CSV (FLT-29)'
       description: |
-        **Access:** the airline moderator of the flight's airline.
+        **Access:** the airline moderator of the flight's airline. It stays open to the moderator of a
+        deactivated airline (ACC-15: existing bookings are still managed).
 
         Downloads a CSV file with one row per passenger of the flight's Confirmed and Completed
         bookings (after departure Confirmed becomes Completed, GEN-11). Cancelled bookings are not in it.
@@ -7430,7 +7435,7 @@ components:
           minimum: 0
           maximum: 100
           example: 50
-          description: Refund percentage for cancellations at least this many days before.
+          description: Refund percentage for cancellations at least this many days before. Airline tiers (PUT /api/airlines/{id}/cancellation-policy) take whole numbers only.
 
     CancellationPreview:
       type: object

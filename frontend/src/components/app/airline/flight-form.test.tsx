@@ -340,15 +340,20 @@ describe("create (FLT-03)", () => {
     expect(screen.getByRole("alert").textContent).toContain("Validation failed");
   });
 
-  // source: Excel GEN-16 "understandable error messages and recovery options"
-  test("a network failure shows a message and keeps what was typed", async () => {
+  // source: Excel GEN-16 "understandable error messages and recovery options"; Excel GEN-17
+  // REPLACED (F-fe-airline-4, Q0/GEN-17 one rule for the airline forms): a network failure is a toast, as on the
+  // profile and cancellation forms; the typed values stay.
+  test("a network failure shows a toast and keeps what was typed", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     render(<FlightForm mode="create" airports={AIRPORTS} />);
     await fillCreate();
     fireEvent.click(createButton());
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "We couldn't reach the service to save the flight. Check your connection and try again.",
+    await waitFor(() =>
+      expect(toast.error.mock.calls).toEqual([
+        ["We couldn't reach the service to save the flight. Check your connection and try again."],
+      ]),
     );
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(number().value).toBe("DA900");
     expect(router.push).not.toHaveBeenCalled();
     await waitFor(() => expect(createButton().disabled).toBe(false));
@@ -402,15 +407,17 @@ describe("edit (FLT-05)", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  // source: user decision 29 Nov "after save the dirty state stays right with router.refresh"
-  test("after saving there is nothing left to save", async () => {
+  // source: user decision 29 Nov "after save the dirty state stays right with router.refresh"; Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)
+  // REPLACED: Save stays enabled after a save; nothing is left to discard.
+  test("after saving there is nothing left to discard and Save stays enabled", async () => {
     fetchMock.mockResolvedValue(json(200, { ...FLIGHT, departureLocal: "2027-03-01T15:00" }));
     renderEdit();
     setTime(0, "15:00");
     fireEvent.click(saveButton());
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(saveButton().getAttribute("aria-busy")).toBeNull());
-    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Discard changes" }).hasAttribute("disabled")).toBe(true);
   });
 
   // source: openapi PATCH "Send only the fields to change": the second save does not repeat the first
@@ -428,12 +435,18 @@ describe("edit (FLT-05)", () => {
     expect(sent(1)).toEqual({ arrivalLocal: "2027-03-01T21:00" });
   });
 
-  // source: openapi PATCH (an empty change is refused by the backend: "Send at least one field to change")
-  test("an unchanged form cannot be saved", () => {
+  // source: Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17); openapi PATCH /api/flights/{id} (an empty change is refused: "Send at least one field to
+  // change ..."): Save gives feedback instead of doing nothing
+  // REPLACED: an unchanged form used to have a disabled Save and send nothing.
+  test("saving an unchanged form shows the backend's answer", async () => {
+    const message = "Send at least one field to change (departureAirport, arrivalAirport, departureLocal or arrivalLocal).";
+    fetchMock.mockResolvedValue(apiError(400, message));
     renderEdit();
-    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().disabled).toBe(false);
     submitForm();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual({});
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
   });
 
   // source: Excel GEN-16; same guard as create
@@ -530,7 +543,8 @@ describe("edit (FLT-05)", () => {
     expect(screen.getByRole("combobox", { name: TO }).textContent).toContain("DXB");
     expect(times()).toEqual(["14:30", "20:05"]);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(saveButton().disabled).toBe(true);
+    // REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): Save stays enabled; nothing is left to discard.
+    expect(saveButton().disabled).toBe(false);
     expect(discardButton().disabled).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });

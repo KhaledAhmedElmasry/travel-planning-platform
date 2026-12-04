@@ -3,7 +3,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsInt,
-  IsNumber,
   Max,
   Min,
   ValidateNested,
@@ -23,9 +22,9 @@ export class CancellationTierDto {
   @Min(0, { message: 'daysBefore must not be negative' })
   daysBefore: number;
 
-  // Refund percentage from 0 to 100.
+  // Refund percentage, a whole number from 0 to 100 (the dashboard's rule too, F-fe-airline-3).
   @Type(() => Number)
-  @IsNumber({}, { message: 'refundPercentage must be a number' })
+  @IsInt({ message: 'refundPercentage must be a whole number' })
   @Min(0, { message: 'refundPercentage must be between 0 and 100' })
   @Max(100, { message: 'refundPercentage must be between 0 and 100' })
   refundPercentage: number;

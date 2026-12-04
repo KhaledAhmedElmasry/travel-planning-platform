@@ -9,6 +9,8 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const airlineIsActive = vi.hoisted(() => vi.fn<(airlineId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
@@ -28,6 +30,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  airlineIsActive.mockClear();
 });
 
 const booking = (over: object = {}) => ({
@@ -349,4 +352,59 @@ test("links back to the flights", async () => {
   await renderPage();
   expect(screen.getByRole("heading", { level: 1, name: "Flight bookings" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "All flights" }).getAttribute("href")).toBe("/airline/flights");
+});
+
+// source: Excel GEN-15 "clearly visible actions ... efficient workflows that minimize unnecessary steps"
+// (F-fe-airline-7: the bookings page had no link to manage its flight); link text "Manage flight" = the flights
+// list's row link (not in source, Q0)
+test("links to the page that manages this flight", async () => {
+  backendJson.mockResolvedValue(manifest());
+  await renderPage();
+  expect(screen.getByRole("link", { name: "Manage flight" }).getAttribute("href")).toBe(`/airline/flights/${FLIGHT}`);
+});
+
+// --- ACC-15: a deactivated airline keeps its bookings (F-fe-airline-2) ---
+
+// source: Khaled decisions 2026-12-04 (STATE.md Decisions): "Block all pages, but keep reservations" (the moderator of a
+// deactivated provider still views, exports, edits and cancels the existing bookings) and the notice above the list
+// (hotel text "Your hotel is deactivated. You can still manage its existing reservations.", same idea for airlines;
+// airline wording = the hotel text with airline/bookings, to confirm)
+const NOTICE = "Your airline is deactivated. You can still manage its existing bookings.";
+
+test("a deactivated airline still sees its bookings, with the notice above the list", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  backendJson.mockResolvedValue(manifest());
+  await renderPage();
+  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
+  expect(screen.getByRole("status").textContent).toBe(NOTICE);
+  expect(rows()).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Cancel booking TP7K2Q" })).not.toBeNull();
+  expect(screen.queryByRole("button", EXPORT)).not.toBeNull();
+  expect(screen.queryByText("Your airline is deactivated")).toBeNull();
+});
+
+// source: Khaled decision 2026-12-04 (the notice also shows with the empty state)
+test("a deactivated airline without bookings sees the notice and the empty state", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  backendJson.mockResolvedValue(manifest({ items: [], total: 0, totalPages: 0 }));
+  await renderPage();
+  expect(screen.getByRole("status").textContent).toBe(NOTICE);
+  expect(screen.queryByText("No bookings found")).not.toBeNull();
+});
+
+// source: Khaled decision 2026-12-04 (the notice also shows on a page past the end)
+test("a deactivated airline on a page past the end sees the notice and the way back", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  backendJson.mockResolvedValue(manifest({ items: [], page: 5, total: 3, totalPages: 1 }));
+  await renderPage({ page: "5" });
+  expect(screen.getByRole("status").textContent).toBe(NOTICE);
+  expect(screen.queryByText("This page is empty")).not.toBeNull();
+});
+
+// source: Khaled decision 2026-12-04 (the notice is for a deactivated airline only)
+test("an active airline sees no deactivated notice", async () => {
+  backendJson.mockResolvedValue(manifest());
+  await renderPage();
+  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
+  expect(screen.queryByRole("status")).toBeNull();
 });
