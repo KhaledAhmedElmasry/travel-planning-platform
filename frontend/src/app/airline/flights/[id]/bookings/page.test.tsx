@@ -9,6 +9,7 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
 import Page from "./page";
@@ -129,18 +130,42 @@ test("shows reference, passenger names, cabin, seats and status of each booking"
     }),
   );
   await renderPage();
-  expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Reference", "Passenger names", "Cabin", "Seats", "Status"]);
+  // The "Actions" column was added for Q21/Q24 (moderator cancels a booking / edits its names).
+  expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Reference", "Passenger names", "Cabin", "Seats", "Status", "Actions"]);
   expect(rows()).toEqual([
-    ["TP7K2Q", "Mona Adel, Omar Adel, Baby Adel", "Economy", "2", "Confirmed"],
-    ["AB3D5F", "John Smith", "First", "1", "Cancelled"],
+    ["TP7K2Q", "Mona Adel, Omar Adel, Baby Adel", "Economy", "2", "Confirmed", "Edit namesCancel booking"],
+    ["AB3D5F", "John Smith", "First", "1", "Cancelled", "—"],
   ]);
+});
+
+// source: 01-questions.md Q21 ANSWER (moderator can cancel a booking; edit booking details), Q24 ANSWER (names only);
+// Excel GEN-11 (Mandatory row 95) "Confirmed -> Cancelled" -> the actions are offered only on Confirmed bookings.
+// not in source (Q0): an "Actions" column with "Edit names" and "Cancel booking" per Confirmed booking.
+test("each Confirmed booking has Edit names and Cancel booking; Completed and Cancelled bookings have none", async () => {
+  backendJson.mockResolvedValue(
+    manifest({
+      total: 3,
+      items: [
+        booking(),
+        booking({ id: "b2", reference: "AB3D5F", status: "cancelled" }),
+        booking({ id: "b3", reference: "CD4E6G", status: "completed" }),
+      ],
+    }),
+  );
+  await renderPage();
+  expect(screen.getAllByRole("columnheader").at(-1)?.textContent).toBe("Actions");
+  expect(screen.getAllByRole("button", { name: /^(Edit names of|Cancel) booking / }).map((b) => b.getAttribute("aria-label"))).toEqual([
+    "Edit names of booking TP7K2Q",
+    "Cancel booking TP7K2Q",
+  ]);
+  expect(rows().map((cells) => cells.at(-1))).toEqual(["Edit namesCancel booking", "—", "—"]);
 });
 
 // source: team leader decision 29 Nov: after departure bookings are Completed (GEN-11) and listed with that status
 test("a completed booking of a departed flight is listed as Completed", async () => {
   backendJson.mockResolvedValue(manifest({ items: [booking({ status: "completed" })] }));
   await renderPage();
-  expect(rows()).toEqual([["TP7K2Q", "Mona Adel", "Economy", "1", "Completed"]]);
+  expect(rows()).toEqual([["TP7K2Q", "Mona Adel", "Economy", "1", "Completed", "—"]]);
 });
 
 // source: GEN-16 responsive; a 9-passenger row made the table 2212 px wide in a 974 px box (browser, 29 Nov).

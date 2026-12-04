@@ -10,6 +10,8 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const hotelIsActive = vi.hoisted(() => vi.fn<(hotelId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/hotel-status", () => ({ hotelIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({
   DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
@@ -22,6 +24,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  hotelIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Hotel Mod", email: "m@x.io", role: "hotel_moderator", hotelId: "h1", mustChangePassword: false };
@@ -119,4 +122,15 @@ test("a failed load raises an error instead of showing a calendar", async () => 
   const tree = await Page({ searchParams: Promise.resolve({ from: "2027-03-01", to: "2027-03-01" }) });
   const list = findAsyncChild(tree)!;
   await expect((list.type as AsyncComponent)(list.props)).rejects.toThrow();
+});
+
+// source: Excel ACC-15 "deactivate ... a hotel"; Q0 "free choice, but consistent" (01-questions Q0): every /hotel/* page
+// shows the same deactivated state as P-41/P-42/P-48 (F-fe-hotel-dashboard-6)
+test("a deactivated hotel shows the deactivated message instead of the calendar", async () => {
+  hotelIsActive.mockResolvedValueOnce(false);
+  backendJson.mockResolvedValue({ items: [room(1)], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  await renderList({ from: "2027-03-01", to: "2027-03-01" });
+  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
+  expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
+  expect(screen.queryByRole("table")).toBeNull();
 });

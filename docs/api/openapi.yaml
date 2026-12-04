@@ -2377,6 +2377,178 @@ paths:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Flight not found.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
 
+  /api/flights/{id}/bookings/{bookingId}/cancel:
+    post:
+      operationId: postFlightsByIdBookingsByBookingIdCancel
+      tags: ['Airlines, Flights, and Flight Inventory']
+      summary: 'Cancel one booking of the flight (airline moderator, FLT-29)'
+      description: |
+        **Access:** the airline moderator of the flight's airline (Q21: moderators can cancel a booking
+        of their own airline). The frontend asks for confirmation first (GEN-03).
+
+        A provider cancellation (GEN-11 "Confirmed -> Cancelled (user or provider cancellation)"): the
+        Confirmed booking becomes `cancelled`, a refund of **100%** of its amount is issued through Stripe
+        (PAY-03 "provider-initiated cancellations at 100%", reason `provider_cancellation`) and the user
+        gets an in-app notification (PAY-03, GEN-01). As for a user cancellation (FLT-25), its seats go
+        back to inventory on every flight of the booking (a round trip is cancelled as a whole), and it
+        is refused once the booking's first flight has departed. Only a Confirmed booking can be
+        cancelled. Choices not given by the sources (Q0): this route, the status codes and messages.
+      security: *auth
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: bookingId
+          in: path
+          required: true
+          description: Id of a booking that has a flight segment on this flight.
+          schema:
+            type: string
+            example: '665f1c2a9b1e8a00123400d4'
+      responses:
+        '200':
+          description: The cancelled booking as listed in the manifest, with its refund (status `pending` until Stripe reports it; the user's booking details show the final status).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/FlightManifestItem'
+                  - type: object
+                    required: [refund]
+                    properties:
+                      refund:
+                        allOf:
+                          - $ref: '#/components/schemas/Refund'
+                        nullable: true
+              example: {"id": "665f1c2a9b1e8a00123400d4", "reference": "TP7K2Q", "passengerNames": ["Mona Adel", "Omar Adel"], "cabinClass": "economy", "seats": 2, "status": "cancelled", "refund": {"id": "665f1c2a9b1e8a00123400f6", "bookingType": "flight", "bookingId": "665f1c2a9b1e8a00123400d4", "paymentId": "665f1c2a9b1e8a00123400e5", "amount": 30000, "currency": "USD", "refundPercentage": 100, "tierDaysBefore": null, "reason": "provider_cancellation", "status": "pending", "stripeRefundId": "re_3PExample", "failureReason": null, "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:00:00.000Z"}}
+        '400':
+          description: Invalid flight or booking id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/abc/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not the moderator of this flight's airline (also a user, an admin, another airline's moderator, or a deactivated airline).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Not the moderator of this flight's airline.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/665f1c2a9b1e8a00123400d4/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '404':
+          description: Flight not found, or the booking is not on this flight.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Booking not found on this flight.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/665f1c2a9b1e8a00123400d4/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '409':
+          description: |
+            The booking is not Confirmed ("This booking is pending_payment; only a confirmed booking can
+            be cancelled."), its first flight has departed ("The flight has already departed; the booking
+            cannot be cancelled."), or it was changed by another request at the same moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "The flight has already departed; the booking cannot be cancelled.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/665f1c2a9b1e8a00123400d4/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+
+  /api/flights/{id}/bookings/{bookingId}:
+    patch:
+      operationId: patchFlightsByIdBookingsByBookingId
+      tags: ['Airlines, Flights, and Flight Inventory']
+      summary: 'Edit the passenger names of a booking (airline moderator, FLT-29)'
+      description: |
+        **Access:** the airline moderator of the flight's airline (Q21: moderators can edit booking
+        details of their own airline).
+
+        Only the passenger names can change (Q24: "names/contact only ... no dates/rooms/seats/flights";
+        a flight booking stores no contact details). Send one `fullName` per passenger, in the booking's
+        passenger order (the order of `passengerNames` in the manifest); the same name rules as when
+        booking (FLT-19: 1 to 100 characters, not blank). **Any other field** (date of birth,
+        passport/ID number, seats, flights, cabin...) is refused with 400 and nothing changes. Only a
+        Confirmed booking whose first flight has not departed can be edited. The booking details, the
+        e-ticket and the passenger CSV show the new names. Choices not given by the sources (Q0): this
+        route, the body shape, the status codes and messages; no notification is sent (GEN-01 lists
+        no event for it).
+      security: *auth
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: bookingId
+          in: path
+          required: true
+          description: Id of a booking that has a flight segment on this flight.
+          schema:
+            type: string
+            example: '665f1c2a9b1e8a00123400d4'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [passengers]
+              properties:
+                passengers:
+                  type: array
+                  minItems: 1
+                  description: One entry per passenger of the booking, in the booking's order.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [fullName]
+                    properties:
+                      fullName:
+                        type: string
+                        minLength: 1
+                        maxLength: 100
+            example: {"passengers": [{"fullName": "Mona Adel"}, {"fullName": "Omar Adel"}]}
+      responses:
+        '200':
+          description: The booking as listed in the manifest, with the new names.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlightManifestItem'
+              example: {"id": "665f1c2a9b1e8a00123400d4", "reference": "TP7K2Q", "passengerNames": ["Mona Adel", "Omar Adel"], "cabinClass": "economy", "seats": 2, "status": "confirmed"}
+        '400':
+          description: |
+            Invalid ids, a field other than the names ("property passportNumber should not exist"), an
+            invalid name, or not one name per passenger ("Send one name for each of the 2 passengers, in
+            the booking order.").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Validation failed", "fieldErrors": [{"field": "passengers.0.passportNumber", "messages": ["property passportNumber should not exist"]}], "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/665f1c2a9b1e8a00123400d4", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not the moderator of this flight's airline.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Not the moderator of this flight's airline.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/665f1c2a9b1e8a00123400d4", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '404':
+          description: Flight not found, or the booking is not on this flight.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Booking not found on this flight.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/665f1c2a9b1e8a00123400d4", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '409':
+          description: |
+            The booking is not Confirmed ("This booking is cancelled; only a confirmed booking can be
+            edited."), its first flight has departed ("The flight has already departed; the booking cannot
+            be edited."), or it changed at the same moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "This booking is cancelled; only a confirmed booking can be edited.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/bookings/665f1c2a9b1e8a00123400d4", "timestamp": "2026-11-01T10:00:00.000Z"}
+
   /api/flights/{id}/passengers/export:
     get:
       operationId: getFlightsByIdPassengersExport

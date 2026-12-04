@@ -20,6 +20,10 @@ import { CreateFlightDto } from './dto/create-flight.dto';
 import { UpdateCabinDto } from './dto/update-cabin.dto';
 import { UpdateFlightDto } from './dto/update-flight.dto';
 import { ListFlightManifestQueryDto } from './dto/list-flight-manifest-query.dto';
+import {
+  UpdateFlightBookingPassengersDto,
+  updateFlightBookingPassengersPipe,
+} from './dto/update-flight-booking-passengers.dto';
 import { FlightsService } from './flights.service';
 
 // Area: Airlines & Flight Inventory
@@ -33,6 +37,8 @@ import { FlightsService } from './flights.service';
 //   PATCH /api/flights/:id/cabins/:cabinId      FLT-04, FLT-05   (done)
 //   GET   /api/flights/:id/bookings             FLT-29
 //   GET   /api/flights/:id/passengers/export    FLT-29
+//   POST  /api/flights/:id/bookings/:bookingId/cancel   FLT-29, Q21 (moderator cancels a booking)
+//   PATCH /api/flights/:id/bookings/:bookingId          FLT-29, Q21, Q24 (passenger names only)
 // Notes:
 //   Flight search is in flight-search.controller.ts. It is listed first in
 //   flights.module.ts so /flights/search is not matched as /flights/:id.
@@ -66,6 +72,38 @@ export class FlightsController {
       type: 'text/csv; charset=utf-8',
       disposition: `attachment; filename="passengers-${id.toString()}.csv"`,
     });
+  }
+
+  // Q21: the moderator of the flight's airline cancels one Confirmed booking: 100% refund
+  // (PAY-03 provider-initiated), seats back on sale, the user is notified.
+  @Post(':id/bookings/:bookingId/cancel')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  cancelBooking(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Param('bookingId', ParseObjectIdPipe) bookingId: Types.ObjectId,
+  ) {
+    return this.flightsService.cancelBooking(user, id, bookingId);
+  }
+
+  // Q21, Q24: the moderator of the flight's airline edits the passenger names of a booking. The
+  // body is typed `object` so the global pipe (which drops unknown fields) skips it; the route's
+  // pipe refuses any field other than the names with 400.
+  @Patch(':id/bookings/:bookingId')
+  @UseGuards(JwtAuthGuard)
+  updateBookingPassengers(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Param('bookingId', ParseObjectIdPipe) bookingId: Types.ObjectId,
+    @Body(updateFlightBookingPassengersPipe) body: object,
+  ) {
+    return this.flightsService.updateBookingPassengers(
+      user,
+      id,
+      bookingId,
+      body as UpdateFlightBookingPassengersDto,
+    );
   }
 
   // FLT-03: an airline moderator creates a flight for their own airline. The role check

@@ -6,16 +6,19 @@
 // Used by: P-44
 // Spec: MILESTONE2_FRONTEND_SPEC.md sections 3 and 6. Build it from kit parts (design-system/yallaway/MASTER.md 6.2).
 // Built (27 Nov). <AvailabilityRangesEditor hotelId={id} room={room} />
-// Left: the room's bookable ranges (each can be removed, GEN-03 confirm) and blocked ranges (each can be unblocked).
-// Right: one form for any dates: add bookable dates (POST), remove bookable dates, block, unblock (PATCH action).
+// Left: the room's bookable ranges (each can be removed, GEN-03 confirm) and blocked ranges (each can be unblocked),
+// 10 per page each (GEN-05, ?bookablePage= and ?blockedPage=).
+// Right: one form for any dates: add bookable dates (POST), remove bookable dates (after a GEN-03 confirm), block,
+// unblock (PATCH action).
 // `from` and `to` are the first and the last night, both included. The backend's 400/409 message (for example the
 // nights that have reservations) is shown under the dates field (GEN-02) or as a toast for the quick buttons (GEN-16).
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { DateRangePicker, type DateRangeValue } from "@/components/app/date-range-picker";
 import { FormField } from "@/components/app/form-field";
+import { PaginationBar } from "@/components/app/pagination-bar";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -33,6 +36,8 @@ export type RoomWithRanges = {
 
 type Range = { from: string; to: string };
 type Kind = "add" | "remove" | "block" | "unblock";
+
+const PAGE_SIZE = 10; // GEN-05
 
 const ACTIONS: { value: Kind; label: string; hint: string; done: string; button: string }[] = [
   {
@@ -75,21 +80,36 @@ function RangeList({
   title,
   empty,
   ranges,
+  pageParam,
   action,
 }: {
   title: string;
   empty: string;
   ranges: Range[];
+  /** The query parameter of this list's page (GEN-05: 10 rows per page), e.g. ?bookablePage=2. */
+  pageParam: string;
   action: (range: Range) => ReactNode;
 }) {
+  const searchParams = useSearchParams();
+  const totalPages = Math.ceil(ranges.length / PAGE_SIZE);
+  const asked = Number(searchParams.get(pageParam));
+  // An out-of-range page (for example after the last range of the last page was removed) shows page 1.
+  const page = Number.isInteger(asked) && asked >= 1 && asked <= totalPages ? asked : 1;
+  const shown = ranges.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const hrefFor = (p: number) => {
+    const query = new URLSearchParams(searchParams.toString());
+    query.set(pageParam, String(p));
+    return `?${query}`;
+  };
+
   return (
     <section className="grid gap-3">
       <h2 className="text-lg font-semibold">{title}</h2>
       {ranges.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <ul className="grid gap-2">
-          {ranges.map((range) => (
+        <ul aria-label={title} className="grid gap-2">
+          {shown.map((range) => (
             <li
               key={`${range.from}-${range.to}`}
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3"
@@ -100,6 +120,14 @@ function RangeList({
           ))}
         </ul>
       )}
+      <PaginationBar
+        page={page}
+        totalPages={totalPages}
+        total={ranges.length}
+        pageSize={PAGE_SIZE}
+        hrefFor={hrefFor}
+        label={`${title} pages`}
+      />
     </section>
   );
 }
@@ -119,16 +147,20 @@ export function AvailabilityRangesEditor({ hotelId, room }: { hotelId: string; r
     else await apiFetch(url, { method: "PATCH", json: { action, ...body } });
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  /** The chosen nights, or null (and the error under the field) while the first or the last night is missing. */
+  function chosenNights(): Range | null {
     if (!range.from || !range.to) {
       setError("Choose the first and the last night.");
-      return;
+      return null;
     }
     setError(undefined);
+    return { from: range.from, to: range.to };
+  }
+
+  async function apply(target: Range) {
     setSubmitting(true);
     try {
-      await send(kind, { from: range.from, to: range.to });
+      await send(kind, target);
       toast.success(current.done);
       setRange({});
       router.refresh();
@@ -141,6 +173,14 @@ export function AvailabilityRangesEditor({ hotelId, room }: { hotelId: string; r
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    // "Remove dates" deletes bookable nights: it goes through the confirmation dialog below (GEN-03).
+    if (kind === "remove") return;
+    const nights = chosenNights();
+    if (nights) await apply(nights);
   }
 
   /** Quick buttons of the lists: the toast shows the backend's message, and a ConfirmDialog stays open on failure. */
@@ -174,6 +214,7 @@ export function AvailabilityRangesEditor({ hotelId, room }: { hotelId: string; r
           title="Bookable dates"
           empty="No bookable dates yet. Guests cannot book this room until you add some."
           ranges={room.availableRanges}
+          pageParam="bookablePage"
           action={(target) => (
             <ConfirmDialog
               trigger={
@@ -193,6 +234,7 @@ export function AvailabilityRangesEditor({ hotelId, room }: { hotelId: string; r
           title="Blocked dates"
           empty="No blocked dates."
           ranges={room.blockedRanges}
+          pageParam="blockedPage"
           action={(target) => (
             <Button
               size="sm"
@@ -238,9 +280,39 @@ export function AvailabilityRangesEditor({ hotelId, room }: { hotelId: string; r
         >
           <DateRangePicker value={range} onChange={setRange} min={todayString()} minNights={0} showNights={false} />
         </FormField>
-        <Button type="submit" loading={submitting} className="justify-self-start">
-          {current.button}
-        </Button>
+        {kind === "remove" ? (
+          <ConfirmDialog
+            trigger={
+              <Button
+                type="button"
+                loading={submitting}
+                className="justify-self-start"
+                // Without both nights: the field error, and the dialog does not open.
+                onClick={(event) => {
+                  if (!chosenNights()) event.preventDefault();
+                }}
+              >
+                {current.button}
+              </Button>
+            }
+            title="Remove these bookable dates?"
+            description={
+              range.from && range.to
+                ? `${describe({ from: range.from, to: range.to })} can no longer be booked. It is refused when a Confirmed or Pending Payment reservation falls inside.`
+                : ""
+            }
+            confirmLabel="Remove dates"
+            cancelLabel="Keep dates"
+            onConfirm={async () => {
+              const nights = chosenNights();
+              if (nights) await apply(nights);
+            }}
+          />
+        ) : (
+          <Button type="submit" loading={submitting} className="justify-self-start">
+            {current.button}
+          </Button>
+        )}
       </form>
     </div>
   );

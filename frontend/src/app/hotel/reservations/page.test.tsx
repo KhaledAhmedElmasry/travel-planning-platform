@@ -10,6 +10,8 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const hotelIsActive = vi.hoisted(() => vi.fn<(hotelId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/hotel-status", () => ({ hotelIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 
@@ -20,6 +22,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  hotelIsActive.mockClear().mockResolvedValue(true);
 });
 
 const MODERATOR = { id: "m1", name: "Hotel Mod", email: "mod@x.io", role: "hotel_moderator", hotelId: "h1", mustChangePassword: false };
@@ -196,4 +199,79 @@ test("each row shows the guest's email, and only a Confirmed row offers Edit gue
   expect(rows[1].textContent).toContain("a1@guest.io");
   expect(within(rows[1]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Edit guest", "Cancel"]);
   expect(within(rows[2]).queryAllByRole("button")).toHaveLength(0);
+});
+
+// source: Khaled decision 2026-12-04 (F-fe-hotel-dashboard-6) "Block all pages, but keep reservations": a deactivated
+// hotel's moderator keeps the full P-47 list (export, edit guest, cancel) so existing travellers can still be handled;
+// Excel ACC-15 "existing Confirmed bookings remain valid"
+test("a deactivated hotel still shows its reservations and no deactivated message", async () => {
+  arrange({ items: [reservation("a1", "Mona Adel", "2027-03-01", "2027-03-03", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  hotelIsActive.mockResolvedValue(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(screen.queryByText("Your hotel is deactivated")).toBeNull();
+  expect(screen.queryByText("Mona Adel")).not.toBeNull();
+  expect(backendJson.mock.calls.map(([url]) => new URL(url as string, "http://x").pathname)).toEqual(["/api/hotels/h1/reservations"]);
+});
+
+const NOTICE = "Your hotel is deactivated. You can still manage its existing reservations.";
+
+// source: Khaled decision 2026-12-04 (F-fe-hotel-dashboard-6 follow-up): a deactivated hotel's P-47 shows one line
+// with this exact text above the list, which stays
+test("a deactivated hotel shows the notice above the still-present reservations list", async () => {
+  arrange({ items: [reservation("a1", "Mona Adel", "2027-03-01", "2027-03-03", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  hotelIsActive.mockResolvedValue(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
+  const notice = screen.getByRole("status");
+  expect(notice.textContent).toBe(NOTICE);
+  const table = screen.getByRole("table");
+  expect(within(table).queryByText("Mona Adel")).not.toBeNull();
+  expect(notice.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+// source: Khaled decision 2026-12-04: an active hotel shows no such notice
+test("an active hotel shows no deactivated notice", async () => {
+  arrange({ items: [reservation("a1", "Mona Adel", "2027-03-01", "2027-03-03", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
+  expect(screen.queryByText(NOTICE)).toBeNull();
+  expect(screen.queryByText("Mona Adel")).not.toBeNull();
+});
+
+// source: Khaled decision 2026-12-04: the notice also shows when the deactivated hotel has no reservations (empty state)
+test("a deactivated hotel without reservations shows the notice together with the empty state", async () => {
+  arrange({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  hotelIsActive.mockResolvedValue(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(screen.getByRole("status").textContent).toBe(NOTICE);
+  expect(screen.queryByRole("heading", { name: "No reservations yet" })).not.toBeNull();
+});
+
+// source: Khaled decision 2026-12-04: the notice also shows on a page past the end of a deactivated hotel's list
+test("a deactivated hotel on a page past the end shows the notice together with the way back", async () => {
+  arrange({ items: [], page: 9, pageSize: 10, total: 3, totalPages: 1 });
+  hotelIsActive.mockResolvedValue(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({ page: "9" }) })));
+
+  expect(screen.getByRole("status").textContent).toBe(NOTICE);
+  expect(screen.queryByRole("heading", { name: "That page doesn't exist" })).not.toBeNull();
+});
+
+// source: Khaled decision 2026-12-04: an active hotel without reservations shows the empty state and no notice
+test("an active hotel without reservations shows the empty state and no notice", async () => {
+  arrange({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(screen.queryByText(NOTICE)).toBeNull();
+  expect(screen.queryByRole("heading", { name: "No reservations yet" })).not.toBeNull();
 });
