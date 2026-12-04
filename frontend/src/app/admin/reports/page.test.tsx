@@ -172,3 +172,13 @@ test("the next page link keeps the content type and status filters", async () =>
   expect(href.pathname).toBe("/admin/reports");
   expect(Object.fromEntries(href.searchParams)).toEqual({ status: "dismissed", contentType: "post", page: "2" });
 });
+
+// source: Excel GEN-17 "Menus, buttons, forms, tables ... visually consistent" + Q0 ANSWER (consistent): content types
+// and report statuses read as capitalised labels ("Comment", "Content hidden"), not raw values
+test("the chosen Content type and Status filters show capitalised labels", async () => {
+  answer({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  await show({ contentType: "comment", status: "content_hidden" });
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByRole("combobox", { name: "Content type" }).textContent).toBe("Comment");
+  expect(within(form).getByRole("combobox", { name: "Status" }).textContent).toBe("Content hidden");
+});

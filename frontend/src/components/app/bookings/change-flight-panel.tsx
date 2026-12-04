@@ -23,6 +23,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/app/empty-state";
 import { FormField } from "@/components/app/form-field";
+import { PaginationBar } from "@/components/app/pagination-bar";
 import { Price } from "@/components/app/price";
 import { FlightResultCard, type FlightSearchItem } from "@/components/app/search/flight-result-card";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,8 @@ export type ChangeableBooking = {
 
 type FareChange = { direction: "charged" | "refunded" | "none"; amount: number; currency: string };
 type Picked = { flight: FlightSearchItem; total: number };
+/** One page of GET /api/flights/search (GEN-05: 10 per page) and the query it answered. */
+type Results = { query: string; items: FlightSearchItem[]; page: number; pageSize: number; total: number; totalPages: number };
 
 /** What the booking's passengers pay for one flight at `fare` (infants 10%, FLT-12). */
 function segmentTotal(fare: number, passengers: { type: string }[]): number {
@@ -69,15 +72,13 @@ export function ChangeFlightPanel({ booking }: { booking: ChangeableBooking }) {
   const router = useRouter();
   const [segmentIndex, setSegmentIndex] = useState(0);
   const [date, setDate] = useState("");
-  const [results, setResults] = useState<FlightSearchItem[] | null>(null);
+  const [results, setResults] = useState<Results | null>(null);
   const [searching, setSearching] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
   const segment = booking.segments[segmentIndex];
   const count = (type: string) => booking.passengers.filter((p) => p.type === type).length;
 
   async function search() {
-    setSearching(true);
-    setPicked(null);
     const query = new URLSearchParams({
       origin: segment.departureAirport,
       destination: segment.arrivalAirport,
@@ -87,12 +88,18 @@ export function ChangeFlightPanel({ booking }: { booking: ChangeableBooking }) {
       infants: String(count("infant")),
       cabinClass: segment.cabinClass,
     });
+    await searchPage(String(query), 1);
+  }
+
+  /** GEN-05: more than 10 flights on the route that day are paged; page 1 is the backend's default. */
+  async function searchPage(query: string, page: number) {
+    setSearching(true);
+    setPicked(null);
     try {
-      // shortcut: first page of results only (10 flights on one route and day), add paging if needed.
-      const page = await apiFetch<{ items: FlightSearchItem[] }>(`/api/flights/search?${query}`);
-      setResults(page.items.filter((f) => f.id !== segment.flightId));
+      const data = await apiFetch<Omit<Results, "query">>(`/api/flights/search?${query}${page > 1 ? `&page=${page}` : ""}`);
+      setResults({ ...data, query, items: data.items.filter((f) => f.id !== segment.flightId) });
     } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message);
+      toast.error(err instanceof ApiError ? err.message : "We couldn't search for flights. Try again.");
     } finally {
       setSearching(false);
     }
@@ -111,7 +118,7 @@ export function ChangeFlightPanel({ booking }: { booking: ChangeableBooking }) {
       toast.success(changedMessage(res.fareChange));
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message);
+      toast.error(err instanceof ApiError ? err.message : "We couldn't change the flight. Try again.");
     }
   }
 
@@ -148,8 +155,8 @@ export function ChangeFlightPanel({ booking }: { booking: ChangeableBooking }) {
         </Button>
       </div>
 
-      {results?.length === 0 && <EmptyState compact title="No other flights on this date" />}
-      {results?.map((flight) => (
+      {results?.items.length === 0 && <EmptyState compact title="No other flights on this date" />}
+      {results?.items.map((flight) => (
         <FlightResultCard
           key={flight.id}
           flight={flight}
@@ -159,6 +166,26 @@ export function ChangeFlightPanel({ booking }: { booking: ChangeableBooking }) {
           }
         />
       ))}
+      {results && (
+        <div
+          onClick={(event) => {
+            const target = event.target instanceof Element ? event.target.closest("a") : null;
+            const page = Number(target?.hash.slice("#flight-page-".length));
+            if (!Number.isInteger(page) || page < 1) return;
+            event.preventDefault();
+            void searchPage(results.query, page);
+          }}
+        >
+          <PaginationBar
+            page={results.page}
+            totalPages={results.totalPages}
+            total={results.total}
+            pageSize={results.pageSize}
+            hrefFor={(page) => `#flight-page-${page}`}
+            label="Flight results pages"
+          />
+        </div>
+      )}
 
       {picked && (
         <section aria-label="Fare difference" className="grid gap-3 rounded-xl border border-border bg-card p-4">

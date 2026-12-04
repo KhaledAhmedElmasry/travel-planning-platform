@@ -15,7 +15,7 @@ import { RoundTripSelector, type FlightChoice } from "@/components/app/search/ro
 import { SortSelect, type SortValue } from "@/components/app/search/sort-select";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { searchQuery } from "./search-params";
+import { pageQuery, withSearch } from "./search-params";
 
 /** One page of GET /api/flights/search (GEN-05). */
 export type FlightPage = { items: FlightSearchItem[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -24,13 +24,13 @@ export type FlightSearchResult = FlightPage | { outbound: FlightPage; return: Fl
 
 const DEFAULT_SORT: SortValue = { sortBy: "price", sortOrder: "asc" };
 
-const href = (criteria: Partial<FlightSearchParams>, filters: SearchFilters, sort: SortValue | undefined, page: number) => {
-  const query = searchQuery(criteria, filters, sort, page);
+const href = (criteria: Partial<FlightSearchParams>, filters: SearchFilters, sort: SortValue | undefined, page: number, returnPage = 1) => {
+  const query = pageQuery(criteria, filters, sort, page, returnPage);
   return query ? `/flights?${query}` : "/flights";
 };
 
-/** P-14 with the chosen flight(s), cabin(s) and passengers in the URL. */
-export function bookingHref(criteria: FlightSearchParams, outbound: FlightChoice, back?: FlightChoice): string {
+/** P-14 with the chosen flight(s), cabin(s) and passengers in the URL; `search` = the P-12 query for the back links (GEN-14). */
+export function bookingHref(criteria: FlightSearchParams, outbound: FlightChoice, back?: FlightChoice, search?: string): string {
   const query = new URLSearchParams({
     cabinClass: outbound.cabinClass,
     adults: String(criteria.adults),
@@ -41,6 +41,7 @@ export function bookingHref(criteria: FlightSearchParams, outbound: FlightChoice
     query.set("returnFlightId", back.flight.id);
     query.set("returnCabinClass", back.cabinClass);
   }
+  if (search) query.set("search", search);
   return `/flights/${outbound.flight.id}/book?${query}`;
 }
 
@@ -59,8 +60,12 @@ export function FlightSearchBox({ airports, initial, filters, sort }: SearchStat
 export function FlightFilters({ initial, filters, sort, currency }: SearchState & { currency: string }) {
   const router = useRouter();
   // Applying a filter keeps every search criterion (FLT-15) and starts on page 1.
+  // GEN-15: the backend filters the cabin fare per person (FLT-15), while a result's large price is the total.
   const panel = (
-    <FilterPanel kind="flights" currency={currency} initial={filters} onApply={(next) => router.push(href(initial, next, sort, 1))} />
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">Prices are the fare per person.</p>
+      <FilterPanel kind="flights" currency={currency} initial={filters} onApply={(next) => router.push(href(initial, next, sort, 1))} />
+    </div>
   );
   return (
     <>
@@ -99,21 +104,43 @@ export function FlightResults({
     // Round trip (FLT-12): one flight and cabin of each list, booked together.
     const { outbound, return: back } = result;
     if (outbound.total === 0 && back.total === 0) return <NoFlights />;
-    const totalPages = Math.max(outbound.totalPages, back.totalPages);
+    const search = pageQuery(criteria, filters, sort, outbound.page, back.page);
+    // GEN-05: each list has its own pager; paging one list keeps the other list's page.
     return (
       <div className="grid gap-6">
         {sortSelect}
         <RoundTripSelector
           outbound={outbound.items}
           returns={back.items}
-          onContinue={(choice) => router.push(bookingHref(criteria, choice.outbound, choice.return))}
+          onContinue={(choice) => router.push(bookingHref(criteria, choice.outbound, choice.return, search))}
+          detailsHref={(f) => withSearch(`/flights/${f.id}`, search)}
+          outboundPager={
+            <PaginationBar
+              label="Outbound flights pages"
+              page={outbound.page}
+              totalPages={outbound.totalPages}
+              total={outbound.total}
+              pageSize={outbound.pageSize}
+              hrefFor={(p) => href(criteria, filters, sort, p, back.page)}
+            />
+          }
+          returnPager={
+            <PaginationBar
+              label="Return flights pages"
+              page={back.page}
+              totalPages={back.totalPages}
+              total={back.total}
+              pageSize={back.pageSize}
+              hrefFor={(p) => href(criteria, filters, sort, outbound.page, p)}
+            />
+          }
         />
-        <PaginationBar page={outbound.page} totalPages={totalPages} hrefFor={pageHref} />
       </div>
     );
   }
 
   if (result.items.length === 0) return <NoFlights />;
+  const search = pageQuery(criteria, filters, sort, result.page);
   return (
     <div className="grid gap-6">
       {sortSelect}
@@ -122,7 +149,8 @@ export function FlightResults({
           <FlightResultCard
             key={flight.id}
             flight={flight}
-            onSelect={(f, cabinClass: CabinClass) => router.push(bookingHref(criteria, { flight: f, cabinClass }))}
+            detailsHref={withSearch(`/flights/${flight.id}`, search)}
+            onSelect={(f, cabinClass: CabinClass) => router.push(bookingHref(criteria, { flight: f, cabinClass }, undefined, search))}
           />
         ))}
       </div>

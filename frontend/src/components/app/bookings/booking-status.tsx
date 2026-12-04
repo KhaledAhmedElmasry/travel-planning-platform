@@ -90,7 +90,7 @@ export function CancelBooking({
     try {
       await apiFetch(`/api/${kind}-bookings/${id}/cancel`, { method: "POST" });
     } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message);
+      toast.error(err instanceof ApiError ? err.message : `We couldn't cancel the ${noun}. Try again.`);
       throw err; // keeps the dialog open
     }
     toast.success(kind === "flight" ? "Booking cancelled" : "Reservation cancelled");

@@ -13,7 +13,10 @@ export type FlightSearch = {
   initial: Partial<FlightSearchParams>;
   filters: SearchFilters;
   sort?: SortValue;
+  /** The outbound list's page, or the one-way page (GEN-05). */
   page: number;
+  /** Round trip only: the return list's page, paged on its own (GEN-05). */
+  returnPage?: number;
 };
 
 const TRIP_TYPES: TripType[] = ["one_way", "round_trip"];
@@ -62,7 +65,9 @@ export function parseFlightSearch(params: Params): FlightSearch {
     ? { sortBy, sortOrder: text(params.sortOrder) === "desc" ? "desc" : "asc" }
     : undefined;
 
-  return { criteria, initial, filters, sort, page: whole(params.page, 1) ?? 1 };
+  const page = whole(params.page, 1) ?? 1;
+  if (tripType === "round_trip") return { criteria, initial, filters, sort, page, returnPage: whole(params.returnPage, 1) ?? 1 };
+  return { criteria, initial, filters, sort, page };
 }
 
 /** The URL query of a search: the criteria, the price filter, the sort and the page (left out on page 1). */
@@ -93,4 +98,33 @@ export function searchQuery(
     if (value !== undefined && value !== "") query.set(key, String(value));
   }
   return query.toString();
+}
+
+/** The P-12 URL query: the backend query plus, for a round trip, the return list's page (left out on page 1). */
+export function pageQuery(
+  criteria: Partial<FlightSearchParams>,
+  filters: SearchFilters,
+  sort: SortValue | undefined,
+  page: number,
+  returnPage = 1,
+): string {
+  const query = new URLSearchParams(searchQuery(criteria, filters, sort, page));
+  if (criteria.tripType === "round_trip" && returnPage > 1) query.set("returnPage", String(returnPage));
+  return query.toString();
+}
+
+/**
+ * GEN-14: P-13 and P-14 links carry the P-12 query as `search`, so their back links return to the same
+ * results (criteria, price filter, sort, pages). Undefined search: the path unchanged.
+ */
+export function withSearch(path: string, search: string | undefined): string {
+  if (!search) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}${new URLSearchParams({ search })}`;
+}
+
+/** GEN-14: the P-12 URL a back link goes to, rebuilt from the `search` parameter (only known search fields are kept). */
+export function backToSearchHref(search: string | string[] | undefined): string {
+  if (typeof search !== "string" || search === "") return "/flights";
+  const { initial, filters, sort, page, returnPage } = parseFlightSearch(Object.fromEntries(new URLSearchParams(search)));
+  return `/flights?${pageQuery(initial, filters, sort, page, returnPage)}`;
 }

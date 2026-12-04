@@ -4,7 +4,8 @@
 // payment, go to the confirmation page (P-17).
 // PAY-02: a booking whose policies are not accepted yet ("Continue payment" after leaving the booking
 // wizard before the policy step) shows PolicyAcceptance first; the card form appears after acceptance,
-// since the backend refuses payment until then (team leader decision 26 Nov).
+// since the backend refuses payment until then (team leader decision 26 Nov). A booking whose hold has
+// already expired skips the policy step: the panel says the hold expired (PAY-02, GEN-15).
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,10 +26,11 @@ type Props = {
 
 export function PaymentClient({ policies, ...props }: Props) {
   const router = useRouter();
-  const [accepted, setAccepted] = useState(policies === null || policies.acceptedAt !== null);
+  const [expired] = useState(() => new Date(props.holdExpiresAt).getTime() <= Date.now());
+  const [accepted, setAccepted] = useState(expired || policies === null || policies.acceptedAt !== null);
   return (
     <>
-      {policies && policies.acceptedAt === null && <PolicyAcceptance data={policies} onAccepted={() => setAccepted(true)} />}
+      {!expired && policies && policies.acceptedAt === null && <PolicyAcceptance data={policies} onAccepted={() => setAccepted(true)} />}
       {accepted && (
         <StripePaymentPanel
           {...props}

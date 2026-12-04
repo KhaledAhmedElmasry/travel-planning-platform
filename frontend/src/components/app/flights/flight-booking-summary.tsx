@@ -73,7 +73,7 @@ type Props = {
   /** The cabin of each flight, in the same order. */
   cabins: CabinClass[];
   counts: PassengerCounts;
-  /** Where "Back to the search" goes when the hold is refused. */
+  /** Where "Back to the search" (hold refused) and "Search again" (hold expired) go. */
   searchHref: string;
 };
 
@@ -298,12 +298,15 @@ export function FlightBookingSummary({ flights, cabins, counts: initialCounts, s
 
       {step === 2 && booking && (
         <div className="grid gap-6">
-          {expired && (
-            <p role="alert" className="text-sm text-error">
-              The seat hold has expired. Please search again.
-            </p>
-          )}
-          {policies ? (
+          {/* FLT-22: an expired hold can no longer be paid, so its policies are not offered; GEN-16 recovery. */}
+          {expired ? (
+            <div role="alert" className="grid gap-1 text-sm text-error">
+              <p>The seat hold has expired. Please search again.</p>
+              <Link href={searchHref} className="font-medium text-link hover:underline">
+                Search again
+              </Link>
+            </div>
+          ) : policies ? (
             <PolicyAcceptance data={policies} onAccepted={() => router.push(`/checkout/flight/${booking.id}`)} />
           ) : (
             message && (

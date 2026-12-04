@@ -6,10 +6,11 @@
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-52). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { reportsQuery, type ReportFilters } from "@/components/app/admin/report-filters";
+import { CONTENT_TYPE_LABELS, reportsQuery, type ReportFilters } from "@/components/app/admin/report-filters";
 import { ReportsList, type ReportListData } from "@/components/app/admin/reports-list";
 import { FormField } from "@/components/app/form-field";
 import { PageHeader } from "@/components/app/page-header";
+import { statusLabel, type StatusOf } from "@/components/app/status-badge";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -89,7 +90,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
                 <SelectItem value="all">All</SelectItem>
                 {CONTENT_TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
-                    {type}
+                    {CONTENT_TYPE_LABELS[type]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -103,7 +104,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               <SelectContent>
                 {STATUSES.map((status) => (
                   <SelectItem key={status} value={status}>
-                    {status.replaceAll("_", " ")}
+                    {statusLabel("report", status as StatusOf<"report">)}
                   </SelectItem>
                 ))}
               </SelectContent>

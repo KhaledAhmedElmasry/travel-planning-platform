@@ -196,6 +196,21 @@ test("a refused cancellation shows the backend's message and keeps the dialog op
   expect(screen.getByRole("alertdialog")).toBeDefined();
 });
 
+// source: Excel GEN-16 - error states with understandable messages; ConfirmDialog stays open on error (GEN-03);
+// the text is not in source (Q0)
+test("a cancellation that cannot reach the server shows an error and keeps the dialog open", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  render(<FlightBookingDetails booking={booking} now={NOW} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(cancelButtonInDialog(dialog));
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't cancel the booking. Try again."));
+  expect(router.refresh).not.toHaveBeenCalled();
+  expect(screen.getByRole("alertdialog")).toBeDefined();
+});
+
 // source: Excel FLT-26 - "Cancellation after departure is blocked"
 test("after departure there is no cancel button, just the reason", () => {
   const reason = "The flight has already departed; the booking cannot be cancelled.";
