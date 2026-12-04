@@ -63,6 +63,8 @@ export interface FlightSearchItem {
 export interface FlightSearchPage extends PaginatedList<FlightSearchItem> {
   // Seats the search needs per flight (adults + children, FLT-12).
   seatsRequired: number;
+  // PAY-04 + Q-G19-1: the platform currency of every price in the list, also when it is empty.
+  currency: string;
   // GEN-04: a friendly text when nothing matches.
   message?: string;
 }

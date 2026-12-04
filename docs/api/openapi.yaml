@@ -1895,13 +1895,14 @@ paths:
             local departure and arrival times with time zones and UTC offsets (GEN-06), UTC times,
             duration, and each matching cabin with its fare, seats available, free baggage, the price of
             the searched passengers (`priceBreakdown`, `totalPrice`: infants pay 10% of the fare, FLT-12)
-            and `currency`. All amounts are integer cents. `seatsRequired` = adults + children. When
+            and `currency`. All amounts are integer cents. `seatsRequired` = adults + children. Each list
+            also carries `currency`, the platform currency (PAY-04), even when it is empty. When
             nothing matches, `items` is empty and `message` says "No flights found." (GEN-04).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FlightSearchResult'
-              example: {"items": [{"id": "665f1c2a9b1e8a00123400b2", "flightNumber": "MS911", "airline": {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": null}, "departureAirport": {"iataCode": "CAI", "name": "Cairo International Airport", "cityId": "cairo", "countryCode": "EG", "timeZone": "Africa/Cairo"}, "arrivalAirport": {"iataCode": "DXB", "name": "Dubai International Airport", "cityId": "dubai", "countryCode": "AE", "timeZone": "Asia/Dubai"}, "departureLocal": "2027-03-01T10:00", "arrivalLocal": "2027-03-01T15:35", "departureUtcOffset": "+02:00", "arrivalUtcOffset": "+04:00", "departureAt": "2027-03-01T08:00:00.000Z", "arrivalAt": "2027-03-01T11:35:00.000Z", "durationMinutes": 215, "cabins": [{"cabinId": "665f1c2a9b1e8a00123400c1", "cabinClass": "economy", "price": 25000, "availableSeats": 120, "freeBags": 1, "maxBagWeightKg": 23, "priceBreakdown": {"adultFare": 25000, "childFare": 25000, "infantFare": 2500, "adultsSubtotal": 25000, "childrenSubtotal": 0, "infantsSubtotal": 2500}, "totalPrice": 27500, "currency": "USD"}]}], "page": 1, "pageSize": 10, "total": 1, "totalPages": 1, "seatsRequired": 1}
+              example: {"items": [{"id": "665f1c2a9b1e8a00123400b2", "flightNumber": "MS911", "airline": {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": null}, "departureAirport": {"iataCode": "CAI", "name": "Cairo International Airport", "cityId": "cairo", "countryCode": "EG", "timeZone": "Africa/Cairo"}, "arrivalAirport": {"iataCode": "DXB", "name": "Dubai International Airport", "cityId": "dubai", "countryCode": "AE", "timeZone": "Asia/Dubai"}, "departureLocal": "2027-03-01T10:00", "arrivalLocal": "2027-03-01T15:35", "departureUtcOffset": "+02:00", "arrivalUtcOffset": "+04:00", "departureAt": "2027-03-01T08:00:00.000Z", "arrivalAt": "2027-03-01T11:35:00.000Z", "durationMinutes": 215, "cabins": [{"cabinId": "665f1c2a9b1e8a00123400c1", "cabinClass": "economy", "price": 25000, "availableSeats": 120, "freeBags": 1, "maxBagWeightKg": 23, "priceBreakdown": {"adultFare": 25000, "childFare": 25000, "infantFare": 2500, "adultsSubtotal": 25000, "childrenSubtotal": 0, "infantsSubtotal": 2500}, "totalPrice": 27500, "currency": "USD"}]}], "page": 1, "pageSize": 10, "total": 1, "totalPages": 1, "seatsRequired": 1, "currency": "USD"}
         '400':
           description: Missing or invalid search fields, an airport not in the list, minPrice greater than maxPrice, more infants than adults, or round trip without returnDate.
           content:
@@ -3224,12 +3225,12 @@ paths:
         - $ref: '#/components/parameters/Page'
       responses:
         '200':
-          description: Each hotel - id, name, city, country, star class, first photo, average rating, number of ratings, price per night of the cheapest qualifying room, the platform currency and the number of free rooms.
+          description: Each hotel - id, name, city, country, star class, first photo, average rating, number of ratings, price per night of the cheapest qualifying room, the platform currency and the number of free rooms. The page also carries `currency` (the platform currency, PAY-04), even when no hotel matches.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HotelSearchList'
-              example: {"items": [{"id": "665f1c2a9b1e8a00123400a1", "name": "Nile View", "cityId": "cairo", "countryCode": "EG", "starRating": 5, "photo": "/uploads/hotels/665f1c2a9b1e8a00123400a1/a.jpg", "averageRating": 4.5, "ratingCount": 12, "pricePerNight": 15000, "currency": "USD", "freeRooms": 2}], "page": 1, "pageSize": 10, "total": 1, "totalPages": 1}
+              example: {"items": [{"id": "665f1c2a9b1e8a00123400a1", "name": "Nile View", "cityId": "cairo", "countryCode": "EG", "starRating": 5, "photo": "/uploads/hotels/665f1c2a9b1e8a00123400a1/a.jpg", "averageRating": 4.5, "ratingCount": 12, "pricePerNight": 15000, "currency": "USD", "freeRooms": 2}], "page": 1, "pageSize": 10, "total": 1, "totalPages": 1, "currency": "USD"}
         '400':
           description: Missing city and country, invalid dates (check-out not after check-in, check-in in the past), more rooms than guests, or minPrice greater than maxPrice.
           content:
@@ -3462,7 +3463,7 @@ paths:
         - $ref: '#/components/parameters/Page'
       responses:
         '200':
-          description: The hotel's rooms.
+          description: The hotel's rooms, and `currency` (the platform currency, PAY-04), also when the hotel has no rooms yet.
           content:
             application/json:
               schema:
@@ -9183,11 +9184,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/PaginatedList'
         - type: object
+          required: [currency]
           properties:
             items:
               type: array
               items:
                 $ref: '#/components/schemas/HotelRoomListItem'
+            currency:
+              type: string
+              description: The platform currency (PAY-04) of every price of the hotel, also when it has no rooms yet (team leader's decision Q-G19-1, 4 Dec 2026).
     Room:
       type: object
       description: A room of a hotel (HTL-03). Prices are integer cents of the platform currency (PAY-04).
@@ -11436,12 +11441,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/PaginatedList'
         - type: object
-          required: [seatsRequired]
+          required: [seatsRequired, currency]
           properties:
             items:
               type: array
               items:
                 $ref: '#/components/schemas/FlightSearchItem'
+            currency:
+              type: string
+              description: The platform currency (PAY-04) of every price in the list, also when the list is empty (team leader's decision Q-G19-1, 4 Dec 2026).
             seatsRequired:
               type: integer
               description: Adults + children (infants need no seat, FLT-12).
@@ -11673,11 +11681,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/PaginatedList'
         - type: object
+          required: [currency]
           properties:
             items:
               type: array
               items:
                 $ref: '#/components/schemas/HotelSearchResult'
+            currency:
+              type: string
+              description: The platform currency (PAY-04) of every price in the list, also when the list is empty (team leader's decision Q-G19-1, 4 Dec 2026).
     AvailableRoomList:
       allOf:
         - $ref: '#/components/schemas/PaginatedList'
@@ -11727,11 +11739,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/PaginatedList'
         - type: object
+          required: [currency]
           properties:
             items:
               type: array
               items:
                 $ref: '#/components/schemas/HotelSearchResult'
+            currency:
+              type: string
+              description: The platform currency (PAY-04) of every price in the list, also when the list is empty (team leader's decision Q-G19-1, 4 Dec 2026).
             cityId:
               type: string
               description: The city of the group.

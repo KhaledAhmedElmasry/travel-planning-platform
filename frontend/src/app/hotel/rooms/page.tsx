@@ -24,7 +24,7 @@ import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Rooms", robots: { index: false } };
 
-type RoomPage = { items: HotelRoom[]; page: number; pageSize: number; total: number; totalPages: number };
+type RoomPage = { items: HotelRoom[]; page: number; pageSize: number; total: number; totalPages: number; currency: string };
 
 async function RoomsData({ hotelId, page }: { hotelId: string; page: number }) {
   const [active, data] = await Promise.all([
@@ -50,7 +50,7 @@ async function RoomsData({ hotelId, page }: { hotelId: string; page: number }) {
 
   return (
     <div className="grid gap-4">
-      <RoomsManager hotelId={hotelId} rooms={data.items} />
+      <RoomsManager hotelId={hotelId} rooms={data.items} currency={data.currency} />
       {data.total > 0 && (
         <PaginationBar
           page={data.page}

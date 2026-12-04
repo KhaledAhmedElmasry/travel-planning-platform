@@ -15,8 +15,8 @@ vi.mock("@/components/layout/dashboard-shell", () => ({
   DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/app/hotel-dashboard/rooms-manager", () => ({
-  RoomsManager: ({ rooms }: { rooms: { roomNumber: string }[] }) => (
-    <ul aria-label="Rooms">
+  RoomsManager: ({ rooms, currency }: { rooms: { roomNumber: string }[]; currency: string }) => (
+    <ul aria-label="Rooms" data-currency={currency}>
       {rooms.map((room) => (
         <li key={room.roomNumber}>{room.roomNumber}</li>
       ))}
@@ -53,10 +53,10 @@ function findAsyncChild(node: ReactNode): ReactElement<Record<string, unknown>> 
   return findAsyncChild(node.props.children as ReactNode);
 }
 
-async function renderRooms() {
+async function renderRooms(rooms: object = ROOMS) {
   requireUser.mockResolvedValue(MODERATOR);
   getUnreadCount.mockResolvedValue(0);
-  backendJson.mockResolvedValue(ROOMS);
+  backendJson.mockResolvedValue(rooms);
   const tree = await Page({ searchParams: Promise.resolve({}) });
   const list = findAsyncChild(tree);
   if (!list) throw new Error("rooms not found");
@@ -78,4 +78,12 @@ test("a deactivated hotel shows the deactivated message instead of the rooms", a
   expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
   expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
   expect(screen.queryByRole("list", { name: "Rooms" })).toBeNull();
+});
+
+// source: Excel PAY-04 (Mandatory row 98) "single platform currency"; Q-G19-1 answer (team leader, 4 Dec): the rooms
+// list response carries the platform currency, and the page hands it to the rooms table even when the hotel has no
+// rooms yet (F-fe-hotel-dashboard-7). EGP is a fake backend value.
+test("the platform currency of the rooms list reaches the rooms table, also for a hotel without rooms", async () => {
+  await renderRooms({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0, currency: "EGP" });
+  expect(screen.getByRole("list", { name: "Rooms" }).getAttribute("data-currency")).toBe("EGP");
 });

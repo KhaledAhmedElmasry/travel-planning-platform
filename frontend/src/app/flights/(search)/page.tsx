@@ -66,7 +66,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   ]);
   const unread = user ? await getUnreadCount() : 0;
   const result = found?.result;
-  const firstCabin = result && ("outbound" in result ? result.outbound.items[0] : result.items[0])?.cabins[0];
+  // PAY-04 + Q-G19-1: the search response carries the platform currency, also when nothing matches.
+  const currency = (result && ("outbound" in result ? result.outbound.currency : result.currency)) ?? "";
   const state = { initial, filters, sort };
 
   return (
@@ -79,7 +80,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         {criteria && (
           <div className="grid gap-8 lg:grid-cols-[280px_1fr]">
             <aside>
-              <FlightFilters key={JSON.stringify(filters)} {...state} currency={firstCabin?.currency ?? ""} />
+              <FlightFilters key={JSON.stringify(filters)} {...state} currency={currency} />
             </aside>
             <section aria-label="Search results">
               {found?.error !== undefined || !result ? (

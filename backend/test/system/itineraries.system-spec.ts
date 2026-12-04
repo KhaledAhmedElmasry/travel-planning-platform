@@ -1245,6 +1245,9 @@ describe('Itineraries', () => {
         checkIn: day(40),
         checkOut: day(43),
       });
+      // PAY-04 (Mandatory row 98) + Q-G19-1 answer: the reused hotel search carries the platform
+      // currency at the top (PLATFORM_CURRENCY of backend/.env).
+      expect(res.body.currency).toBe(process.env.PLATFORM_CURRENCY);
       const hotelIds = (res.body.items as any[]).map((h) => h.id);
       expect(hotelIds).toContain(hotel.hotelId);
       expect(hotelIds).not.toContain(elsewhere.hotelId);

@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 type Page<T> = { items: T[]; totalPages: number };
-type HotelPage = { items: HotelSearchResult[]; page: number; pageSize: number; total: number; totalPages: number };
+type HotelPage = { items: HotelSearchResult[]; page: number; pageSize: number; total: number; totalPages: number; currency: string };
 type Params = Record<string, string | string[] | undefined>;
 
 function value(params: Params, key: string) {
@@ -93,7 +93,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const unread = user ? await getUnreadCount() : 0;
   const cityNames = Object.fromEntries(cities.map((city) => [city.cityId, city.name]));
   const countryNames = Object.fromEntries(countries.map((country) => [country.code, country.name]));
-  const currency = found?.result?.items[0]?.currency ?? "";
+  // PAY-04 + Q-G19-1: the search response carries the platform currency, also when no hotel matches.
+  const currency = found?.result?.currency ?? "";
 
   return (
     <PublicShell user={user} unreadNotifications={unread}>

@@ -1,4 +1,5 @@
-import { qualify } from './hotel-search.service';
+import { ConfigService } from '@nestjs/config';
+import { HotelSearchService, qualify } from './hotel-search.service';
 
 // HTL-12 (Requirements UPDATED.xlsx, Mandatory row 46): the price per night shown, filtered and
 // sorted is "the price of the cheapest qualifying room". Q27 answer (01-questions.md:71): for a
@@ -56,5 +57,44 @@ describe('qualify (HTL-11 / HTL-12)', () => {
     const free = [room(1, 3000), room(2, 9000), room(4, 12000)];
     expect(qualify(free, 2, 1)).toBe(9000);
     expect(qualify(free, 5, 1)).toBeNull();
+  });
+});
+
+// PAY-04 (Requirements UPDATED.xlsx, Mandatory row 98): "All flight and hotel prices ... shall use
+// a single platform currency." Q-G19-1 answer (team leader, 4 Dec 2026): the search response
+// carries that currency at the top. A search with no hotel at all in the place returns before any
+// room is read, so it is checked here (the system test cannot guarantee an empty city).
+describe('HotelSearchService.search: platform currency (PAY-04, Q-G19-1)', () => {
+  const isoDay = (inDays: number) =>
+    new Date(Date.now() + inDays * 86_400_000).toISOString().slice(0, 10);
+
+  it('an empty search page still carries the platform currency from the config', async () => {
+    const find = jest.fn().mockResolvedValue([]);
+    // The configuration is the external boundary: PLATFORM_CURRENCY = EGP here.
+    const config = {
+      getOrThrow: (key: string) =>
+        key === 'PLATFORM_CURRENCY' ? 'EGP' : undefined,
+    } as unknown as ConfigService;
+    const service = new HotelSearchService(
+      { find } as never,
+      {} as never,
+      {} as never,
+      config,
+    );
+    const page = await service.search({
+      city: 'tokyo',
+      checkIn: isoDay(30),
+      checkOut: isoDay(31),
+      guests: 1,
+    });
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(page).toEqual({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+      totalPages: 0,
+      currency: 'EGP',
+    });
   });
 });
