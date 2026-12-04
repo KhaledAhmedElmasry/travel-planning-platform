@@ -12,10 +12,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
+import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactivated";
 import { AvailabilityRangesEditor, type RoomWithRanges } from "@/components/app/hotel-dashboard/availability-ranges-editor";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { allPages } from "@/lib/all-pages";
 import { backendJson } from "@/lib/server/backend";
+import { hotelIsActive } from "@/lib/server/hotel-status";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Room availability", robots: { index: false } };
@@ -50,12 +52,23 @@ export default async function Page({ params }: { params: Promise<{ roomId: strin
   if (!user.hotelId) throw new Error("This moderator account has no hotel");
   const { roomId } = await params;
   // Before anything streams, so notFound() answers HTTP 404 (Next.js 16 docs, streaming guide "The HTTP contract").
-  const [room, unread] = await Promise.all([loadRoom(user.hotelId, roomId), getUnreadCount()]);
+  const [room, unread, active] = await Promise.all([
+    loadRoom(user.hotelId, roomId),
+    getUnreadCount(),
+    hotelIsActive(user.hotelId),
+  ]);
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
-      {/* The key resets the editor when another room opens, as the Suspense key did. */}
-      <RoomAvailability key={roomId} hotelId={user.hotelId} room={room} />
+      {active ? (
+        // The key resets the editor when another room opens, as the Suspense key did.
+        <RoomAvailability key={roomId} hotelId={user.hotelId} room={room} />
+      ) : (
+        <div className="grid gap-6">
+          <PageHeader title={`Room ${room.roomNumber}`} back={{ href: "/hotel/rooms", label: "Rooms" }} />
+          <HotelDeactivated />
+        </div>
+      )}
     </DashboardShell>
   );
 }

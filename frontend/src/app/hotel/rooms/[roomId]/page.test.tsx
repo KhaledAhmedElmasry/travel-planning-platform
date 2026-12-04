@@ -9,11 +9,14 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const hotelIsActive = vi.hoisted(() => vi.fn<(hotelId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/hotel-status", () => ({ hotelIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({
   DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
@@ -26,6 +29,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  hotelIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Hotel Mod", email: "m@x.io", role: "hotel_moderator", hotelId: "h1", mustChangePassword: false };
@@ -93,4 +97,15 @@ test.each(["665f1c2a9b1e8a00123400a1", "not-a-room"])("an unknown or malformed r
   getUnreadCount.mockResolvedValue(0);
   backendJson.mockResolvedValue({ items: [room("r1", "101")], totalPages: 1 });
   await expect(Page({ params: Promise.resolve({ roomId }) })).rejects.toThrow("NOT_FOUND");
+});
+
+// source: Excel ACC-15 "deactivate ... a hotel"; Q0 "free choice, but consistent" (01-questions Q0): every /hotel/* page
+// shows the same deactivated state as P-41/P-42/P-48 (F-fe-hotel-dashboard-6)
+test("a deactivated hotel shows the deactivated message instead of the room's dates", async () => {
+  hotelIsActive.mockResolvedValueOnce(false);
+  backendJson.mockResolvedValue({ items: [room("r1", "101")], totalPages: 1 });
+  await renderRoom("r1");
+  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
+  expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
+  expect(screen.queryByRole("heading", { name: "Bookable dates" })).toBeNull();
 });

@@ -10,6 +10,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactivated";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
@@ -24,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fromDateString, nightsBetween, toDateString, todayString } from "@/lib/dates";
 import { backendJson } from "@/lib/server/backend";
+import { hotelIsActive } from "@/lib/server/hotel-status";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Availability", robots: { index: false } };
@@ -74,9 +76,13 @@ async function AvailabilityList({
   to: string;
   page: number;
 }) {
-  const data = await backendJson<AvailabilityPage>(
-    `/api/hotels/${encodeURIComponent(hotelId)}/availability?from=${from}&to=${to}&page=${page}`,
-  );
+  const [active, data] = await Promise.all([
+    hotelIsActive(hotelId),
+    backendJson<AvailabilityPage>(
+      `/api/hotels/${encodeURIComponent(hotelId)}/availability?from=${from}&to=${to}&page=${page}`,
+    ),
+  ]);
+  if (!active) return <HotelDeactivated />;
   if (!data) throw new Error("Could not load the availability of your hotel");
 
   if (data.total === 0) {
