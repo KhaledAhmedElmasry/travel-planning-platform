@@ -11,7 +11,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { AppShell } from "@/components/layout/app-shell";
-import { backendJson } from "@/lib/server/backend";
+import { getBooking } from "@/lib/server/booking";
 import { latestRefund } from "@/lib/server/refund";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 import { HotelBookingDetails, type HotelBookingDetailsData } from "@/components/app/bookings/hotel-booking-details";
@@ -22,7 +22,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const user = await requireUser(["user"]);
   const [booking, unread] = await Promise.all([
-    backendJson<HotelBookingDetailsData>(`/api/hotel-bookings/${encodeURIComponent(id)}`),
+    getBooking<HotelBookingDetailsData>("hotel", id),
     getUnreadCount(),
   ]);
   if (!booking) notFound();

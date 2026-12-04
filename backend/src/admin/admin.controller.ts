@@ -11,6 +11,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import { Types } from 'mongoose';
 import { CurrentUser, Roles } from '../common/decorators';
 import { ProviderType, Role } from '../common/enums';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
@@ -80,9 +82,10 @@ export class AdminController {
   @Patch('accounts/:id/suspend')
   async suspendAccount(
     @CurrentUser() admin: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
+    const id = String(objectId);
     const result = await this.adminService.suspendAccount(admin, id, dto);
     this.revalidation.author(id);
     return result;
@@ -92,9 +95,10 @@ export class AdminController {
   @Patch('accounts/:id/reactivate')
   async reactivateAccount(
     @CurrentUser() admin: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
+    const id = String(objectId);
     const result = await this.adminService.reactivateAccount(admin, id, dto);
     this.revalidation.author(id);
     return result;
@@ -106,9 +110,10 @@ export class AdminController {
   deactivateProvider(
     @CurrentUser() admin: AuthUser,
     @Param('type', new ParseEnumPipe(ProviderType)) type: ProviderType,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
+    const id = String(objectId);
     return type === ProviderType.Airline
       ? this.adminService.deactivateAirline(admin, id, dto)
       : this.adminService.deactivateHotel(admin, id, dto);
@@ -119,9 +124,10 @@ export class AdminController {
   reactivateProvider(
     @CurrentUser() admin: AuthUser,
     @Param('type', new ParseEnumPipe(ProviderType)) type: ProviderType,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
+    const id = String(objectId);
     return type === ProviderType.Airline
       ? this.adminService.reactivateAirline(admin, id, dto)
       : this.adminService.reactivateHotel(admin, id, dto);

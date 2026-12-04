@@ -211,7 +211,8 @@ describe('GET /api/flight-bookings/:id/seats (FLT-28)', () => {
       ) => FlightBookingsController
     )({ findOwned }, null, null, null, { seatMap }, null);
     await expect(
-      controller.seats({ id: 'u1' } as never, BOOKING.toString()),
+      // ParseObjectIdPipe hands the controller an ObjectId.
+      controller.seats({ id: 'u1' } as never, BOOKING),
     ).resolves.toBe(map);
     expect(findOwned).toHaveBeenCalledWith('u1', BOOKING.toString());
     expect(seatMap).toHaveBeenCalledWith(booking);

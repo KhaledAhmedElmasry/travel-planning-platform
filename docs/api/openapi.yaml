@@ -717,7 +717,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminAccount'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Invalid input (fieldErrors lists each invalid field, GEN-02), or the id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/admin/accounts/abc/suspend", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -769,7 +774,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminAccount'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Invalid input (fieldErrors lists each invalid field, GEN-02), or the id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/admin/accounts/abc/reactivate", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -890,7 +900,7 @@ paths:
                     type: string
                     example: 'Airline deactivated successfully.'
         '400':
-          description: '`type` is not hotel or airline, or the body is invalid.'
+          description: '`type` is not hotel or airline, or the body is invalid. Also when the id is not a valid id.'
           content:
             application/json:
               schema:
@@ -959,7 +969,7 @@ paths:
                     type: string
                     example: 'Airline reactivated successfully.'
         '400':
-          description: '`type` is not hotel or airline, or the body is invalid.'
+          description: '`type` is not hotel or airline, or the body is invalid. Also when the id is not a valid id.'
           content:
             application/json:
               schema:
@@ -2781,6 +2791,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FlightBookingDetails'
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/flight-bookings/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -2817,6 +2834,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CancelledFlightBooking'
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/flight-bookings/abc/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2901,7 +2925,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 402, "error": "Payment Required", "message": "Your card was declined: Your card was declined.", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/change-flight", "timestamp": "2026-11-01T10:00:00.000Z"}
         '400':
-          description: The new flight is not on the same route, the new flight costs more and `paymentMethodId` is missing, a return flight that would not follow the outbound flight, the segment does not exist, or the baggage / passenger types do not fit the new flight.
+          description: The new flight is not on the same route, the new flight costs more and `paymentMethodId` is missing, a return flight that would not follow the outbound flight, the segment does not exist, or the baggage / passenger types do not fit the new flight. Also when the id is not a valid id.
           content:
             application/json:
               schema:
@@ -2945,6 +2969,13 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/flight-bookings/abc/e-ticket", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3006,7 +3037,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlightBooking'
         '400':
-          description: Invalid body, an infant, no return flight on a one-way booking, a passenger that does not exist, or a seat that does not exist in the cabin.
+          description: Invalid body, an infant, no return flight on a one-way booking, a passenger that does not exist, or a seat that does not exist in the cabin. Also when the id is not a valid id.
           content:
             application/json:
               schema:
@@ -3053,6 +3084,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SeatMap'
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/flight-bookings/abc/seats", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3376,7 +3414,7 @@ paths:
                 ratingCount: 12
                 availableRooms: [{id: 665f1c2a9b1e8a00123400e5, roomNumber: '101', type: Deluxe double, beds: 2, maxOccupancy: 3, pricePerNight: 12000, nights: 4, totalPrice: 48000, currency: USD, checkIn: '2027-03-01', checkOut: '2027-03-05'}]
         '400':
-          description: Invalid dates.
+          description: Invalid dates. Also when the id is not a valid id.
           content:
             application/json:
               schema:
@@ -4332,6 +4370,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HotelBookingDetails'
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/hotel-bookings/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -4368,6 +4413,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CancelledHotelBooking'
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/hotel-bookings/abc/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4637,7 +4689,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/BookingPoliciesResponse'
         '400':
-          description: type is not flight or hotel.
+          description: type is not flight or hotel. Also when the id is not a valid id.
           content:
             application/json:
               schema:
@@ -4689,7 +4741,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AcceptPoliciesResponse'
         '400':
-          description: accepted is not true, or type is not flight or hotel.
+          description: accepted is not true, or type is not flight or hotel. Also when the id is not a valid id.
           content:
             application/json:
               schema:
@@ -4813,7 +4865,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Payment'
         '400':
-          description: paymentMethodId is not a Stripe payment method id (pm_...).
+          description: paymentMethodId is not a Stripe payment method id (pm_...). Also when the id is not a valid id.
           content:
             application/json:
               schema:
@@ -4860,6 +4912,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Payment'
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/payments/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4956,6 +5015,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Refund'
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/refunds/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5110,7 +5176,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Itinerary'
         '400':
-          description: Invalid fields, a country not in the list, or an invalid visibility.
+          description: Invalid fields, a country not in the list, or an invalid visibility. Also when the id is not a valid id.
           content:
             application/json:
               schema:
@@ -5140,6 +5206,13 @@ paths:
       responses:
         '204':
           description: Itinerary deleted.
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/itineraries/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -7110,7 +7183,7 @@ components:
       name: id
       in: path
       required: true
-      description: MongoDB id of the resource named in the path.
+      description: 'MongoDB id of the resource named in the path. A value that is not a valid MongoDB id answers 400 ("Invalid ObjectId: ''<value>'' is not a valid MongoDB ObjectId").'
       schema:
         type: string
         example: '665f1c2a9b1e8a0012345678'
@@ -7118,7 +7191,7 @@ components:
       name: dayId
       in: path
       required: true
-      description: Id of an itinerary day.
+      description: 'Id of an itinerary day. A value that is not a valid MongoDB id answers 400 ("Invalid ObjectId: ''<value>'' is not a valid MongoDB ObjectId").'
       schema:
         type: string
         example: '665f1c2a9b1e8a0012345680'
@@ -7126,7 +7199,7 @@ components:
       name: reservationId
       in: path
       required: true
-      description: Id of a reservation of the hotel.
+      description: 'Id of a reservation of the hotel. A value that is not a valid MongoDB id answers 400 ("Invalid ObjectId: ''<value>'' is not a valid MongoDB ObjectId").'
       schema:
         type: string
         example: '665f1c2a9b1e8a00123400c3'
@@ -7134,7 +7207,7 @@ components:
       name: roomId
       in: path
       required: true
-      description: Id of a room of the hotel.
+      description: 'Id of a room of the hotel. A value that is not a valid MongoDB id answers 400 ("Invalid ObjectId: ''<value>'' is not a valid MongoDB ObjectId").'
       schema:
         type: string
         example: '665f1c2a9b1e8a0012345681'
@@ -7142,7 +7215,7 @@ components:
       name: cabinId
       in: path
       required: true
-      description: Id of a cabin category of the flight.
+      description: 'Id of a cabin category of the flight. A value that is not a valid MongoDB id answers 400 ("Invalid ObjectId: ''<value>'' is not a valid MongoDB ObjectId").'
       schema:
         type: string
         example: '665f1c2a9b1e8a0012345682'
@@ -7150,7 +7223,7 @@ components:
       name: imageId
       in: path
       required: true
-      description: Id of the image, as returned when it was uploaded.
+      description: 'Id of the image, as returned when it was uploaded. A value that is not a valid MongoDB id answers 400 ("Invalid ObjectId: ''<value>'' is not a valid MongoDB ObjectId").'
       schema:
         type: string
         example: '665f1c2a9b1e8a0012345683'

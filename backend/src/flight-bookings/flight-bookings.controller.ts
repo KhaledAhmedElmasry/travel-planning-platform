@@ -11,6 +11,8 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import { Types } from 'mongoose';
 import { CurrentUser, RequireVerifiedEmail } from '../common/decorators';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
 import type { AuthUser } from '../common/interfaces';
@@ -101,7 +103,11 @@ export class FlightBookingsController {
   // preview used by the cancellation endpoint.
   @Get(':id')
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
-  async details(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async details(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseObjectIdPipe) bookingId: Types.ObjectId,
+  ) {
+    const id = String(bookingId);
     const booking = await this.flightBookingsService.findOwned(user.id, id);
     const [payment, refund, fareChangeRefunds, cancellation, seatAssignments] =
       await Promise.all([
@@ -140,10 +146,10 @@ export class FlightBookingsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   changeFlight(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Body() dto: ChangeFlightDto,
   ) {
-    return this.changes.changeFlight(user.id, id, dto);
+    return this.changes.changeFlight(user.id, String(id), dto);
   }
 
   // FLT-28 (bonus): choose or change the seat of one passenger on one flight of a Confirmed
@@ -152,10 +158,13 @@ export class FlightBookingsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   async selectSeat(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Body() dto: SelectSeatDto,
   ) {
-    const booking = await this.flightBookingsService.findOwned(user.id, id);
+    const booking = await this.flightBookingsService.findOwned(
+      user.id,
+      String(id),
+    );
     const seatAssignments = await this.seatSelection.selectSeat(booking, dto);
     return {
       ...this.flightBookingsService.toResponse(booking),
@@ -169,9 +178,12 @@ export class FlightBookingsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   async seats(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
   ): Promise<SeatMapResponse> {
-    const booking = await this.flightBookingsService.findOwned(user.id, id);
+    const booking = await this.flightBookingsService.findOwned(
+      user.id,
+      String(id),
+    );
     return this.seatSelection.seatMap(booking);
   }
 
@@ -180,11 +192,11 @@ export class FlightBookingsController {
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
   async eTicket(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
   ): Promise<StreamableFile> {
     const { pdf, reference } = await this.flightBookingsService.eTicket(
       user.id,
-      id,
+      String(id),
     );
     return new StreamableFile(pdf, {
       type: 'application/pdf',
@@ -198,8 +210,8 @@ export class FlightBookingsController {
   @HttpCode(HttpStatus.OK)
   cancel(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
   ): Promise<CancelledFlightBookingResponse> {
-    return this.lifecycle.cancel(user.id, id);
+    return this.lifecycle.cancel(user.id, String(id));
   }
 }
