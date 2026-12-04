@@ -47,8 +47,6 @@ They **create accounts**, so `npm run test:e2e` skips them. Run them only agains
 3. `npm run test:e2e:email`. Without `E2E_BACKEND_LOG` the tests stop at once, before creating anything.
 4. Afterwards drop the `tp_e2e_<time>` database.
 
-Open **http://localhost:3001/kit** to see every ready-made component with sample data and the code to use it.
-
 ## The kit: you don't style anything
 
 The look of the whole app (colors, font, spacing, corners, focus rings, loading and error states) is already

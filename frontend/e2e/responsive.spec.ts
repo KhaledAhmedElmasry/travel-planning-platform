@@ -62,7 +62,6 @@ const ROUTES: Route[] = [
   { name: "reset password", as: "guest", target: "/reset-password?token=x" },
   { name: "verify email", as: "guest", target: "/verify-email?token=x" },
   { name: "terms", as: "guest", target: "/terms" },
-  { name: "component kit", as: "guest", target: "/kit" },
   { name: "no access", as: "guest", target: "/forbidden" },
   { name: "not found", as: "guest", target: "/no-such-page" },
   // Registered user

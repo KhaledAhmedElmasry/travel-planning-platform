@@ -199,7 +199,7 @@ Built and checked against shadcn 4.23.0 and Tailwind CSS 4.3.3 (Next.js 16.4.6).
 
 ## 6. Component inventory (what exists, how to call it)
 
-Folders: `frontend/src/components/ui/` = shadcn base components, already themed. `frontend/src/components/app/` = Yallaway components built on top. `frontend/src/components/layout/` = shells. Live gallery with code: `http://localhost:3001/kit`. Usage rules: `frontend/README.md`.
+Folders: `frontend/src/components/ui/` = shadcn base components, already themed. `frontend/src/components/app/` = Yallaway components built on top. `frontend/src/components/layout/` = shells. Usage rules: `frontend/README.md`.
 
 **Built** = in the kit now (branch `feature/GEN-17-ui-kit`). **Area** = each area builds it from kit parts in `src/components/app/`, following the props and rules listed here.
 
