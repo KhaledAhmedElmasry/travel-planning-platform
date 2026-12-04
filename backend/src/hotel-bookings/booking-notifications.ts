@@ -35,3 +35,14 @@ export function hotelCancelledText(
     message: `Reservation ${booking.reference} (${stayLine(booking)}) is cancelled. ${refundSentence(refund)}`,
   };
 }
+
+// Q21 + GEN-11 provider cancellation: the hotel moderator cancelled (refund 100%, PAY-03).
+export function hotelCancelledByHotelText(
+  booking: HotelBooking,
+  refund: RefundResponse | null,
+): NotificationText {
+  return {
+    title: 'Hotel reservation cancelled by the hotel',
+    message: `The hotel cancelled reservation ${booking.reference} (${stayLine(booking)}). ${refundSentence(refund)}`,
+  };
+}

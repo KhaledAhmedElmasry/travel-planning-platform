@@ -191,8 +191,6 @@ async function Content({ filters, reversed }: { filters: Filters; reversed: bool
       <AnalyticsCharts
         items={data.items}
         currency={data.summary.currency}
-        period={data.summary.period}
-        totalRevenue={data.summary.totalRevenue}
         page={data.page}
         total={data.total}
       />

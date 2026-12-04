@@ -19,7 +19,7 @@ import { NotificationBell } from "@/components/layout/notification-bell";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Wordmark } from "@/components/layout/wordmark";
 import { ApiError, apiFetch } from "@/lib/api";
-import { GUEST_NAV, USER_NAV } from "@/lib/nav";
+import { GUEST_NAV, HOME_FOR_ROLE, USER_NAV } from "@/lib/nav";
 import type { SessionUser } from "@/lib/session";
 
 type SiteHeaderProps = {
@@ -57,12 +57,15 @@ export function SiteHeader({ user: given, unreadNotifications }: SiteHeaderProps
   }, [given]);
 
   const items = user?.role === "user" ? USER_NAV : GUEST_NAV;
+  // The logo leads each logged-in role back to its own home or dashboard (GEN-14, ACC-04).
+  const home = user ? HOME_FOR_ROLE[user.role] : "/";
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6 lg:px-8">
         <MobileNav
           items={items}
+          home={home}
           className="lg:hidden"
           footer={
             user === null && (
@@ -77,7 +80,7 @@ export function SiteHeader({ user: given, unreadNotifications }: SiteHeaderProps
             )
           }
         />
-        <Wordmark />
+        <Wordmark href={home} />
         <nav aria-label="Main" className="hidden min-w-0 flex-1 lg:block">
           <TopNavLinks items={items} />
         </nav>

@@ -1,5 +1,4 @@
-// AnalyticsCharts (BON-01): bookings and revenue per provider as bar charts with a table alternative,
-// plus the revenue total for the selected period.
+// AnalyticsCharts (BON-01): bookings and revenue per provider as bar charts with a table alternative.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { AnalyticsCharts, type AnalyticsChartItem } from "./analytics-charts";
@@ -11,11 +10,8 @@ const EGYPTAIR: AnalyticsChartItem = {
   providerId: "665f1c2a9b1e8a0012340001", providerName: "EgyptAir", providerType: "airline",
   totalBookings: 10, totalRevenue: 180000,
 };
-// source: openapi AnalyticsSummary example period 2026-01-01..2026-12-31, totalRevenue 250000 cents, USD
-const PERIOD = { from: "2026-01-01", to: "2026-12-31" };
-
 function renderCharts(items: AnalyticsChartItem[]) {
-  render(<AnalyticsCharts items={items} currency="USD" period={PERIOD} totalRevenue={250000} page={1} total={items.length} />);
+  render(<AnalyticsCharts items={items} currency="USD" page={1} total={items.length} />);
 }
 
 const bookingsChart = () => screen.getByRole("figure", { name: /bookings by provider/i });
@@ -63,16 +59,6 @@ test("the revenue chart can be shown as a table with the same numbers", () => {
   expect(row.textContent).toContain("$1,800.00 USD");
 });
 
-// source: Excel BON-01 "over a selected period"; openapi AnalyticsSummary.period and totalRevenue 250000 cents = 2,500.00 USD
-test("the revenue total for the selected period is shown with its dates", () => {
-  renderCharts([EGYPTAIR]);
-  const table = screen.getByRole("table", { name: /selected period/i });
-  const row = within(table).getAllByRole("row")[1];
-  expect(row.textContent).toContain("2026-01-01");
-  expect(row.textContent).toContain("2026-12-31");
-  expect(row.textContent).toContain("$2,500.00 USD");
-});
-
 // source: openapi ProviderType enum [hotel, airline]: a hotel and an airline are separate providers,
 // so two providers with the same name both get a bar
 test("two providers with the same name get two separate bars", () => {
@@ -81,32 +67,10 @@ test("two providers with the same name get two separate bars", () => {
   expect(within(bookingsChart()).getAllByRole("listitem")).toHaveLength(2);
 });
 
-// source: Khaled decision 1 Dec 2026: with no from/to date chosen the backend returns `period: {}`,
-// and the "Selected period" cell shows exactly "All dates" (not " to ")
-test("with no period chosen the selected period cell shows All dates", () => {
-  render(<AnalyticsCharts items={[EGYPTAIR]} currency="USD" period={{}} totalRevenue={250000} page={1} total={1} />);
-  const table = screen.getByRole("table", { name: /selected period/i });
-  const cell = within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0];
-  expect(cell.textContent).toBe("All dates");
-});
-
-// source: Khaled decision 1 Dec 2026 "only one date chosen: From 2026-01-01 or Until 2026-12-31"
-test("with only a from date the selected period cell shows From and the date", () => {
-  render(<AnalyticsCharts items={[EGYPTAIR]} currency="USD" period={{ from: "2026-01-01" }} totalRevenue={250000} page={1} total={1} />);
-  const table = screen.getByRole("table", { name: /selected period/i });
-  expect(within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0].textContent).toBe("From 2026-01-01");
-});
-
-// source: Khaled decision 1 Dec 2026 "only one date chosen: From 2026-01-01 or Until 2026-12-31"
-test("with only a to date the selected period cell shows Until and the date", () => {
-  render(<AnalyticsCharts items={[EGYPTAIR]} currency="USD" period={{ to: "2026-12-31" }} totalRevenue={250000} page={1} total={1} />);
-  const table = screen.getByRole("table", { name: /selected period/i });
-  expect(within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0].textContent).toBe("Until 2026-12-31");
-});
-
-// source: Khaled decision 1 Dec 2026 "both dates keep X to Y"
-test("with both dates the selected period cell shows from to to", () => {
+// source: STATE.md Decisions 2026-12-02 (approved removal of F-fe-admin-1): Excel Bonus BON-01 asks for bookings and
+// revenue per provider, not over time, so the "Revenue over time" panel and its developer sentence are not shown
+test("there is no Revenue over time panel", () => {
   renderCharts([EGYPTAIR]);
-  const table = screen.getByRole("table", { name: /selected period/i });
-  expect(within(within(table).getAllByRole("row")[1]).getAllByRole("cell")[0].textContent).toBe("2026-01-01 to 2026-12-31");
+  expect(screen.queryByRole("heading", { name: "Revenue over time" })).toBeNull();
+  expect(screen.queryByText(/cannot be produced from this endpoint/)).toBeNull();
 });

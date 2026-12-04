@@ -39,8 +39,7 @@ by search engines (SEO metadata, sitemap). Serving the cached page is fast and s
   session cookie; the backend converts the budget to the logged-in viewer's preferred currency and the block
   shows it under the budget. A guest gets no conversion, so nothing extra is shown. The page stays ISR
   (section 9 "Public Itinerary Detail") because only this one block depends on the viewer.
-- Home page (not in section 9, team choice): the same search box, featured itineraries and destinations
-  for everyone. Featured itineraries may be up to a minute old.
+- Home page (not in section 9, team choice): the same search box for everyone.
 - `/itineraries/[id]` shows as `●` with no Revalidate value in the build table. It still uses ISR:
   `generateStaticParams` returns an empty list, so no itinerary is rendered at build time. Each one is
   rendered on its first visit, then cached for 60 s (headers below).
@@ -66,7 +65,7 @@ card data never reaches our backend (PAY-01).
 **Client Components: likes and comments (section 9).** They change on a click and only for the clicking
 user, so they run in the browser inside the ISR post page.
 
-**Static: log in, sign up, forgot / reset password, terms, kit, resume session** (not in section 9, team
+**Static: log in, sign up, forgot / reset password, terms, resume session** (not in section 9, team
 choice). They are the same for everyone and read no user data on the server. Only the form is a Client
 Component, and it submits from the browser.
 
@@ -84,36 +83,33 @@ To check again: `cd frontend && npm run build` (route table at the end), then `n
 
 ## Every page
 
-`State`: **built** = the page is done. **stub** = not built yet (a teammate's page). For a stub, the strategy
-is the plan written in its header. The build column shows today's placeholder: a stub that reads nothing yet
-shows `○`, even when it will become `ƒ` once it reads the session. These rows are checked again when the
-pages are built. All 25 built pages match their strategy.
+`State`: **built** = the page is done. Every page in the table is built; the build column is the `next build` symbol.
 
 Build symbols: `○` static, `●` static with `generateStaticParams`, `ƒ` dynamic (server-rendered per request).
 
 | Route | Page | State | Strategy | Why (source) | `next build` |
 |---|---|---|---|---|---|
-| `/` | Home page (guest landing) | built | ISR / Static | Team choice: same page for every visitor, fast and good for SEO; featured itineraries may be a few minutes old | ○ static, revalidate 1m |
+| `/` | Home page (guest landing) | built | ISR / Static | Team choice: same page for every visitor, fast and good for SEO | ○ static, revalidate 1m |
 | `/account` | P-05, P-06 Profile | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; the edit form and the deactivate dialog are Client Components | ƒ dynamic |
 | `/account/password` | P-03, P-04 Change password | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone (requireUser also routes forced password changes here); the form is a Client Component | ƒ dynamic |
 | `/admin` | Admin overview | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
-| `/admin/accounts` | P-48 Accounts | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/admin/analytics` | (Bonus) Analytics | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/admin/audit-log` | P-53 Audit log | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/admin/bookings` | P-51 All bookings | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/admin/moderators/new` | P-49 Create moderator | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/admin/providers` | P-50 Providers | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/admin/reports` | P-52 Reports | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
+| `/admin/accounts` | P-48 Accounts | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/admin/analytics` | (Bonus) Analytics | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/admin/audit-log` | P-53 Audit log | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/admin/bookings` | P-51 All bookings | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/admin/moderators/new` | P-49 Create moderator | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/admin/providers` | P-50 Providers | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/admin/reports` | P-52 Reports | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
 | `/airline` | Airline overview | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
-| `/airline/baggage-policy` | P-40 Baggage policy | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/airline/cancellation-policy` | P-41 Cancellation policy | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/airline/flights` | P-36 Flights | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/airline/flights/[id]` | P-38 Manage flight | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
-| `/airline/flights/[id]/bookings` | P-39 Flight bookings | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
-| `/airline/flights/new` | P-37 Create flight | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/airline/profile` | P-35 My airline | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
+| `/airline/baggage-policy` | P-40 Baggage policy | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/airline/cancellation-policy` | P-41 Cancellation policy | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/airline/flights` | P-36 Flights | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/airline/flights/[id]` | P-38 Manage flight | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/airline/flights/[id]/bookings` | P-39 Flight bookings | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/airline/flights/new` | P-37 Create flight | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/airline/profile` | P-35 My airline | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
 | `/authors/[id]` | P-32 Author | built | ISR / Static | §9 "Public Author Page" | ● static (SSG) |
-| `/blog` | P-29 Blog | stub | Dynamic SSR | §9 "Blog Listing / Search" | ○ static |
+| `/blog` | P-29 Blog | built | Dynamic SSR | §9 "Blog Listing / Search" | ƒ dynamic |
 | `/blog/[id]` | P-30 Post | built | ISR / Static + Client Components | §9 "Published Blog Post" + "Likes and Comments" | ● static (SSG) |
 | `/blog/tags/[tag]` | P-31 Posts by tag | built | Dynamic SSR | §9 "Blog Listing / Search" | ƒ dynamic |
 | `/bookings` | P-20, P-22 My bookings | built | Dynamic SSR | §9 "User Booking Pages" | ƒ dynamic |
@@ -122,33 +118,32 @@ Build symbols: `○` static, `●` static with `generateStaticParams`, `ƒ` dyna
 | `/checkout/[type]/[bookingId]` | P-16 Payment | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; Stripe Elements must run in the browser so card data never reaches the backend (PAY-01) | ƒ dynamic |
 | `/checkout/[type]/[bookingId]/done` | P-17 Booking confirmed | built | Dynamic SSR | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone (the booking reference); closest .md section 9 row: "User Booking Pages" | ƒ dynamic |
 | `/favourites` | (Bonus) Favourites | built | Dynamic SSR | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone | ƒ dynamic |
-| `/flights` | P-12 Flight search | stub | Dynamic SSR | §9 "Flight / Hotel Search" | ○ static |
-| `/flights/[id]` | P-13 Flight details | stub | Dynamic SSR | Team choice: public, but seats remaining change every minute (10-minute holds), so the data must be fresh on every request | ƒ dynamic |
-| `/flights/[id]/book` | P-14 Book a flight | stub | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; the multi-step form and the 10-minute hold countdown run in the browser | ƒ dynamic |
+| `/flights` | P-12 Flight search | built | Dynamic SSR | §9 "Flight / Hotel Search" | ƒ dynamic |
+| `/flights/[id]` | P-13 Flight details | built | Dynamic SSR | Team choice: public, but seats remaining change every minute (10-minute holds), so the data must be fresh on every request | ƒ dynamic |
+| `/flights/[id]/book` | P-14 Book a flight | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; the multi-step form and the 10-minute hold countdown run in the browser | ƒ dynamic |
 | `/forbidden` | forbidden | built | Dynamic SSR | Team choice: it reads the session cookie to link the account to its own home page | ƒ dynamic |
 | `/forgot-password` | P-09 (Bonus) Forgot password | built | Static + Client Component form | Team choice: same page for every visitor and no per-user data on the server, so it is prerendered; the form is a Client Component that submits from the browser (if it reads the URL with useSearchParams, wrap it in <Suspense>, Next.js 16 docs) | ○ static |
 | `/home` | Home (registered user) | built | Dynamic SSR | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone (upcoming trips) | ƒ dynamic |
 | `/hotel` | Hotel overview | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
-| `/hotel/availability` | P-45 Availability calendar | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/hotel/policies` | P-46 Hotel policies | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/hotel/profile` | P-42 My hotel | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/hotel/reservations` | P-47 Reservations | stub | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/hotel/reviews` | (Bonus) Reviews | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/hotel/rooms` | P-43 Rooms | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ○ static |
-| `/hotel/rooms/[roomId]` | P-44 Room availability | stub | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
-| `/hotels` | P-15 Hotel search | stub | Dynamic SSR | §9 "Flight / Hotel Search" | ○ static |
-| `/hotels/[id]` | P-18 Hotel details | stub | Dynamic SSR | Team choice: public, but the free rooms depend on the dates in the URL and change with every hold, so the data must be fresh on every request | ƒ dynamic |
-| `/hotels/[id]/book` | P-19 Book a hotel | stub | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; the multi-step form and the 10-minute hold countdown run in the browser | ƒ dynamic |
+| `/hotel/availability` | P-45 Availability calendar | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/hotel/policies` | P-46 Hotel policies | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/hotel/profile` | P-42 My hotel | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/hotel/reservations` | P-47 Reservations | built | Dynamic SSR | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/hotel/reviews` | (Bonus) Reviews | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/hotel/rooms` | P-43 Rooms | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/hotel/rooms/[roomId]` | P-44 Room availability | built | Dynamic SSR + Client Components | §9 "Admin / Moderator Dashboards" | ƒ dynamic |
+| `/hotels` | P-15 Hotel search | built | Dynamic SSR | §9 "Flight / Hotel Search" | ƒ dynamic |
+| `/hotels/[id]` | P-18 Hotel details | built | Dynamic SSR | Team choice: public, but the free rooms depend on the dates in the URL and change with every hold, so the data must be fresh on every request | ƒ dynamic |
+| `/hotels/[id]/book` | P-19 Book a hotel | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone; the multi-step form and the 10-minute hold countdown run in the browser | ƒ dynamic |
 | `/itineraries` | P-27 Explore itineraries | built | Dynamic SSR | §9 "Public Itinerary Search" | ƒ dynamic |
 | `/itineraries/[id]` | P-28 Public itinerary | built | ISR / Static | §9 "Public Itinerary Detail" | ● static (SSG) |
-| `/kit` | kit | built | Static | Team choice: the same demo content for everyone, built once; not linked and hidden from search | ○ static |
 | `/login` | P-02 Log in | built | Static + Client Component form | Team choice: same page for every visitor and no per-user data on the server, so it is prerendered; the form is a Client Component that submits from the browser (if it reads the URL with useSearchParams, wrap it in <Suspense>, Next.js 16 docs) | ○ static |
-| `/my/itineraries` | P-24 My itineraries | stub | Dynamic SSR | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone (private itineraries); same reason as .md section 9 "Private Itinerary Detail" | ○ static |
-| `/my/itineraries/[id]` | P-25, P-26 Itinerary editor | stub | Dynamic SSR + Client Components | §9 "Private Itinerary Detail" + "Itinerary Editor" | ƒ dynamic |
-| `/my/itineraries/new` | P-25 New itinerary | stub | Dynamic SSR + Client Components | §9 "Itinerary Editor" | ○ static |
-| `/my/posts` | P-33 My posts | stub | Dynamic SSR + Client Components | §9 "Blog Editor / Drafts" | ○ static |
-| `/my/posts/[id]/edit` | P-34 Edit post | stub | Dynamic SSR + Client Components | §9 "Blog Editor / Drafts" | ƒ dynamic |
-| `/my/posts/new` | P-34 New post | stub | Dynamic SSR + Client Components | §9 "Blog Editor / Drafts" | ○ static |
+| `/my/itineraries` | P-24 My itineraries | built | Dynamic SSR | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone (private itineraries); same reason as .md section 9 "Private Itinerary Detail" | ƒ dynamic |
+| `/my/itineraries/[id]` | P-25, P-26 Itinerary editor | built | Dynamic SSR + Client Components | §9 "Private Itinerary Detail" + "Itinerary Editor" | ƒ dynamic |
+| `/my/itineraries/new` | P-25 New itinerary | built | Dynamic SSR + Client Components | §9 "Itinerary Editor" | ƒ dynamic |
+| `/my/posts` | P-33 My posts | built | Dynamic SSR + Client Components | §9 "Blog Editor / Drafts" | ƒ dynamic |
+| `/my/posts/[id]/edit` | P-34 Edit post | built | Dynamic SSR + Client Components | §9 "Blog Editor / Drafts" | ƒ dynamic |
+| `/my/posts/new` | P-34 New post | built | Dynamic SSR + Client Components | §9 "Blog Editor / Drafts" | ƒ dynamic |
 | `/notifications` | P-11 Notifications | built | Dynamic SSR + Client Components | Team choice: per-user data read with the session cookie on every request, so it can't be cached for everyone and must be fresh; mark-as-read buttons are Client Components | ƒ dynamic |
 | `/reset-password` | P-10 (Bonus) Reset password | built | Static + Client Component form | Team choice: same page for every visitor and no per-user data on the server, so it is prerendered; the form is a Client Component that submits from the browser (if it reads the URL with useSearchParams, wrap it in <Suspense>, Next.js 16 docs); the reset token comes from the URL | ○ static |
 | `/resume-session` | resume-session?returnTo=/bookings | built | Static + Client Component | Team choice: same page for everyone; the Client Component reads ?returnTo (useSearchParams inside <Suspense>) and calls the refresh from the browser so the new cookies are set there | ○ static |
