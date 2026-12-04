@@ -97,7 +97,9 @@ export function ChangeFlightPanel({ booking }: { booking: ChangeableBooking }) {
     setPicked(null);
     try {
       const data = await apiFetch<Omit<Results, "query">>(`/api/flights/search?${query}${page > 1 ? `&page=${page}` : ""}`);
-      setResults({ ...data, query, items: data.items.filter((f) => f.id !== segment.flightId) });
+      // The current flight stays listed, labelled and not selectable, so "Showing x–y of N" matches the cards
+      // (Khaled decision 2026-12-04).
+      setResults({ ...data, query });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "We couldn't search for flights. Try again.");
     } finally {
@@ -155,11 +157,12 @@ export function ChangeFlightPanel({ booking }: { booking: ChangeableBooking }) {
         </Button>
       </div>
 
-      {results?.items.length === 0 && <EmptyState compact title="No other flights on this date" />}
+      {results?.items.every((f) => f.id === segment.flightId) && <EmptyState compact title="No other flights on this date" />}
       {results?.items.map((flight) => (
         <FlightResultCard
           key={flight.id}
           flight={flight}
+          current={flight.id === segment.flightId}
           selectedCabin={picked?.flight.id === flight.id ? (segment.cabinClass as "economy") : undefined}
           onSelect={(f, cabinClass) =>
             setPicked({ flight: f, total: f.cabins.find((c) => c.cabinClass === cabinClass)!.totalPrice })
