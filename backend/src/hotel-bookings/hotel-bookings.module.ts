@@ -7,6 +7,7 @@ import { ReviewsModule } from '../reviews/reviews.module';
 import { HotelBookingLifecycleService } from './hotel-booking-lifecycle.service';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelBookingsService } from './hotel-bookings.service';
+import { HotelReservationsController } from './hotel-reservations.controller';
 import { RoomInventoryService } from './room-inventory.service';
 import {
   HotelBooking,
@@ -29,7 +30,7 @@ import { RoomNight, RoomNightSchema } from './schemas/room-night.schema';
     NotificationsModule,
     ReviewsModule, // HTL-23: the user's review in the reservation details
   ],
-  controllers: [HotelBookingsController],
+  controllers: [HotelBookingsController, HotelReservationsController],
   providers: [
     HotelBookingsService,
     HotelBookingLifecycleService,

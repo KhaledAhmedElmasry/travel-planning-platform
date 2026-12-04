@@ -1,10 +1,10 @@
 // Home page (guest landing): /
 // Part: Lead (foundation)
 // Requirements: ACC-04 (role home), GEN-12
-// Endpoints: GET /api/airports; GET /api/countries; GET /api/cities; GET /api/attractions; GET /api/itineraries/public/search
-// Rendering: ISR / Static. Not in .md section 9, decided by the team leader (23 Nov): same page for every visitor, fast and good for SEO; featured itineraries may be a few minutes old. Add SEO metadata.
-// Content (spec section 2, Guest row; team leader 24 Nov): hero with So3ad + flight/hotel search box,
-// featured public itineraries (the newest, 6), popular destinations (the seeded cities with their attraction).
+// Endpoints: GET /api/airports; GET /api/countries; GET /api/cities
+// Rendering: ISR / Static. Not in .md section 9, decided by the team leader (23 Nov): same page for every visitor, fast and good for SEO. Add SEO metadata.
+// Content: hero with So3ad + flight/hotel search box. The "Featured itineraries" and "Popular destinations"
+// sections were removed (extras no source requires; approved by the team leader, 2 Dec 2026).
 // The backend is called WITHOUT cookies and cached for ISR_REVALIDATE_SECONDS, so one page serves
 // every visitor; the header finds out in the browser whether someone is logged in (PublicShell).
 import type { Metadata } from "next";
@@ -16,8 +16,6 @@ import { allPages } from "@/lib/all-pages";
 import { ISR_REVALIDATE_SECONDS } from "@/lib/cache-tags";
 import { BACKEND_URL } from "@/lib/server/backend";
 import { HomeSearch } from "./home-search";
-import type { ItinerarySummary } from "@/components/app/shared/itinerary-card";
-import { FeaturedItineraries, PopularDestinations, type Attraction } from "./popular-destinations";
 
 export const revalidate = 60; // = ISR_REVALIDATE_SECONDS (Next.js needs a literal here)
 
@@ -45,13 +43,10 @@ async function publicPage<T>(path: string): Promise<Page<T> | null> {
 const publicList = <T,>(path: string) => allPages((page) => publicPage<T>(`${path}?page=${page}`));
 
 export default async function HomePage() {
-  const [airports, countries, cities, attractions, featured] = await Promise.all([
+  const [airports, countries, cities] = await Promise.all([
     publicList<Airport>("/api/airports"),
     publicList<Country>("/api/countries"),
     publicList<City>("/api/cities"),
-    publicList<Attraction>("/api/attractions"),
-    // "Newest" = most recently updated (the search's updatedAt order), per the team leader (24 Nov).
-    publicPage<ItinerarySummary>("/api/itineraries/public/search"),
   ]);
 
   return (
@@ -68,8 +63,6 @@ export default async function HomePage() {
           <So3ad pose="wave" size={260} />
         </section>
         <HomeSearch airports={airports} countries={countries} cities={cities} />
-        <FeaturedItineraries itineraries={featured?.items ?? []} countries={countries} />
-        <PopularDestinations cities={cities} countries={countries} attractions={attractions} />
       </div>
     </PublicShell>
   );

@@ -14,12 +14,17 @@ import {
 } from '../payments/cancellation-preview';
 import { PaymentsService } from '../payments/payments.service';
 import { RefundResponse, RefundsService } from '../payments/refunds.service';
+import { PendingRefund } from '../payments/schemas/pending-refund.schema';
 import { RefundReason } from '../payments/schemas/refund.schema';
 import {
   HotelBookingResponse,
   HotelBookingsService,
 } from './hotel-bookings.service';
-import { hotelCancelledText } from './booking-notifications';
+import type { AuthUser } from '../common/interfaces';
+import {
+  hotelCancelledByHotelText,
+  hotelCancelledText,
+} from './booking-notifications';
 import { RoomInventoryService } from './room-inventory.service';
 import {
   HotelBooking,
@@ -44,6 +49,20 @@ import { daysBeforeCheckIn, todayUtc } from './stay-dates';
 // when the refund is refunded or failed.
 // GEN-11: every status change below uses allowedFrom() / canTransition() from
 // payments/booking-lifecycle.ts, so only the allowed transitions can happen.
+
+// HTL-21 (and the hotel's cancellation, Q21): why the reservation cannot be cancelled now, or null.
+function cancellationBlock(
+  booking: HotelBookingDocument,
+  now: Date,
+): string | null {
+  if (!canTransition(booking.status, BookingStatus.Cancelled)) {
+    return `This reservation is ${booking.status}; only a confirmed reservation can be cancelled.`;
+  }
+  if (daysBeforeCheckIn(booking.checkIn, now) <= 0) {
+    return 'The check-in date has been reached; the reservation can no longer be cancelled.';
+  }
+  return null;
+}
 
 // How many reservations one run of a job handles (the next run takes the rest).
 const JOB_BATCH = 100;
@@ -77,19 +96,9 @@ export class HotelBookingLifecycleService {
     booking: HotelBookingDocument,
     now = new Date(),
   ): Promise<CancellationPreview> {
-    if (!canTransition(booking.status, BookingStatus.Cancelled)) {
-      return notCancellablePreview(
-        `This reservation is ${booking.status}; only a confirmed reservation can be cancelled.`,
-        booking.currency,
-      );
-    }
+    const blocked = cancellationBlock(booking, now);
+    if (blocked) return notCancellablePreview(blocked, booking.currency);
     const daysBefore = daysBeforeCheckIn(booking.checkIn, now);
-    if (daysBefore <= 0) {
-      return notCancellablePreview(
-        'The check-in date has been reached; the reservation can no longer be cancelled.',
-        booking.currency,
-      );
-    }
     // PDF 6.4: the tiers the user accepted with the policies (PAY-02); reservations accepted
     // before they were stored use the hotel's current tiers.
     const tier = booking.acceptedCancellationTiers
@@ -116,15 +125,61 @@ export class HotelBookingLifecycleService {
     // untouched.
     const preview = await this.previewCancellation(booking, now);
     if (!preview.cancellable) throw new ConflictException(preview.reason);
+    const cancelled = await this.cancelConfirmed(booking, now, {
+      refundPercentage: preview.refundPercentage,
+      tierDaysBefore: preview.tierDaysBefore,
+      reason: RefundReason.UserCancellation,
+    });
+    // PAY-03: refund the tier percentage of the amount paid (nothing for 0%).
+    const refund = await this.issuePendingRefund(cancelled);
+    // GEN-01: only the request that cancelled the reservation gets here, so it is sent once.
+    const { title, message } = hotelCancelledText(cancelled, refund);
+    await this.notifications.notify(cancelled.userId, title, message);
+    return { ...this.bookings.toResponse(cancelled), refund };
+  }
 
+  // POST /api/hotels/:id/reservations/:reservationId/cancel (Q21, GEN-11 provider cancellation):
+  // the moderator of this hotel cancels a Confirmed reservation before its check-in date (the same
+  // rule as HTL-21, Q0). PAY-03: provider-initiated cancellations are refunded at 100%.
+  async cancelByHotel(
+    hotelId: string,
+    actor: AuthUser,
+    reservationId: string,
+  ): Promise<CancelledHotelBookingResponse> {
+    const booking = await this.hotels.findHotelReservation(
+      hotelId,
+      actor,
+      reservationId,
+    );
+    const now = new Date();
+    const blocked = cancellationBlock(booking, now);
+    if (blocked) throw new ConflictException(blocked);
+    const cancelled = await this.cancelConfirmed(booking, now, {
+      refundPercentage: 100,
+      tierDaysBefore: null,
+      reason: RefundReason.ProviderCancellation,
+    });
+    const refund = await this.issuePendingRefund(cancelled);
+    const { title, message } = hotelCancelledByHotelText(cancelled, refund);
+    await this.notifications.notify(cancelled.userId, title, message);
+    return { ...this.bookings.toResponse(cancelled), refund };
+  }
+
+  // GEN-11 Confirmed -> Cancelled in one transaction: the status (only if still Confirmed), the
+  // refund still owed, and all its room-nights released.
+  private async cancelConfirmed(
+    booking: HotelBookingDocument,
+    now: Date,
+    pendingRefund: PendingRefund,
+  ): Promise<HotelBookingDocument> {
     const state: { cancelled: HotelBookingDocument | null } = {
       cancelled: null,
     };
     await this.connection.transaction(async (session) => {
       const cancelled = await this.bookingModel.findOneAndUpdate(
         {
-          _id: bookingId,
-          userId,
+          _id: booking._id,
+          userId: booking.userId,
           status: { $in: allowedFrom(BookingStatus.Cancelled) },
         },
         {
@@ -132,11 +187,7 @@ export class HotelBookingLifecycleService {
             status: BookingStatus.Cancelled,
             cancelledAt: now,
             // Saved with the cancellation, so the refund cannot be lost (see issueOwedRefunds).
-            pendingRefund: {
-              refundPercentage: preview.refundPercentage,
-              tierDaysBefore: preview.tierDaysBefore,
-              reason: RefundReason.UserCancellation,
-            },
+            pendingRefund,
           },
         },
         { new: true, session },
@@ -152,14 +203,7 @@ export class HotelBookingLifecycleService {
       state.cancelled = cancelled;
     });
     if (!state.cancelled) throw new Error('The reservation was not cancelled.');
-
-    // PAY-03: refund the tier percentage of the amount paid (nothing for 0%).
-    const refund = await this.issuePendingRefund(state.cancelled);
-    // GEN-01: only the request that cancelled the reservation gets here, so it is sent once.
-    const { title, message } = hotelCancelledText(state.cancelled, refund);
-    await this.notifications.notify(state.cancelled.userId, title, message);
-
-    return { ...this.bookings.toResponse(state.cancelled), refund };
+    return state.cancelled;
   }
 
   // HTL-18, GEN-11: every minute, reservations still pending payment after their 10-minute hold
