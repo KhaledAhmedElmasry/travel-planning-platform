@@ -145,3 +145,41 @@ test("a group whose check-in is in the past shows the backend's message and list
   expect(await within(dialog).findByText(message)).toBeTruthy();
   expect(within(dialog).queryAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/hotels/"))).toHaveLength(0);
 });
+
+test("each hotel shows the country name from the platform's country list", async () => {
+  // source: Mock Data UPDATED Countries.csv row 2 "EG, Egypt" (GEN-12 seeded list, GET /api/countries), the same
+  // list every other page uses for country names (Q0 answer: consistent; F-fe-itineraries-6)
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => json(200, results([hotel("h1", "Nile View")]))));
+  render(<FindHotelsPanel itineraryId="it1" group={cairo} cityName="Cairo" countryNames={{ EG: "Egypt" }} />);
+  fireEvent.click(screen.getByRole("button", { name: /find hotels/i }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: /search/i }));
+
+  expect(await within(dialog).findByText("Cairo, Egypt")).toBeTruthy();
+});
+
+test("a country code missing from the country list is shown as the code", async () => {
+  // not in source (Q0): same fallback as every other page (code shown when the list does not know it)
+  const { dialog } = openPanel(() => json(200, results([hotel("h1", "Nile View")])));
+  fireEvent.click(within(dialog).getByRole("button", { name: /search/i }));
+
+  await within(dialog).findByText("Nile View");
+  expect(within(dialog).queryByText("Cairo, Egypt")).toBeNull();
+  expect(within(dialog).getByText("Cairo, EG")).toBeTruthy();
+});
+
+test("the itinerary editor gives each Find hotels panel the platform's country names", async () => {
+  // source: Mock Data UPDATED Countries.csv row 2 "EG, Egypt" (GET /api/countries); Q0 answer: consistent names
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => json(200, results([hotel("h1", "Nile View")]))));
+  const days = [{ id: "d1", number: 1, date: "2027-03-05", cityId: "cairo", notes: "" }];
+  render(
+    <ItineraryDays id="it1" days={days} groups={[{ ...cairo, lastDay: 1, dayCount: 1, dayIds: ["d1"], endDate: "2027-03-05" }]}
+      requestedPage={1} transport={[]} bookings={[]} currencies={[]} cities={[{ value: "cairo", label: "Cairo" }]}
+      countryNames={{ EG: "Egypt" }} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /find hotels/i }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: /search/i }));
+
+  expect(await within(dialog).findByText("Cairo, Egypt")).toBeTruthy();
+});
