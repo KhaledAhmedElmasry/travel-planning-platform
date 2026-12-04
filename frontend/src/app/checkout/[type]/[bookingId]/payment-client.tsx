@@ -5,8 +5,9 @@
 // PAY-02: a booking whose policies are not accepted yet ("Continue payment" after leaving the booking
 // wizard before the policy step) shows PolicyAcceptance first; the card form appears after acceptance,
 // since the backend refuses payment until then (team leader decision 26 Nov). A booking whose hold has
-// already expired skips the policy step: the panel says the hold expired (PAY-02, GEN-15).
-import { useState } from "react";
+// already expired, at page open or while the policy step is open, skips the policy step: the panel says
+// the hold expired (PAY-02, GEN-15, FLT-22, HTL-18).
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PolicyAcceptance, type BookingPolicies } from "@/components/app/checkout/policy-acceptance";
@@ -26,12 +27,19 @@ type Props = {
 
 export function PaymentClient({ policies, ...props }: Props) {
   const router = useRouter();
-  const [expired] = useState(() => new Date(props.holdExpiresAt).getTime() <= Date.now());
-  const [accepted, setAccepted] = useState(expired || policies === null || policies.acceptedAt !== null);
+  const end = new Date(props.holdExpiresAt).getTime();
+  const [expired, setExpired] = useState(() => end <= Date.now());
+  const [accepted, setAccepted] = useState(policies === null || policies.acceptedAt !== null);
+  // The hold can also run out while the policy step is open (FLT-22, HTL-18): react then, not only at page open.
+  useEffect(() => {
+    if (expired) return;
+    const timer = setTimeout(() => setExpired(true), end - Date.now());
+    return () => clearTimeout(timer);
+  }, [end, expired]);
   return (
     <>
       {!expired && policies && policies.acceptedAt === null && <PolicyAcceptance data={policies} onAccepted={() => setAccepted(true)} />}
-      {accepted && (
+      {(accepted || expired) && (
         <StripePaymentPanel
           {...props}
           onConfirmed={() => router.push(`/checkout/${props.bookingType}/${props.bookingId}/done`)}

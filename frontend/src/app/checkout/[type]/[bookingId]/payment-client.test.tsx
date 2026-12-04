@@ -3,7 +3,7 @@
 // first; the card form appears only after acceptance, because the backend refuses payment until then.
 // A cancelled or completed booking opened by URL says it no longer waits for payment.
 // Faked: fetch (backend), Stripe's React library (external service), the Next.js router.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { BookingPolicies } from "@/components/app/checkout/policy-acceptance";
@@ -96,6 +96,28 @@ test("a Pending Payment booking whose hold ran out a second ago skips the policy
 
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.getByText("Your hold has expired, so this booking can no longer be paid.")).toBeTruthy();
+});
+
+// source: Excel FLT-22 (Mandatory row 31) / HTL-18 (row 50) - "If payment does not succeed within the hold, the
+// booking becomes Expired"; PAY-01 (row 56) - pay "within its hold period". Shown the same way as an expired hold at
+// page open (tests above, G20 decision). Faked: the clock (vitest fake timers).
+test("the hold runs out while the policy step is open: the policy step goes away and the expired hold shows", () => {
+  vi.useFakeTimers();
+  try {
+    render(<PaymentClient {...base} holdExpiresAt={new Date(Date.now() + 5000).toISOString()} policies={policies(null)} />);
+    expect(screen.getByRole("checkbox", { name: "I have read and accept these policies" })).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(4999));
+    expect(screen.getByRole("checkbox", { name: "I have read and accept these policies" })).toBeTruthy();
+    expect(screen.queryByText("Your hold has expired, so this booking can no longer be paid.")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("region", { name: /Nile View Hotel policies/ })).toBeNull();
+    expect(screen.getByText("Your hold has expired, so this booking can no longer be paid.")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 // source: Excel GEN-11 - Cancelled and Completed are final states, not payable
