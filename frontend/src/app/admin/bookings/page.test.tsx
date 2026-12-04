@@ -161,3 +161,27 @@ test("the chosen status filter shows its capitalised label", async () => {
   const form = document.querySelector("form") as HTMLFormElement;
   expect(within(form).getByRole("combobox", { name: "Status" }).textContent).toBe("Pending payment");
 });
+
+// source: Excel ACC-17 "(reference, user, provider, dates, amount, status)" of each booking; GEN-11 status names
+// "Pending Payment, Confirmed, Completed, Expired, Cancelled"; PAY-04 amount in integer cents (25000 = 250.00).
+// The date format "Mon, 1 Mar 2027" and the money format "$250.00 USD" are not in source (Q0).
+test("a flight row shows dates, amount and status in the right cells", async () => {
+  // the backend sends startDate/endDate (the day part of from/to) with every row
+  const flight = { ...BOOKING, dates: { ...BOOKING.dates, startDate: "2027-03-01", endDate: "2027-03-01" } };
+  await renderPage({}, { items: [flight], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  const cells = within(within(screen.getByRole("table")).getAllByRole("row")[1]).getAllByRole("cell").map((c) => c.textContent?.trim());
+  expect(cells).toEqual(["ABC123", "Mona Adel", "Demo Air", "Mon, 1 Mar 2027 – Mon, 1 Mar 2027", "$250.00USD", "Confirmed"]);
+});
+
+// source: same rows (ACC-17: flight AND hotel bookings); a hotel booking has check-in and check-out as its dates
+test("a hotel row shows its check-in and check-out dates, amount and a cancelled status", async () => {
+  const hotel = {
+    id: "b2", type: "hotel", reference: "HTL456",
+    user: { name: "Omar Said" }, provider: { name: "Nile Hotel" },
+    dates: { from: "2027-04-10", to: "2027-04-12", startDate: "2027-04-10", endDate: "2027-04-12" },
+    amount: 54050, currency: "USD", status: "cancelled",
+  };
+  await renderPage({}, { items: [hotel], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  const cells = within(within(screen.getByRole("table")).getAllByRole("row")[1]).getAllByRole("cell").map((c) => c.textContent?.trim());
+  expect(cells).toEqual(["HTL456", "Omar Said", "Nile Hotel", "Sat, 10 Apr 2027 – Mon, 12 Apr 2027", "$540.50USD", "Cancelled"]);
+});
