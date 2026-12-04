@@ -3,24 +3,37 @@
 // and project; it expires by itself after 10 minutes, HTL-18). Needs the demo data (npm run seed:demo).
 // The room and dates are looked up first, so a room still held by an earlier run is never picked.
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { inBatches } from "./support/batches";
 import { loginAsDemo } from "./support/login";
 
 type Room = { id: string; roomNumber: string; maxOccupancy: number; pricePerNight: number; nights: number; totalPrice: number };
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
+/** One 2-night stay of Demo Hotel Cairo from `start` days ahead, with its free rooms (none when the hotel is not found). */
+async function stayAt(request: APIRequestContext, start: number) {
+  const [checkIn, checkOut] = [day(start), day(start + 2)];
+  const search = await request.get(`/api/hotels/search?city=cairo&checkIn=${checkIn}&checkOut=${checkOut}&guests=1`);
+  const hotel = ((await search.json()) as { items: { id: string; name: string }[] }).items.find((h) => h.name === "Demo Hotel Cairo");
+  if (!hotel) return { hotelId: "", checkIn, checkOut, rooms: [] as Room[] };
+  const res = await request.get(`/api/hotels/${hotel.id}?checkIn=${checkIn}&checkOut=${checkOut}`);
+  return { hotelId: hotel.id, checkIn, checkOut, rooms: ((await res.json()) as { availableRooms?: Room[] }).availableRooms ?? [] };
+}
+
 /** Demo Hotel Cairo (demo seed) and the first 2-night stay in the next 120 days with at least `count` free rooms.
  *  The demo rooms are open only in their availability ranges, and an earlier run's holds take rooms away for
- *  10 minutes, so the dates are scanned instead of fixed. */
-async function freeStay(request: APIRequestContext, count: number) {
-  for (let start = 7; start < 120; start += 2) {
-    const [checkIn, checkOut] = [day(start), day(start + 2)];
-    const search = await request.get(`/api/hotels/search?city=cairo&checkIn=${checkIn}&checkOut=${checkOut}&guests=1`);
-    const hotel = ((await search.json()) as { items: { id: string; name: string }[] }).items.find((h) => h.name === "Demo Hotel Cairo");
-    if (!hotel) continue;
-    const res = await request.get(`/api/hotels/${hotel.id}?checkIn=${checkIn}&checkOut=${checkOut}`);
-    const rooms = ((await res.json()) as { availableRooms?: Room[] }).availableRooms ?? [];
-    if (rooms.length >= count) return { hotelId: hotel.id, checkIn, checkOut, rooms: rooms.slice(0, count) };
+ *  10 minutes, so the dates are scanned instead of fixed.
+ *  `latest` takes the LAST such stay instead: the test that holds rooms uses it, so its hold never lands on the
+ *  first free stay that the read-only specs running at the same time look at (hotel-details.spec.ts and this
+ *  file scan from day 7 forward, hotel-search.spec.ts from day 1). */
+async function freeStay(request: APIRequestContext, count: number, latest = false) {
+  const starts = Array.from({ length: 57 }, (_, i) => 7 + 2 * i); // day 7 to day 119
+  // From the end most stays are past the bookable range, so they are looked up 10 at a time (hotel-search.spec.ts
+  // does the same); from the start the first stays usually match, so one at a time.
+  const stays = latest ? (await inBatches(starts, 10, (s) => stayAt(request, s))).reverse() : null;
+  for (const [i, start] of starts.entries()) {
+    const stay = stays ? stays[i] : await stayAt(request, start);
+    if (stay.rooms.length >= count) return { ...stay, rooms: stay.rooms.slice(0, count) };
   }
   throw new Error(`Demo Hotel Cairo has no 2-night stay with ${count} free rooms in the next 120 days: run npm run seed:demo`);
 }
@@ -48,7 +61,7 @@ test("a room that is not free shows the empty state with a way back to the hotel
 test("the chosen rooms go through Guests and Summary, are held together, and the policies follow", async ({ page }, testInfo) => {
   // The desktop and mobile projects run at the same time on the demo hotel's 3 rooms: desktop holds two
   // (several rooms in one reservation), mobile the third.
-  const { hotelId, checkIn, checkOut, rooms: all } = await freeStay(page.request, 3);
+  const { hotelId, checkIn, checkOut, rooms: all } = await freeStay(page.request, 3, true);
   const rooms = testInfo.project.name === "mobile" ? all.slice(2, 3) : all.slice(0, 2);
   await loginAsDemo(page, "demo.user@yallaway.local");
   await page.goto(`/hotels/${hotelId}/book?checkIn=${checkIn}&checkOut=${checkOut}&roomIds=${rooms.map((r) => r.id).join(",")}`);

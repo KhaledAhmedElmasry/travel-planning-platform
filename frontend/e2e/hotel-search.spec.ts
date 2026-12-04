@@ -2,6 +2,7 @@
 // Needs the demo hotels (npm run seed:demo: Demo Hotel Cairo). The dates are looked up through
 // GET /api/hotels/search first, so the test does not depend on fixed dates.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { inBatches } from "./support/batches";
 
 type Found = { items: { id: string; cityId: string; countryCode: string }[]; total: number };
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -9,12 +10,11 @@ const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().s
 /** The first one-night stay in Cairo in the next 90 days that has (or has no) free hotel for 1 guest. */
 async function cairoStay(request: APIRequestContext, withHotel: boolean): Promise<{ checkIn: string; checkOut: string; found: Found }> {
   const days = Array.from({ length: 90 }, (_, i) => i + 1);
-  const all = await Promise.all(
-    days.map(async (n) => {
-      const res = await request.get(`/api/hotels/search?city=cairo&checkIn=${day(n)}&checkOut=${day(n + 1)}&guests=1`);
-      return { checkIn: day(n), checkOut: day(n + 1), ok: res.ok(), found: (await res.json()) as Found };
-    }),
-  );
+  // 10 at a time (support/batches.ts): 90 requests at once made the dev proxy drop connections.
+  const all = await inBatches(days, 10, async (n) => {
+    const res = await request.get(`/api/hotels/search?city=cairo&checkIn=${day(n)}&checkOut=${day(n + 1)}&guests=1`);
+    return { checkIn: day(n), checkOut: day(n + 1), ok: res.ok(), found: (await res.json()) as Found };
+  });
   const stay = all.find((s) => s.ok && s.found.total > 0 === withHotel);
   if (stay) return { checkIn: stay.checkIn, checkOut: stay.checkOut, found: stay.found };
   throw new Error(`No Cairo stay ${withHotel ? "with" : "without"} a free hotel in the next 90 days: run npm run seed:demo`);

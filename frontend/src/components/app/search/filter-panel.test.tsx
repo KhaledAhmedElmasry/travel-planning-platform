@@ -132,3 +132,40 @@ test("Reset clears the fields and applies no filter", () => {
   expect((screen.getByRole("spinbutton", { name: /^min price/i }) as HTMLInputElement).value).toBe("");
   expect(onApply).toHaveBeenCalledWith({});
 });
+
+// source: Excel GEN-02 "field-level validation messages on all forms" + GEN-16 "prevent common input errors"; Excel HTL-12
+// price per night range (a price is never negative); message text: not in source (Q0)
+test("a negative min price shows an error under Min and applies nothing", () => {
+  const onApply = vi.fn();
+  render(<FilterPanel kind="hotels" currency="USD" onApply={onApply} />);
+
+  type(/^min price/i, "-5");
+  apply();
+
+  expect(onApply).not.toHaveBeenCalled();
+  expect(errorUnder(/^min price/i)).toBe("Min price must be 0 or more");
+});
+
+// source: Excel GEN-02 + GEN-16; Excel HTL-12; message text: not in source (Q0)
+test("a negative max price shows an error under Max and applies nothing", () => {
+  const onApply = vi.fn();
+  render(<FilterPanel kind="hotels" currency="USD" onApply={onApply} />);
+
+  type(/^max price/i, "-1");
+  apply();
+
+  expect(onApply).not.toHaveBeenCalled();
+  expect(errorUnder(/^max price/i)).toBe("Max price must be 0 or more");
+});
+
+// source: Excel HTL-12 "inclusive minimum and maximum price" - 0 is the lowest valid price (boundary)
+test("a price range of 0 to 0 is allowed", () => {
+  const onApply = vi.fn();
+  render(<FilterPanel kind="hotels" currency="USD" onApply={onApply} />);
+
+  type(/^min price/i, "0");
+  type(/^max price/i, "0");
+  apply();
+
+  expect(onApply).toHaveBeenCalledWith({ minPrice: 0, maxPrice: 0 });
+});

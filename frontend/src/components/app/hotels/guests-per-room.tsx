@@ -17,10 +17,13 @@ type Props = {
   maxOccupancy: number;
   value: RoomGuests;
   onChange: (value: RoomGuests) => void;
+  /** Message for the room as a whole (no guest, over its maximum occupancy). */
   error?: string;
+  /** Message per child age field, by child index (GEN-02). */
+  ageErrors?: (string | undefined)[];
 };
 
-export function GuestsPerRoom({ roomNumber, maxOccupancy, value, onChange, error }: Props) {
+export function GuestsPerRoom({ roomNumber, maxOccupancy, value, onChange, error, ageErrors }: Props) {
   const children = value.childrenAges.length;
   const remaining = maxOccupancy - value.adults - children;
   return (
@@ -33,7 +36,7 @@ export function GuestsPerRoom({ roomNumber, maxOccupancy, value, onChange, error
       {children > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
           {value.childrenAges.map((age, index) => (
-            <FormField key={index} label={`Child ${index + 1} age`} name={`child-${roomNumber}-${index}`} required>
+            <FormField key={index} label={`Child ${index + 1} age`} name={`child-${roomNumber}-${index}`} required error={ageErrors?.[index]}>
               <Input type="number" min={0} max={17} value={Number.isNaN(age) ? "" : age} onChange={(event) => onChange({ ...value, childrenAges: value.childrenAges.map((current, childIndex) => childIndex === index ? (event.target.value === "" ? Number.NaN : Number(event.target.value)) : current) })} />
             </FormField>
           ))}

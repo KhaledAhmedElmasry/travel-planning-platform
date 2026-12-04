@@ -55,7 +55,7 @@ export function FilterPanel({ kind, onApply, initial = {}, currency = "", countr
   const [maxDays, setMaxDays] = useState(initial.maxDays !== undefined ? String(initial.maxDays) : "");
   const [country, setCountry] = useState(initial.country ?? ANY);
   const [city, setCity] = useState(initial.city ?? ANY);
-  const [errors, setErrors] = useState<{ maxPrice?: string; maxDays?: string }>({});
+  const [errors, setErrors] = useState<{ minPrice?: string; maxPrice?: string; maxDays?: string }>({});
 
   const priced = kind === "flights" || kind === "hotels";
 
@@ -66,7 +66,10 @@ export function FilterPanel({ kind, onApply, initial = {}, currency = "", countr
     if (priced) {
       const min = toNumber(minPrice);
       const max = toNumber(maxPrice);
-      if (min !== undefined && max !== undefined && min > max) {
+      // GEN-02 / GEN-16: a price is never negative; the message stays under the field.
+      if (min !== undefined && min < 0) next.minPrice = "Min price must be 0 or more";
+      if (max !== undefined && max < 0) next.maxPrice = "Max price must be 0 or more";
+      else if (min !== undefined && max !== undefined && min > max) {
         next.maxPrice = "Max price must be at least the min price";
       }
       if (min !== undefined) filters.minPrice = Math.round(min * 100);
@@ -113,7 +116,7 @@ export function FilterPanel({ kind, onApply, initial = {}, currency = "", countr
       )}
       {priced && (
         <div className="grid grid-cols-2 gap-3">
-          <FormField label={`Min price${unit}`} name="minPrice">
+          <FormField label={`Min price${unit}`} name="minPrice" error={errors.minPrice}>
             <Input type="number" min={0} step={1} inputMode="numeric" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} />
           </FormField>
           <FormField label={`Max price${unit}`} name="maxPrice" error={errors.maxPrice}>
