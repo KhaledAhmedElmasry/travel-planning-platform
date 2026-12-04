@@ -105,6 +105,21 @@ test("cancelling shows the refund on the full total first and cancels the whole 
 });
 
 // source: Excel HTL-21 - "as a whole ... Partial cancellation is not supported": no per-room cancel
+// source: Excel GEN-16 - error states with understandable messages; ConfirmDialog stays open on error (GEN-03);
+// the text is not in source (Q0)
+test("a cancellation that cannot reach the server shows an error and keeps the dialog open", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  render(<HotelBookingDetails booking={booking} now={NOW} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel reservation" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(cancelButtonInDialog(dialog));
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't cancel the reservation. Try again."));
+  expect(router.refresh).not.toHaveBeenCalled();
+  expect(screen.getByRole("alertdialog")).toBeDefined();
+});
+
 test("there is one cancel action for the whole reservation, none per room", () => {
   render(<HotelBookingDetails booking={booking} now={NOW} />);
   expect(screen.getAllByRole("button", { name: /cancel/i }).map((b) => b.textContent)).toEqual(["Cancel reservation"]);

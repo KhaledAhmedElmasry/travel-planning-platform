@@ -79,6 +79,25 @@ test("policies already accepted: the card form shows straight away, no policy st
   expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
+// source: Excel PAY-02 - the acceptance checkbox only unblocks payment; Excel FLT-22/HTL-18 - an expired hold
+// cannot be paid any more; Excel GEN-15 - efficient workflows without unnecessary steps.
+// An Expired booking reaches P-16 with no hold left (page.tsx passes the epoch as holdExpiresAt).
+test("an expired booking whose policies were never accepted shows the expired hold, no policy step", () => {
+  render(<PaymentClient {...base} holdExpiresAt={new Date(0).toISOString()} policies={policies(null)} />);
+
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("region", { name: /Nile View Hotel policies/ })).toBeNull();
+  expect(screen.getByText("Your hold has expired, so this booking can no longer be paid.")).toBeTruthy();
+});
+
+// source: Excel FLT-22/HTL-18 - the hold lasts 10 minutes, then the booking can no longer be paid (boundary: just ran out)
+test("a Pending Payment booking whose hold ran out a second ago skips the policy step too", () => {
+  render(<PaymentClient {...base} holdExpiresAt={new Date(Date.now() - 1000).toISOString()} policies={policies(null)} />);
+
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByText("Your hold has expired, so this booking can no longer be paid.")).toBeTruthy();
+});
+
 // source: Excel GEN-11 - Cancelled and Completed are final states, not payable
 test("a cancelled booking opened by URL says it no longer waits for payment and links to its details", () => {
   render(<NoLongerPayable bookingType="flight" bookingId="b1" status="cancelled" />);

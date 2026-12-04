@@ -82,9 +82,10 @@ test("choosing another outbound flight replaces the first choice", () => {
   expect(within(outbound).getByRole("article", { name: /NA103/ }).contains(pressed[0])).toBe(true);
 });
 
-// source: Excel FLT-11 - show "no flights found" when no match exists
+// source: Excel FLT-11 - show "no flights found" when no match exists; GEN-17 consistent: the same title
+// "No flights found" as the one-way empty state (capital letter as a title; replaced G18 F-fe-flights-1)
 test("an empty group says no flights found", () => {
   render(<RoundTripSelector outbound={[out1]} returns={[]} onContinue={vi.fn()} />);
 
-  expect(within(screen.getByRole("region", { name: "Return" })).getByRole("heading", { name: "no flights found" })).toBeDefined();
+  expect(within(screen.getByRole("region", { name: "Return" })).getByRole("heading", { name: "No flights found" })).toBeDefined();
 });
