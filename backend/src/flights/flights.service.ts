@@ -20,7 +20,6 @@ import {
 } from '../flight-bookings/schemas/flight-booking.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { AuthUser } from '../common/interfaces';
-import { assertManagesAirline } from '../common/guards/ownership';
 import { ConfigService } from '@nestjs/config';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
 import { CreateCabinDto } from './dto/create-cabin.dto';
@@ -155,7 +154,9 @@ export class FlightsService {
   ): Promise<
     PaginatedList<FlightResponse & { hasBookings: boolean; currency: string }>
   > {
-    assertManagesAirline(user, airlineId);
+    // The same check as every other airline page: 403 for another airline and for a deactivated
+    // airline (ACC-15, Q0).
+    await this.airlinesService.findManagedAirline(user, airlineId);
     const filter: FilterQuery<FlightDocument> = { airlineId };
     if (query.status) filter.status = query.status;
     if (query.from || query.to) {

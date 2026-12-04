@@ -1175,5 +1175,33 @@ describe('Airlines, airports and flights', () => {
       expect((await (await t.admin()).get(path)).status).toBe(403);
       expect((await other.moderator.client.get(path)).status).toBe(403);
     });
+
+    // source: ACC-15 (Mandatory row 14) deactivation; Khaled decision 2026-12-04 "Block all pages,
+    // but keep reservations"; the same check and messages as the other airline pages = not in
+    // source (Q0, F-flights-1).
+    it("answers like every other airline page: another airline's moderator and a deactivated airline get 403 (ACC-15, Q0)", async () => {
+      const mine = await airlineWithModerator(t);
+      const other = await airlineWithModerator(t);
+      const path = `/api/airlines/${mine.airlineId}/flights`;
+      const notMine = await other.moderator.client.get(path);
+      expect([notMine.status, notMine.body.message]).toEqual([
+        403,
+        'Not the moderator of this airline.',
+      ]);
+      const admin = await t.admin();
+      expect(
+        (
+          await admin.patch(
+            `/api/admin/providers/airline/${mine.airlineId}/deactivate`,
+            {},
+          )
+        ).status,
+      ).toBe(200);
+      const deactivated = await mine.moderator.client.get(path);
+      expect([deactivated.status, deactivated.body.message]).toEqual([
+        403,
+        'This airline is deactivated.',
+      ]);
+    });
   });
 });

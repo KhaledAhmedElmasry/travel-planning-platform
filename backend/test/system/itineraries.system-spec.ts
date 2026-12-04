@@ -331,31 +331,26 @@ describe('Itineraries', () => {
         ['cairo', 2, 4, 5, day(33), day(34)],
       ]);
 
-      // ITN-07: delete the Dubai day after confirmation -> one Cairo group of 4 days.
-      expect(
-        (
-          await user.client.delete(
-            `/api/itineraries/${trip.id}/days/${days[2].id}`,
-          )
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await user.client.delete(
-            `/api/itineraries/${trip.id}/days/${days[2].id}`,
-            { query: { confirm: false } },
-          )
-        ).status,
-      ).toBe(400);
+      // ITN-07: delete the Dubai day -> one Cairo group of 4 days. The confirmation is the UI
+      // dialog (GEN-03, Mandatory row 87); the API needs no confirm flag, like DELETE of an
+      // itinerary (ITN-01) and of every other entry (not in source, Q0, F-itineraries-3).
       expect((await get(user, trip.id)).days).toHaveLength(5);
       expect(
         (
           await user.client.delete(
             `/api/itineraries/${trip.id}/days/${days[2].id}`,
-            { query: { confirm: true } },
           )
         ).status,
       ).toBe(204);
+      expect((await get(user, trip.id)).days).toHaveLength(4);
+      // The day is gone: deleting it again finds nothing.
+      expect(
+        (
+          await user.client.delete(
+            `/api/itineraries/${trip.id}/days/${days[2].id}`,
+          )
+        ).status,
+      ).toBe(404);
       full = await get(user, trip.id);
       expect((full.days as any[]).map((d) => [d.id, d.number, d.date])).toEqual(
         [
@@ -570,6 +565,34 @@ describe('Itineraries', () => {
       const after = await get(user, trip.id);
       expect(after.days[0].activities[0].images).toHaveLength(4);
       expect((await upload(PNG, 'again.png', 'image/png')).status).toBe(201);
+    });
+
+    // source: GEN-08 (Mandatory row 92) uploads outside the limits are rejected; the 20 MB upload
+    // cap (413) that logos and hotel photos already have = not in source (Q0, F-payments-1).
+    it('GEN-08: an activity image over the 20 MB upload cap is cut off with 413, like logos and hotel photos (Q0)', async () => {
+      const trip = await create(user);
+      const d = await addDay(user, trip.id, 'cairo');
+      const activity = (
+        await user.client.post(
+          `/api/itineraries/${trip.id}/days/${d.id}/activities`,
+          { name: 'Big photo', description: 'View' },
+        )
+      ).body;
+      const res = await user.client.post(
+        `/api/activities/${activity.id}/images`,
+        undefined,
+        {
+          files: [
+            {
+              field: 'image',
+              content: Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]),
+              filename: 'huge.png',
+              contentType: 'image/png',
+            },
+          ],
+        },
+      );
+      expect(res.status).toBe(413);
     });
   });
 
@@ -885,12 +908,55 @@ describe('Itineraries', () => {
           currency: 'USD',
           ...body,
         });
-      expect((await post({ dayId: d1.id })).status).toBe(400);
+      // A day of another itinerary: 404 like every other "day not in this itinerary" (body dayId
+      // of a booking link, path dayId routes) = not in source (Q0, F-itineraries-4).
+      const foreignDay = await post({ dayId: d1.id });
+      expect([foreignDay.status, foreignDay.body.message]).toEqual([
+        404,
+        'Itinerary or day not found, or the itinerary belongs to another user.',
+      ]);
       expect((await post({ fromCityId: 'atlantis' })).status).toBe(400);
       expect((await post({ mode: 'rocket' })).status).toBe(400);
       expect((await post({ amount: -5 })).status).toBe(400);
       expect((await post({ currency: 'XXX' })).status).toBe(400);
       expect((await post({})).status).toBe(201);
+    });
+
+    // source: ITN-14 (Mandatory row 67) totals by category and by day. Rounded to 0.01 like the
+    // booking and converted totals = not in source (Q0, F-itineraries-6).
+    it('ITN-14: the original totals are rounded to 0.01 (0.1 + 0.2 = 0.3)', async () => {
+      const mine = await create(user);
+      const only = await addDay(user, mine.id, 'cairo');
+      for (const amount of [0.1, 0.2]) {
+        await user.client.post(
+          `/api/itineraries/${mine.id}/days/${only.id}/budgets`,
+          { category: 'food', amount, currency: 'USD' },
+        );
+      }
+      const res = await user.client.get(
+        `/api/itineraries/${mine.id}/budget-summary`,
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.totalsByCategory.food).toEqual({ USD: 0.3 });
+      expect(res.body.grandTotal).toEqual({ USD: 0.3 });
+      expect(res.body.totalsByDay[0].totals).toEqual({ USD: 0.3 });
+    });
+
+    // source: ITN-18 (Mandatory row 69) conversion; the public view reads `currency` like the
+    // budget summary (trimmed, upper case) = not in source (Q0, F-itineraries-9).
+    it('ITN-18: the public view accepts a lower-case currency like the budget summary (Q0)', async () => {
+      const mine = await create(user);
+      const only = await addDay(user, mine.id, 'cairo');
+      await user.client.post(
+        `/api/itineraries/${mine.id}/days/${only.id}/budgets`,
+        { category: 'food', amount: 10, currency: 'USD' },
+      );
+      expect((await publish(user, mine.id)).status).toBe(200);
+      const res = await t.guest().get(`/api/itineraries/public/${mine.id}`, {
+        query: { currency: ' eur ' },
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.budget.convertedTotal.currency).toBe('EUR');
     });
   });
 

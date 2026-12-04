@@ -442,6 +442,70 @@ describe('Hotels, reservations and reviews', () => {
       ).toBe(403);
     });
 
+    // source: HTL-10 (Mandatory row 44) "a refund percentage (0-100%)"; whole numbers only =
+    // Khaled decision 2026-12-04 (same rule and message as the airline tiers, FLT-09).
+    it('HTL-10: a decimal refund percentage is refused with 400 "refundPercentage must be a whole number"', async () => {
+      const hotel = await hotelWithModerator(t);
+      const res = await hotel.moderator.client.put(
+        `/api/hotels/${hotel.hotelId}/policies`,
+        {
+          checkInTime: '15:00',
+          checkOutTime: '11:00',
+          cancellationTiers: [{ daysBefore: 1, refundPercentage: 12.5 }],
+        },
+      );
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain(
+        'refundPercentage must be a whole number',
+      );
+    });
+
+    // source: ACC-11/ACC-13 (another hotel -> 403); one message for the same rule = not in
+    // source (Q0, F-hotels-6).
+    it("another hotel's moderator gets the same 403 message on the hotel and on its rooms (Q0)", async () => {
+      const hotel = await hotelWithModerator(t);
+      const other = await hotelWithModerator(t);
+      const onHotel = await other.moderator.client.patch(
+        `/api/hotels/${hotel.hotelId}`,
+        undefined,
+        { fields: { name: 'Not mine' } },
+      );
+      const onRooms = await other.moderator.client.get(
+        `/api/hotels/${hotel.hotelId}/rooms`,
+      );
+      expect([onHotel.status, onRooms.status]).toEqual([403, 403]);
+      expect([onHotel.body.message, onRooms.body.message]).toEqual([
+        'You can only manage the hotel you are assigned to.',
+        'You can only manage the hotel you are assigned to.',
+      ]);
+    });
+
+    // source: HTL-09 (Mandatory row 43) check-in/check-out times; the 14:00/12:00 default until
+    // the moderator sets them is not in source (Q0, F-hotels-3): every response shows the same.
+    it('a new hotel shows the same default check-in/check-out times in its create response and on its page (Q0)', async () => {
+      const admin = await t.admin();
+      const created = await admin.post('/api/hotels', undefined, {
+        fields: {
+          name: `Hotel ${unique('h')}`,
+          address: '1 Nile Street',
+          cityId: 'cairo',
+          countryCode: 'EG',
+          description: 'A hotel for the system tests.',
+          starRating: '4',
+        },
+      });
+      expect(created.status).toBe(201);
+      const page = await t.guest().get(`/api/hotels/${created.body.id}`);
+      expect([created.body.checkInTime, created.body.checkOutTime]).toEqual([
+        '14:00',
+        '12:00',
+      ]);
+      expect([page.body.checkInTime, page.body.checkOutTime]).toEqual([
+        '14:00',
+        '12:00',
+      ]);
+    });
+
     it('the hotel page shows the available rooms when dates are provided', async () => {
       const hotel = await hotelWithModerator(t);
       const free = await addRoom(hotel, { pricePerNight: 7000 });
