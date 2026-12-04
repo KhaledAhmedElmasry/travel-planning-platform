@@ -1,7 +1,11 @@
 // P-02 Log in form (ACC-04, ACC-05, ACC-10). Only the network (fetch) and the page change (navigate) are faked.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { LoginForm } from "./login-form";
+import { LoginForm, LoginFormFromUrl } from "./login-form";
+
+// The URL the page was opened with (only LoginFormFromUrl reads it).
+const url = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(url.search) }));
 
 afterEach(() => {
   cleanup();
@@ -190,4 +194,27 @@ test("opening the login page directly shows no key line", () => {
   render(<LoginForm returnTo={null} navigate={vi.fn()} />);
 
   expect(screen.queryByText("“Log in first, habibi.”")).toBeNull();
+});
+
+// source: Excel GEN-16 (Mandatory row 104) "provide understandable error messages and recovery options"; finding
+// F-fe-shell-auth-6: /resume-session sends ?reason=cookies to /login when the browser does not keep the session
+// cookie, and the user saw no explanation. Message text: not in source (Q0).
+const COOKIES_MESSAGE =
+  "You were logged out because your browser did not keep the login cookie. Allow cookies for this site, then log in again.";
+
+test("a user sent here because the browser dropped the cookies sees why and what to do", () => {
+  render(<LoginForm reason="cookies" />);
+  expect(screen.queryByRole("alert")?.textContent).toBe(COOKIES_MESSAGE);
+});
+
+test("without ?reason=cookies there is no cookie message (GEN-16; Q0)", () => {
+  render(<LoginForm reason={null} />);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// source: as above (GEN-16, F-fe-shell-auth-6): the page reads the reason that /resume-session put in the URL.
+test("the login page reads ?reason=cookies from the URL", () => {
+  url.search = "?returnTo=%2Fbookings&reason=cookies";
+  render(<LoginFormFromUrl />);
+  expect(screen.queryByRole("alert")?.textContent).toBe(COOKIES_MESSAGE);
 });

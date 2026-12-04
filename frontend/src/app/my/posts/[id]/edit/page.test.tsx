@@ -84,3 +84,19 @@ test("typed text is kept when the page is refreshed with a new image", async () 
   view.rerender(await page());
   expect(box(/body/i).value).toBe("Not saved yet");
 });
+
+// source: Bonus BLG-13 "The system shall allow an author to attach an itinerary to a post."; audit F-fe-blog-1
+// (the edit page must show the itinerary GET /api/posts/{id} says is attached)
+test("the itinerary attached to the post is shown in the picker", async () => {
+  const itinerary = { id: "it1", title: "Nile trip", startDate: "2027-03-01", numberOfDays: 3 };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.includes("/api/posts/")
+        ? new Response(JSON.stringify({ ...POST, itineraryId: "it1" }), { status: 200 })
+        : new Response(JSON.stringify({ items: [itinerary], page: 1, pageSize: 10, total: 1, totalPages: 1 }), { status: 200 }),
+    ),
+  );
+  render(await page());
+  expect(screen.getByRole("combobox", { name: /itinerary/i }).textContent).toContain("Nile trip");
+});

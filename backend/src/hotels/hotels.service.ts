@@ -34,7 +34,14 @@ import {
   paginate,
   PaginatedList,
 } from '../common/dto/pagination.dto';
-import { HotelBooking } from '../hotel-bookings/schemas/hotel-booking.schema';
+import {
+  HotelBooking,
+  HotelBookingDocument,
+} from '../hotel-bookings/schemas/hotel-booking.schema';
+import {
+  GUEST_FIELDS,
+  reservationsCsv,
+} from '../hotel-bookings/moderator-reservations';
 import { User } from '../users/schemas/user.schema';
 import type { AuthUser } from '../common/interfaces';
 import { pickRefundTier } from '../common/utils';
@@ -108,7 +115,8 @@ export interface HotelBookingPoliciesData {
 export interface HotelReservationListItem {
   id: string;
   reference: string | null;
-  guest: { id: string; name: string };
+  // Q21/Q24: the guest name and contact the hotel moderator set, else the booking account's.
+  guest: { id: string; name: string; email: string; phone: string | null };
   rooms: { roomId: string; roomNumber: string; type: string }[];
   checkIn: string;
   checkOut: string;
@@ -616,22 +624,105 @@ export class HotelsService {
         .limit(limit),
       this.hotelBookingModel.countDocuments(filter).exec(),
     ]);
-    const users = await this.userModel
+    return paginate(await this.toReservationItems(bookings), total, page);
+  }
+
+  // Q21: CSV of the hotel's Confirmed and Completed reservations (as the FLT-29 passenger CSV),
+  // by check-in date.
+  async exportReservations(hotelId: string, actor: AuthUser): Promise<string> {
+    const hotel = await this.findHotelOrThrow(hotelId);
+    this.assertModeratorOf(hotel, actor);
+    const bookings = await this.hotelBookingModel
       .find({
-        _id: { $in: bookings.map((booking) => booking.userId) },
+        hotelId: hotel._id,
+        status: { $in: [BookingStatus.Confirmed, BookingStatus.Completed] },
       })
-      .select('_id name')
-      .lean<Array<{ _id: Types.ObjectId; name: string }>>();
-    const names = new Map(
-      users.map((user) => [user._id.toString(), user.name]),
+      .sort({ checkIn: 1, createdAt: 1 });
+    return reservationsCsv(await this.toReservationItems(bookings));
+  }
+
+  // Q21: a reservation of this hotel, for its moderator only (403 for anyone else, 404 when the
+  // reservation is not one of this hotel's).
+  async findHotelReservation(
+    hotelId: string,
+    actor: AuthUser,
+    reservationId: string,
+  ): Promise<HotelBookingDocument> {
+    const hotel = await this.findHotelOrThrow(hotelId);
+    this.assertModeratorOf(hotel, actor);
+    const booking = await this.hotelBookingModel.findOne({
+      _id: reservationId,
+      hotelId: hotel._id,
+    });
+    if (!booking) throw new NotFoundException('Reservation not found.');
+    return booking;
+  }
+
+  // Q21 edit + Q24: only the guest name and contact, only on a Confirmed reservation.
+  async updateReservationGuest(
+    hotelId: string,
+    actor: AuthUser,
+    reservationId: string,
+    changes: Partial<Record<(typeof GUEST_FIELDS)[number], string>>,
+  ): Promise<HotelReservationListItem> {
+    const set = Object.fromEntries(
+      GUEST_FIELDS.filter((field) => changes[field] !== undefined).map(
+        (field) => [field, changes[field]],
+      ),
     );
-    return paginate(
-      bookings.map((booking) => ({
+    if (Object.keys(set).length === 0) {
+      throw new BadRequestException(
+        `Send at least one of ${GUEST_FIELDS.join(', ')}.`,
+      );
+    }
+    const booking = await this.findHotelReservation(
+      hotelId,
+      actor,
+      reservationId,
+    );
+    const updated = await this.hotelBookingModel.findOneAndUpdate(
+      { _id: booking._id, status: BookingStatus.Confirmed },
+      { $set: set },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      throw new ConflictException(
+        `This reservation is ${booking.status}; only a confirmed reservation can be changed.`,
+      );
+    }
+    const [item] = await this.toReservationItems([updated]);
+    return item;
+  }
+
+  // --- helpers ---
+
+  // HTL-22 rows: guest name and contact from the reservation when the moderator set them, else
+  // from the booking account.
+  private async toReservationItems(
+    bookings: HotelBookingDocument[],
+  ): Promise<HotelReservationListItem[]> {
+    const users = await this.userModel
+      .find({ _id: { $in: bookings.map((booking) => booking.userId) } })
+      .select('_id name email phone')
+      .lean<
+        Array<{
+          _id: Types.ObjectId;
+          name: string;
+          email: string;
+          phone?: string;
+        }>
+      >();
+    const accounts = new Map(users.map((user) => [user._id.toString(), user]));
+    return bookings.map((booking) => {
+      const account = accounts.get(booking.userId.toString());
+      return {
         id: booking._id.toString(),
         reference: booking.reference ?? null,
         guest: {
           id: booking.userId.toString(),
-          name: names.get(booking.userId.toString()) ?? 'Unknown guest',
+          name: booking.guestName ?? account?.name ?? 'Unknown guest',
+          email: booking.guestEmail ?? account?.email ?? '',
+          phone: booking.guestPhone ?? account?.phone ?? null,
         },
         rooms: booking.rooms.map((room) => ({
           roomId: room.roomId.toString(),
@@ -641,13 +732,9 @@ export class HotelsService {
         checkIn: formatDate(booking.checkIn),
         checkOut: formatDate(booking.checkOut),
         status: booking.status,
-      })),
-      total,
-      page,
-    );
+      };
+    });
   }
-
-  // --- helpers ---
 
   private sortedTiers(hotel: HotelDocument): CancellationTier[] {
     return hotel.cancellationTiers
