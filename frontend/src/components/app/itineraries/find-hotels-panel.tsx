@@ -32,8 +32,10 @@ function checkOutDate(day: string) {
   return toDateString(date);
 }
 
-export function FindHotelsPanel({ itineraryId, group, cityName }: {
+export function FindHotelsPanel({ itineraryId, group, cityName, countryNames = {} }: {
   itineraryId: string; group: CityGroup; cityName: string;
+  /** code -> name (GET /api/countries); a code missing from the map is shown as the code. */
+  countryNames?: Record<string, string>;
 }) {
   const [guests, setGuests] = useState(1);
   const [rooms, setRooms] = useState(1);
@@ -102,7 +104,7 @@ export function FindHotelsPanel({ itineraryId, group, cityName }: {
           {results.data.items.length === 0 && <EmptyState title="No available hotels for these dates" compact />}
           {results.data.items.map((hotel) => (
             <HotelResultCard key={hotel.id} hotel={hotel} cityName={cityName}
-              countryName={new Intl.DisplayNames(["en"], { type: "region" }).of(hotel.countryCode) ?? hotel.countryCode}
+              countryName={countryNames[hotel.countryCode] ?? hotel.countryCode}
               search={{ checkIn: results.data.checkIn, checkOut: results.data.checkOut, guests: results.search.guests, rooms: results.search.rooms }} />
           ))}
           <div onClick={(event) => {

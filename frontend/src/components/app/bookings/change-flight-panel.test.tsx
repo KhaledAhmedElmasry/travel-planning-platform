@@ -217,3 +217,52 @@ test("the change-flight card field uses the dark theme's text colors", async () 
     style: { base: { color: "#E8E7EF", "::placeholder": { color: "#8D8BA0" } } },
   });
 });
+
+// source: Excel GEN-05 - "paginate every list longer than 10 rows (page size 10)"; Q28 answer - the UI paginates lists;
+// Excel FLT-27 - change to another flight on the same route (11 flights that day: the 11th is on page 2)
+test("more than 10 flights that day: a pager shows page 2 of the same search", async () => {
+  const firstTen = Array.from({ length: 10 }, (_, i) => result(`f${20 + i}`, `NA${120 + i}`, 30000));
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(json(200, { items: firstTen, page: 1, pageSize: 10, total: 11, totalPages: 2 }))
+    .mockResolvedValueOnce(json(200, { items: [result("f40", "NA140", 30000)], page: 2, pageSize: 10, total: 11, totalPages: 2 }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<ChangeFlightPanel booking={booking} />);
+  await searchOn("2027-03-05");
+
+  await screen.findByRole("heading", { name: "Nile Air · NA120" });
+  expect(screen.getByText("Showing 1–10 of 11")).toBeDefined();
+  fireEvent.click(screen.getByRole("link", { name: "2" }));
+
+  await screen.findByRole("heading", { name: "Nile Air · NA140" });
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    "/api/flights/search?origin=CAI&destination=DXB&departureDate=2027-03-05&adults=1&children=0&infants=1&cabinClass=economy&page=2",
+  );
+  expect(screen.queryByRole("heading", { name: "Nile Air · NA120" })).toBeNull();
+  expect(screen.getByText("Showing 11–11 of 11")).toBeDefined();
+});
+
+// source: Excel GEN-16 - "clear feedback for user actions, including ... error states ... understandable error messages";
+// the text is not in source (Q0, same "We couldn't ... Try again." style as the other pages)
+test("a search that cannot reach the server shows an error", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  render(<ChangeFlightPanel booking={booking} />);
+  await searchOn("2027-03-05");
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't search for flights. Try again."));
+});
+
+// source: Excel GEN-16 - error states with understandable messages; the text is not in source (Q0)
+test("a change that cannot reach the server shows an error and changes nothing", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValueOnce(searchPage([result("f9", "NA109", 30000)])).mockRejectedValueOnce(new TypeError("Failed to fetch")),
+  );
+  render(<ChangeFlightPanel booking={booking} />);
+  await searchOn("2027-03-05");
+  fireEvent.click(await screen.findByRole("button", { name: /Select/ }));
+  fireEvent.click(within(screen.getByRole("region", { name: "Fare difference" })).getByRole("button", { name: "Change flight" }));
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't change the flight. Try again."));
+  expect(router.refresh).not.toHaveBeenCalled();
+});

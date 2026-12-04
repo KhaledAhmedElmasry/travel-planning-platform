@@ -13,6 +13,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { LocalTime } from "@/components/app/local-time";
 import { Price } from "@/components/app/price";
 import { Button } from "@/components/ui/button";
+import { formatDuration } from "@/lib/format";
 import type { Airport, CabinClass } from "./flight-search-form";
 import { CABIN_LABEL } from "./flight-search-form";
 
@@ -48,13 +49,11 @@ type Props = {
   onSelect: (flight: FlightSearchItem, cabinClass: CabinClass) => void;
   /** The cabin of this flight the user already picked (round trip, change flight). */
   selectedCabin?: CabinClass;
+  /** Where "View details" goes; P-12 adds its search for the back link (GEN-14). Default /flights/{id}. */
+  detailsHref?: string;
 };
 
-function duration(minutes: number): string {
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-export function FlightResultCard({ flight, onSelect, selectedCabin }: Props) {
+export function FlightResultCard({ flight, onSelect, selectedCabin, detailsHref }: Props) {
   const titleId = `flight-${flight.id}-title`;
   return (
     <article aria-labelledby={titleId} className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-6">
@@ -63,9 +62,9 @@ export function FlightResultCard({ flight, onSelect, selectedCabin }: Props) {
           {flight.airline.name} · {flight.flightNumber}
         </h3>
         <div className="flex items-center gap-4">
-          <span className="text-sm text-muted-foreground">{duration(flight.durationMinutes)}</span>
+          <span className="text-sm text-muted-foreground">{formatDuration(flight.durationMinutes)}</span>
           {/* FLT-17: team leader (26 Nov), every result links to P-13 */}
-          <Link href={`/flights/${flight.id}`} className="text-sm font-medium text-link hover:underline">
+          <Link href={detailsHref ?? `/flights/${flight.id}`} className="text-sm font-medium text-link hover:underline">
             View details
           </Link>
         </div>

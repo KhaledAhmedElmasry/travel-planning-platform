@@ -128,6 +128,7 @@ async function ItineraryDetails({ itinerary, dayPage, budgetCurrency }: { itiner
             <ItineraryDays id={itinerary.id} days={itinerary.days} groups={itinerary.cityGroups}
               convertedGroups={budget.status === "fulfilled" ? budget.value?.convertedTotal?.totalsByCityGroup : undefined}
               cities={cities} currencies={currencies} transport={itinerary.transportCosts}
+              countryNames={Object.fromEntries((countries ?? []).map(({ value, label }) => [value, label]))}
               bookings={itinerary.linkedBookings ?? []} requestedPage={dayPage} />
           ) : <ItineraryLoadError title="Could not load cities and currencies" />}
         </div>
