@@ -11,6 +11,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactivated";
 import { DataTable } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
@@ -23,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDay } from "@/lib/dates";
 import { backendJson } from "@/lib/server/backend";
+import { hotelIsActive } from "@/lib/server/hotel-status";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 import type { Reservation } from "../hotel-overview";
 
@@ -37,9 +39,11 @@ type ReservationPage = {
 };
 
 async function ReservationsList({ hotelId, page }: { hotelId: string; page: number }) {
-  const data = await backendJson<ReservationPage>(
-    `/api/hotels/${encodeURIComponent(hotelId)}/reservations?page=${page}`,
-  );
+  const [active, data] = await Promise.all([
+    hotelIsActive(hotelId),
+    backendJson<ReservationPage>(`/api/hotels/${encodeURIComponent(hotelId)}/reservations?page=${page}`),
+  ]);
+  if (!active) return <HotelDeactivated />;
   if (!data) throw new Error("Could not load the reservations of your hotel");
 
   if (data.total === 0) {

@@ -10,6 +10,8 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const hotelIsActive = vi.hoisted(() => vi.fn<(hotelId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/hotel-status", () => ({ hotelIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 
@@ -20,6 +22,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  hotelIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Hotel Mod", email: "mod@x.io", role: "hotel_moderator", hotelId: "h1", mustChangePassword: false };
@@ -196,4 +199,17 @@ test("each row shows the guest's email, and only a Confirmed row offers Edit gue
   expect(rows[1].textContent).toContain("a1@guest.io");
   expect(within(rows[1]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Edit guest", "Cancel"]);
   expect(within(rows[2]).queryAllByRole("button")).toHaveLength(0);
+});
+
+// source: Excel ACC-15 "deactivate ... a hotel"; Q0 "free choice, but consistent" (01-questions Q0): every /hotel/* page
+// shows the same deactivated state as P-41/P-42/P-48 (F-fe-hotel-dashboard-6)
+test("a deactivated hotel shows the deactivated message instead of the reservations", async () => {
+  arrange({ items: [reservation("a1", "Mona Adel", "2027-03-01", "2027-03-03", "confirmed")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  hotelIsActive.mockResolvedValueOnce(false);
+
+  render(await resolve(await Page({ searchParams: Promise.resolve({}) })));
+
+  expect(hotelIsActive.mock.calls).toEqual([["h1"]]);
+  expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
+  expect(screen.queryByText("Mona Adel")).toBeNull();
 });
