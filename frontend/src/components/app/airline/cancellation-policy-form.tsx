@@ -124,7 +124,7 @@ export function CancellationPolicyForm({
         )}
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" loading={submitting} disabled={!dirty}>
+        <Button type="submit" loading={submitting}>
           Save policy
         </Button>
         <Button

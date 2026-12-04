@@ -184,7 +184,6 @@ export function FlightForm(props: FlightFormProps) {
           ...(departureLocal !== saved?.departureLocal ? { departureLocal } : {}),
           ...(arrivalLocal !== saved?.arrivalLocal ? { arrivalLocal } : {}),
         };
-        if (Object.keys(body).length === 0) return;
         const updated = await apiFetch<FlightResponse>(`/api/flights/${encodeURIComponent(props.flightId)}`, {
           method: "PATCH",
           json: body,
@@ -362,7 +361,7 @@ export function FlightForm(props: FlightFormProps) {
             Discard changes
           </Button>
         )}
-        <Button type="submit" loading={saving} disabled={saving || !hasEditChanges}>
+        <Button type="submit" loading={saving} disabled={saving}>
           {isCreate ? "Create flight" : "Save flight changes"}
         </Button>
       </div>

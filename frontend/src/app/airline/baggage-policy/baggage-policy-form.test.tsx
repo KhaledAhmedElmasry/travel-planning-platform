@@ -352,15 +352,14 @@ test("Discard changes goes back to the last saved values, not the first ones", a
   expect(price().value).toBe("40.00");
 });
 
-// source: Excel GEN-17 "consistent ... buttons, forms"; Q0 (F-fe-airline-4): every airline form keeps Save disabled
-// until something changed, like the profile, flight and cabin forms
-test("Save baggage policy is disabled while nothing is changed", () => {
+// source: Excel GEN-17 "consistent ... buttons, forms"; Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)
+test("Save baggage policy is enabled on an unchanged form and saves the shown policy", async () => {
+  fetchMock.mockResolvedValue(saved());
   renderForm();
-  expect(saveButton().disabled).toBe(true);
-  type(max(), "9");
   expect(saveButton().disabled).toBe(false);
-  type(max(), "2");
-  expect(saveButton().disabled).toBe(true);
+  save();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(sentBody()).toEqual({ extraBagPrice: 3000, maxExtraBagsPerPassenger: 2 });
 });
 
 // source: Excel GEN-14; same as the hotel policies form (disabled when nothing changed)

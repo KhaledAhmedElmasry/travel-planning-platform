@@ -408,15 +408,14 @@ test("after a save, Discard changes goes back to the saved tiers", async () => {
   expect(values()).toEqual([["14", "80"]]);
 });
 
-// source: Excel GEN-17 "consistent ... buttons, forms"; Q0 (F-fe-airline-4): every airline form keeps Save disabled
-// until something changed, like the profile, flight and cabin forms
-test("Save policy is disabled while nothing changed", () => {
+// source: Excel GEN-17 "consistent ... buttons, forms"; Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)
+test("Save policy is enabled on an unchanged form and saves the shown tiers", async () => {
+  fetchMock.mockResolvedValue(saved(initial));
   renderForm();
-  expect(button("Save policy").disabled).toBe(true);
-  set(refunds()[1], "60");
   expect(button("Save policy").disabled).toBe(false);
-  set(refunds()[1], "50");
-  expect(button("Save policy").disabled).toBe(true);
+  save();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(sentBody()).toEqual({ tiers: initial });
 });
 
 // source: Excel GEN-14 (nothing to discard before a change)

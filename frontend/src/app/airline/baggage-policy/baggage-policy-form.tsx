@@ -177,7 +177,7 @@ export function BaggagePolicyForm({
           />
         </FormField>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={submitting} disabled={!dirty}>
+          <Button type="submit" loading={submitting}>
             Save baggage policy
           </Button>
           <Button type="button" variant="ghost" onClick={discard} disabled={!dirty || submitting}>

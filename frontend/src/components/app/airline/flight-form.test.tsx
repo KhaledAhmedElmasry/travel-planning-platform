@@ -407,15 +407,17 @@ describe("edit (FLT-05)", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  // source: user decision 29 Nov "after save the dirty state stays right with router.refresh"
-  test("after saving there is nothing left to save", async () => {
+  // source: user decision 29 Nov "after save the dirty state stays right with router.refresh"; Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)
+  // REPLACED: Save stays enabled after a save; nothing is left to discard.
+  test("after saving there is nothing left to discard and Save stays enabled", async () => {
     fetchMock.mockResolvedValue(json(200, { ...FLIGHT, departureLocal: "2027-03-01T15:00" }));
     renderEdit();
     setTime(0, "15:00");
     fireEvent.click(saveButton());
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(saveButton().getAttribute("aria-busy")).toBeNull());
-    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Discard changes" }).hasAttribute("disabled")).toBe(true);
   });
 
   // source: openapi PATCH "Send only the fields to change": the second save does not repeat the first
@@ -433,12 +435,18 @@ describe("edit (FLT-05)", () => {
     expect(sent(1)).toEqual({ arrivalLocal: "2027-03-01T21:00" });
   });
 
-  // source: openapi PATCH (an empty change is refused by the backend: "Send at least one field to change")
-  test("an unchanged form cannot be saved", () => {
+  // source: Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17); openapi PATCH /api/flights/{id} (an empty change is refused: "Send at least one field to
+  // change ..."): Save gives feedback instead of doing nothing
+  // REPLACED: an unchanged form used to have a disabled Save and send nothing.
+  test("saving an unchanged form shows the backend's answer", async () => {
+    const message = "Send at least one field to change (departureAirport, arrivalAirport, departureLocal or arrivalLocal).";
+    fetchMock.mockResolvedValue(apiError(400, message));
     renderEdit();
-    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().disabled).toBe(false);
     submitForm();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual({});
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
   });
 
   // source: Excel GEN-16; same guard as create
@@ -535,7 +543,8 @@ describe("edit (FLT-05)", () => {
     expect(screen.getByRole("combobox", { name: TO }).textContent).toContain("DXB");
     expect(times()).toEqual(["14:30", "20:05"]);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(saveButton().disabled).toBe(true);
+    // REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): Save stays enabled; nothing is left to discard.
+    expect(saveButton().disabled).toBe(false);
     expect(discardButton().disabled).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });

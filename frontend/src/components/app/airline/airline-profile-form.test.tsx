@@ -174,19 +174,25 @@ test("all three changes go in one request", async () => {
   ]);
 });
 
-// source: airlines.service.ts update() refuses a request without any change (400)
-test("with nothing changed there is nothing to save or discard", () => {
+// source: Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17); Excel GEN-14 (nothing to discard)
+// REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): Save is no longer disabled on an unchanged form.
+test("with nothing changed Save is enabled and there is nothing to discard", () => {
   renderForm();
-  expect(saveButton().disabled).toBe(true);
+  expect(saveButton().disabled).toBe(false);
   expect(discardButton().disabled).toBe(true);
 });
 
-// source: airlines.service.ts update() refuses a request without any change; update-airline.dto.ts trims and upper-cases
-test("spaces and letter case alone are not a change", () => {
+// source: Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17); update-airline.dto.ts trims and upper-cases, so spaces and letter case are not a change and no
+// field is sent (the backend then answers 400 "Send at least one field to change", shown like every backend error)
+// REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): Save is no longer disabled on an unchanged form.
+test("spaces and letter case alone are not a change: Save sends no field", async () => {
+  fetchMock.mockResolvedValue(json(400, { statusCode: 400, error: "BAD_REQUEST", message: "Send at least one field to change (name, code or logo)." }));
   renderForm();
   type(nameInput(), " EgyptAir ");
   type(codeInput(), "ms");
-  expect(saveButton().disabled).toBe(true);
+  expect(saveButton().disabled).toBe(false);
+  fireEvent.click(saveButton());
+  expect(await sent()).toEqual([]);
 });
 
 // source: Excel GEN-16 success feedback
@@ -201,7 +207,9 @@ test("after saving the form shows the saved profile with a success message and r
   expect(nameInput().value).toBe("Egypt Air");
   expect(codeInput().value).toBe("EA");
   expect(images()).toEqual(["/uploads/airlines/new.png"]);
-  expect(saveButton().disabled).toBe(true);
+  // REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): Save stays enabled after a save; nothing is left to discard.
+  expect(saveButton().disabled).toBe(false);
+  expect(discardButton().disabled).toBe(true);
 });
 
 // source: openapi PATCH "Send only the fields to change" - the second save compares with the first save's result
@@ -371,7 +379,9 @@ test("discarding restores the saved profile and removes the chosen logo and the 
   expect(codeInput().value).toBe("MS");
   expect(images()).toEqual(["/uploads/airlines/old.png"]);
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(saveButton().disabled).toBe(true);
+  // REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): Save stays enabled; nothing is left to discard.
+  expect(saveButton().disabled).toBe(false);
+  expect(discardButton().disabled).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -396,7 +406,8 @@ test.each([
   await choose(file);
   expect(screen.getByRole("alert").textContent).toBe(message);
   expect(images()).toEqual(["/uploads/airlines/old.png"]);
-  expect(saveButton().disabled).toBe(true);
+  // REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): "not a change" = nothing to discard (Save is always enabled).
+  expect(discardButton().disabled).toBe(true);
 });
 
 // source: Excel GEN-08 - exactly 5 MB is allowed
@@ -434,7 +445,8 @@ test("removing the chosen logo takes the change back", async () => {
   await choose(png());
   fireEvent.click(screen.getByRole("button", { name: "Remove logo" }));
   expect(images()).toEqual(["/uploads/airlines/old.png"]);
-  expect(saveButton().disabled).toBe(true);
+  // REPLACED (Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)): "not a change" = nothing to discard (Save is always enabled).
+  expect(discardButton().disabled).toBe(true);
 });
 
 // source: MDN URL.createObjectURL "each must be released"; a shown preview must stay valid (also in StrictMode)

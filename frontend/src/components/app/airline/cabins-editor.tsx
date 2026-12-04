@@ -199,8 +199,8 @@ export function CabinsEditor({
       return;
     }
 
+    // Sent even when empty: Save is always enabled and the backend answers what to change (Khaled decision 2026-12-04).
     const body = changedFields(cabin, draft);
-    if (Object.keys(body).length === 0) return;
 
     markBusy(key, true);
     setRowErrors((current) => ({ ...current, [key]: {} }));
@@ -329,7 +329,7 @@ export function CabinsEditor({
                       <Button type="button" variant="ghost" onClick={() => discardDraft(cabin)} disabled={isBusy || !changed}>
                         Discard changes
                       </Button>
-                      <Button type="submit" loading={isBusy} disabled={isBusy || !changed}>
+                      <Button type="submit" loading={isBusy} disabled={isBusy}>
                         Save cabin changes
                       </Button>
                     </div>

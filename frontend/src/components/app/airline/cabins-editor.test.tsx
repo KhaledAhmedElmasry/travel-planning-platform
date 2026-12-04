@@ -276,12 +276,19 @@ describe("edit a cabin (FLT-05)", () => {
     await waitFor(() => expect(messagesOf(rowField(/^total seats/i))).toContain(message));
   });
 
-  // source: openapi UpdateCabinRequest "Send only the fields to change" (an empty change sends nothing); Excel GEN-15
-  test("an unchanged cabin cannot be saved", () => {
+  // source: Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17); openapi PATCH /api/flights/{id}/cabins/{cabinId} (an empty change is refused: "Send at
+  // least one field to change ..."): Save gives feedback instead of doing nothing
+  // REPLACED: an unchanged cabin used to have a disabled Save.
+  test("saving an unchanged cabin shows the backend's answer in the cabin", async () => {
+    const message = "Send at least one field to change (seats, price, freeBags or maxBagWeightKg).";
+    fetchMock.mockResolvedValue(apiError(400, message));
     renderEditor();
-    expect(rowSave().disabled).toBe(true);
     type(rowField(/^price/i), "250");
-    expect(rowSave().disabled).toBe(true);
+    expect(rowSave().disabled).toBe(false);
+    fireEvent.click(rowSave());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual({});
+    expect((await row().findByRole("alert")).textContent).toContain(message);
   });
 
   // source: Excel GEN-02 + GEN-16 (recovery): the summary link takes the moderator to the wrong field of this cabin
@@ -348,7 +355,8 @@ describe("discard the changes of a cabin (FLT-05)", () => {
     expect(rowField(/^maximum weight per bag/i).value).toBe("23");
     expect(row().queryByRole("alert")).toBeNull();
     expect(rowField(/^total seats/i).getAttribute("aria-invalid")).toBeNull();
-    expect(rowSave().disabled).toBe(true);
+    // REPLACED (Khaled decision 2026-12-04, best practice: always-enabled submit): Save stays enabled.
+    expect(rowSave().disabled).toBe(false);
     expect(rowDiscard().disabled).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
