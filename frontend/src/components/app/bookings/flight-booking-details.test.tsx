@@ -103,6 +103,24 @@ test("shows the refund status and amount", () => {
   expect(refund.textContent).toContain("50%");
 });
 
+// source: Excel PAY-03 - "show its status (Pending, Refunded, Failed) on the booking details": the Pending status
+test("shows the refund status Refund pending while Stripe has not finished the refund", () => {
+  render(
+    <FlightBookingDetails
+      booking={{
+        ...booking,
+        status: "cancelled",
+        refund: { id: "r1", amount: 19000, currency: "USD", refundPercentage: 50, status: "pending" },
+      }}
+      now={NOW}
+    />,
+  );
+  const refund = screen.getByRole("region", { name: "Refund status" });
+  expect(refund.textContent).toContain("Refund pending");
+  expect(refund.textContent).not.toContain("Refunded");
+  expect(refund.textContent).toContain("$190.00");
+});
+
 // source: Excel Bonus FLT-27 "receiving a refund of a lower fare" + Excel PAY-03 "show its status (Pending, Refunded,
 // Failed) on the booking details"; Q30 answer (track + show FLT-27 refunds). Labels per kind: not in source (Q0).
 test("shows each refund of a flight change with its amount and status", () => {
