@@ -8,10 +8,13 @@
 // One flight of GET /api/flights/search, with a "View details" link to P-13 /flights/{id} (FLT-17). Team leader (23 Nov): one row per matching cabin with its
 // own Select button; each row shows the total for the searched passengers (infants 10%, FLT-12)
 // and the fare per person. Times are shown in each airport's own time zone (GEN-06).
+// `current`: the booking's own flight in the change-flight list (P-21, FLT-27): labelled "Current flight",
+// no Select buttons (Khaled decision 2026-12-04, so the pager count matches the cards).
 import Link from "next/link";
 import { ArrowRightIcon } from "lucide-react";
 import { LocalTime } from "@/components/app/local-time";
 import { Price } from "@/components/app/price";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDuration } from "@/lib/format";
 import type { Airport, CabinClass } from "./flight-search-form";
@@ -51,16 +54,21 @@ type Props = {
   selectedCabin?: CabinClass;
   /** Where "View details" goes; P-12 adds its search for the back link (GEN-14). Default /flights/{id}. */
   detailsHref?: string;
+  /** The booking's own flight (change flight, P-21): shown for comparison, cannot be selected. */
+  current?: boolean;
 };
 
-export function FlightResultCard({ flight, onSelect, selectedCabin, detailsHref }: Props) {
+export function FlightResultCard({ flight, onSelect, selectedCabin, detailsHref, current = false }: Props) {
   const titleId = `flight-${flight.id}-title`;
   return (
     <article aria-labelledby={titleId} className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={titleId} className="font-semibold">
-          {flight.airline.name} · {flight.flightNumber}
-        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 id={titleId} className="font-semibold">
+            {flight.airline.name} · {flight.flightNumber}
+          </h3>
+          {current && <Badge variant="secondary">Current flight</Badge>}
+        </div>
         <div className="flex items-center gap-4">
           <span className="text-sm text-muted-foreground">{formatDuration(flight.durationMinutes)}</span>
           {/* FLT-17: team leader (26 Nov), every result links to P-13 */}
@@ -107,14 +115,16 @@ export function FlightResultCard({ flight, onSelect, selectedCabin, detailsHref 
                     <Price cents={cabin.price} currency={cabin.currency} size="sm" hideCode /> per person
                   </span>
                 </div>
-                <Button
-                  variant={selected ? "default" : "secondary"}
-                  aria-pressed={selected}
-                  onClick={() => onSelect(flight, cabin.cabinClass)}
-                >
-                  {selected ? "Selected" : "Select"}
-                  <span className="sr-only"> {CABIN_LABEL[cabin.cabinClass]}</span>
-                </Button>
+                {!current && (
+                  <Button
+                    variant={selected ? "default" : "secondary"}
+                    aria-pressed={selected}
+                    onClick={() => onSelect(flight, cabin.cabinClass)}
+                  >
+                    {selected ? "Selected" : "Select"}
+                    <span className="sr-only"> {CABIN_LABEL[cabin.cabinClass]}</span>
+                  </Button>
+                )}
               </div>
             </li>
           );
