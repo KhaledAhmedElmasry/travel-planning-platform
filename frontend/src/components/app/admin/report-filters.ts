@@ -1,5 +1,8 @@
 // Report filters of P-52 (GEN-10), shared by the server page and the client ReportsList
 // (a plain module: the server page cannot call a function exported from a "use client" file).
+/** Labels of the openapi ContentType values, as shown in the P-52 filter and table (GEN-17). */
+export const CONTENT_TYPE_LABELS: Record<string, string> = { post: "Post", comment: "Comment", review: "Review", itinerary: "Itinerary" };
+
 /** The URL filters of P-52 (openapi GET /api/admin/reports: status, contentType, page). */
 export type ReportFilters = {
   page: number;
