@@ -45,11 +45,12 @@ function conflict(status: 404 | 409, message: string, error = status === 404 ? "
 
 // ---------- List (GEN-10, GEN-05) ----------
 
-// source: Excel GEN-10 "view the list of open reports"; openapi ReportItem (contentType, contentPreview, reason, reporter name and email)
+// source: Excel GEN-10 "view the list of open reports"; openapi ReportItem (contentType, contentPreview, reason, reporter name and email);
+// label "Post" (capitalised): Excel GEN-17 consistency + Q0 ANSWER (replaced: was the raw value "post", F-fe-admin-2)
 test("each report row shows its content type, preview, reason and reporter", () => {
   show();
   const row = rowOf("A short preview of the reported content");
-  expect(within(row).getByText("post")).toBeTruthy();
+  expect(within(row).getByText("Post")).toBeTruthy();
   expect(within(row).getByText("Inappropriate or abusive content")).toBeTruthy();
   expect(within(row).getByText("Mona Adel")).toBeTruthy();
   expect(within(row).getByText("mona@example.com")).toBeTruthy();
@@ -100,13 +101,57 @@ test("Dismiss sends PATCH /api/admin/reports/{id} with action dismiss and reload
   expect(toast.success).toHaveBeenCalledTimes(1);
 });
 
-// source: Excel GEN-10 "hiding the content"; openapi ResolveReportRequest action enum "hide"
-test("Hide content sends PATCH /api/admin/reports/{id} with action hide and reloads the list", async () => {
+function hideDialogButton(dialog: HTMLElement, name: string) {
+  return within(dialog).getAllByRole("button").find((b) => b.textContent === name)!;
+}
+
+// source: Excel GEN-10 "hiding the content"; openapi ResolveReportRequest action enum "hide"; Excel GEN-17 + Q0 ANSWER
+// (consistent): Hide content from a report opens the same dialog as the direct hide (AdminContentActions: title,
+// "Only its author and admins will see it.", optional reason up to 500). REPLACED (F-fe-admin-6): the old test
+// pinned a one-click hide without the dialog.
+test("Hide content asks first with an optional reason, then sends action hide and reloads the list", async () => {
   apiFetch.mockResolvedValue({ ...REPORT, status: "content_hidden" });
   show();
   fireEvent.click(within(rowOf(REPORT.contentPreview)).getByRole("button", { name: "Hide content" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("heading", { name: "Hide this post?" })).toBeTruthy();
+  expect(dialog.textContent).toContain("Only its author and admins will see it.");
+  expect((within(dialog).getByRole("textbox", { name: /Reason/ }) as HTMLTextAreaElement).maxLength).toBe(500);
+  expect(apiFetch).not.toHaveBeenCalled();
+
+  fireEvent.click(hideDialogButton(dialog, "Hide post"));
   await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
   expect(apiFetch.mock.calls).toEqual([[PATH, { method: "PATCH", json: { action: "hide" } }]]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+// source: openapi ResolveReportRequest note (optional, max 500, resolve-report.dto.ts); the reason typed in the
+// hide dialog is the report's note (sent to the author in the hide notification); trimmed as on the direct hide (Q0)
+test("a reason typed in the hide dialog is sent trimmed as the note", async () => {
+  apiFetch.mockResolvedValue({ ...REPORT, status: "content_hidden" });
+  show();
+  fireEvent.click(within(rowOf("Spam link")).getByRole("button", { name: "Hide content" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("heading", { name: "Hide this comment?" })).toBeTruthy();
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "  Spam links  " } });
+  fireEvent.click(hideDialogButton(dialog, "Hide comment"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
+  expect(apiFetch.mock.calls[0]).toEqual([`/api/admin/reports/${COMMENT_REPORT.id}`, { method: "PATCH", json: { action: "hide", note: "Spam links" } }]);
+});
+
+// source: Excel GEN-16 (error feedback) + Q0 ANSWER (consistent with the direct hide and the delete confirmation):
+// a refused hide keeps the dialog open with the typed reason to retry or go back
+test("a 400 on hide shows the backend message and keeps the hide dialog open", async () => {
+  apiFetch.mockRejectedValue(new ApiError(400, { statusCode: 400, error: "BAD_REQUEST", message: "note must not exceed 500 characters" }));
+  show();
+  fireEvent.click(within(rowOf(REPORT.contentPreview)).getByRole("button", { name: "Hide content" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "Off topic" } });
+  fireEvent.click(hideDialogButton(dialog, "Hide post"));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("note must not exceed 500 characters"));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect((within(screen.getByRole("dialog")).getByRole("textbox", { name: /Reason/ }) as HTMLTextAreaElement).value).toBe("Off topic");
+  expect(router.refresh).not.toHaveBeenCalled();
 });
 
 // source: Excel GEN-03 "ask for confirmation before destructive actions (delete, cancel)"
@@ -154,12 +199,15 @@ test("a 409 on Dismiss shows the backend message and reloads the list", async ()
 });
 
 // source: openapi PATCH /api/admin/reports/{id} 404 example "Report not found."; Excel GEN-16
-test("a 404 on Hide content shows the backend message and reloads the list", async () => {
+// REPLACED (F-fe-admin-6): the hide is now confirmed in the hide dialog, which closes on a stale report
+test("a 404 on Hide content shows the backend message, reloads the list and closes the hide dialog", async () => {
   apiFetch.mockRejectedValue(conflict(404, "Report not found."));
   show();
   fireEvent.click(within(rowOf(REPORT.contentPreview)).getByRole("button", { name: "Hide content" }));
+  fireEvent.click(hideDialogButton(await screen.findByRole("dialog"), "Hide post"));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Report not found."));
   expect(router.refresh).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
 // source: openapi 409 example "The report is already resolved."; Excel GEN-16 (the stale delete
@@ -246,10 +294,11 @@ test("a resolved report has no Dismiss, Hide content or Delete content buttons",
 });
 
 // source: openapi ReportItem.status (ReportStatus: the resolution of the report); Khaled decision 1 Dec 2026
-// ("if the contract has a resolution field, show it")
+// ("if the contract has a resolution field, show it"); shown as a capitalised status badge like the other admin
+// statuses: Excel GEN-17 consistency + Q0 ANSWER (replaced: was the raw text "content hidden", F-fe-admin-2)
 test("a resolved report shows its resolution", () => {
   show({ ...ONE_PAGE, items: [{ ...REPORT, status: "content_hidden" }], total: 1 });
-  expect(within(rowOf(REPORT.contentPreview)).getByText("content hidden")).toBeTruthy();
+  expect(within(rowOf(REPORT.contentPreview)).getByText("Content hidden")).toBeTruthy();
 });
 
 // source: Khaled decision 1 Dec 2026 (empty-state text "No open reports" accepted for open reports)

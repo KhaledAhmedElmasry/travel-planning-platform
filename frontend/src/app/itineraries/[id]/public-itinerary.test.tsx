@@ -162,3 +162,47 @@ test("shows 10 activities of a day per page and the next page shows the rest", (
   fireEvent.click(day.getByRole("link", { name: "2" }));
   expect(shown()).toEqual(["Activity 11"]);
 });
+
+// Budget entries and transport costs of one day: one list on P-28, entries first, then transport costs.
+// Paging that list as one list is not in source (Q0); the pager stays outside the list.
+const entries = (count: number) => Array.from({ length: count }, (_, i) => ({
+  id: `b${i + 1}`, dayId: "d1", category: "food" as const, amount: 1, currency: "EGP", description: `Entry ${i + 1}`,
+}));
+const transports = (count: number) => Array.from({ length: count }, (_, i) => ({
+  id: `t${i + 1}`, dayId: "d1", mode: "train", fromCityId: `from${i + 1}`, toCityId: "luxor", amount: 1, currency: "EGP",
+}));
+const costRows = (day: ReturnType<typeof within>) => within(day.getAllByRole("list")[0]).getAllByRole("listitem").map(text);
+
+// source: Excel GEN-05 "paginate every list longer than 10 rows (page size 10)"; Q28 answer. Budget entries of one day.
+test("shows 10 budget entries of a day per page and the next page shows the rest", () => {
+  render(<PublicItineraryView itinerary={{ ...itinerary, days: [{ ...itinerary.days[0], activities: [], budgets: entries(11) }], transportCosts: [] }} />);
+
+  const day = within(screen.getByRole("region", { name: "Day 1" }));
+  expect(costRows(day)).toEqual(Array.from({ length: 10 }, (_, i) => `Food · Entry ${i + 1}EGP 1.00`));
+  expect(day.getByText("Showing 1–10 of 11")).toBeTruthy();
+  fireEvent.click(day.getByRole("link", { name: "2" }));
+  expect(costRows(day)).toEqual(["Food · Entry 11EGP 1.00"]);
+});
+
+// source: Excel GEN-05 "paginate every list longer than 10 rows (page size 10)"; Q28 answer. 9 entries + 2 transport costs = 11 rows.
+test("budget entries and transport costs of a day are paged together, 10 rows per page", () => {
+  render(<PublicItineraryView itinerary={{ ...itinerary, days: [{ ...itinerary.days[0], activities: [], budgets: entries(9) }], transportCosts: transports(2) }} />);
+
+  const day = within(screen.getByRole("region", { name: "Day 1" }));
+  expect(costRows(day)).toEqual([
+    ...Array.from({ length: 9 }, (_, i) => `Food · Entry ${i + 1}EGP 1.00`),
+    "Train · from1 → luxorEGP 1.00",
+  ]);
+  expect(day.getByText("Showing 1–10 of 11")).toBeTruthy();
+  fireEvent.click(day.getByRole("link", { name: "2" }));
+  expect(costRows(day)).toEqual(["Train · from2 → luxorEGP 1.00"]);
+});
+
+// source: Excel GEN-05 "longer than 10 rows" -> exactly 10 rows stay on one page, no pager.
+test("a day with exactly 10 budget and transport rows shows them all without a pager", () => {
+  render(<PublicItineraryView itinerary={{ ...itinerary, days: [{ ...itinerary.days[0], activities: [], budgets: entries(5) }], transportCosts: transports(5) }} />);
+
+  const day = within(screen.getByRole("region", { name: "Day 1" }));
+  expect(costRows(day)).toHaveLength(10);
+  expect(day.queryByRole("navigation")).toBeNull();
+});

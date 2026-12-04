@@ -17,6 +17,7 @@ import { PaginationBar } from "@/components/app/pagination-bar";
 import type { City, Country } from "@/components/app/search/hotel-search-form";
 import { Price } from "@/components/app/price";
 import { StatCard } from "@/components/app/stat-card";
+import { statusLabel } from "@/components/app/status-badge";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ export const metadata: Metadata = { title: "Analytics", robots: { index: false }
 const providerTypes = ["hotel", "airline"] as const;
 const statuses = ["pending_payment", "confirmed", "completed", "expired", "cancelled"] as const;
 type ProviderType = typeof providerTypes[number];
+const providerTypeLabels: Record<ProviderType, string> = { hotel: "Hotel", airline: "Airline" };
 type BookingStatus = typeof statuses[number];
 type SearchParams = {
   type?: string | string[];
@@ -199,7 +201,7 @@ async function Content({ filters, reversed }: { filters: Filters; reversed: bool
         empty={<EmptyState title={filtered ? "No providers match these filters" : "No provider analytics yet"} />}
         columns={[
           { header: "Provider", cell: (item) => item.providerName },
-          { header: "Type", cell: (item) => item.providerType, hideOnMobile: true },
+          { header: "Type", cell: (item) => providerTypeLabels[item.providerType as ProviderType] ?? item.providerType, hideOnMobile: true },
           { header: "Bookings", cell: (item) => item.totalBookings, align: "end" },
           { header: "Confirmed", cell: (item) => item.confirmedBookings, align: "end", hideOnMobile: true },
           { header: "Completed", cell: (item) => item.completedBookings, align: "end", hideOnMobile: true },
@@ -239,7 +241,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               <SelectTrigger aria-label="Type"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All</SelectItem>
-                {providerTypes.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+                {providerTypes.map((type) => <SelectItem key={type} value={type}>{providerTypeLabels[type]}</SelectItem>)}
               </SelectContent>
             </Select>
           </FormField>
@@ -257,7 +259,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All</SelectItem>
-                {statuses.map((status) => <SelectItem key={status} value={status}>{status.replaceAll("_", " ")}</SelectItem>)}
+                {statuses.map((status) => <SelectItem key={status} value={status}>{statusLabel("booking", status)}</SelectItem>)}
               </SelectContent>
             </Select>
           </FormField>

@@ -12,12 +12,14 @@ import Link from "next/link";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
 import { PaginationBar } from "@/components/app/pagination-bar";
+import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactivated";
 import type { HotelRoom } from "@/components/app/hotel-dashboard/room-form";
 import { RoomsManager } from "@/components/app/hotel-dashboard/rooms-manager";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { backendJson } from "@/lib/server/backend";
+import { hotelIsActive } from "@/lib/server/hotel-status";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Rooms", robots: { index: false } };
@@ -25,7 +27,11 @@ export const metadata: Metadata = { title: "Rooms", robots: { index: false } };
 type RoomPage = { items: HotelRoom[]; page: number; pageSize: number; total: number; totalPages: number };
 
 async function RoomsData({ hotelId, page }: { hotelId: string; page: number }) {
-  const data = await backendJson<RoomPage>(`/api/hotels/${encodeURIComponent(hotelId)}/rooms?page=${page}`);
+  const [active, data] = await Promise.all([
+    hotelIsActive(hotelId),
+    backendJson<RoomPage>(`/api/hotels/${encodeURIComponent(hotelId)}/rooms?page=${page}`),
+  ]);
+  if (!active) return <HotelDeactivated />;
   if (!data) throw new Error("Could not load the rooms of your hotel");
 
   if (data.total > 0 && data.items.length === 0) {

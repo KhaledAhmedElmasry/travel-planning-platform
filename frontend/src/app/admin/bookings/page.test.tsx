@@ -141,3 +141,23 @@ test("with 11 bookings there is a link to the next page", async () => {
   expect(href.pathname).toBe("/admin/bookings");
   expect(href.searchParams.get("page")).toBe("2");
 });
+
+// source: Excel GEN-16 "provide understandable error messages", GEN-02 field-level messages, GEN-17 consistency + Q0 ANSWER
+// (free choice, consistent): From after To is shown as on Analytics and the Audit log: the error under "To" plus one
+// alert with the same message, and nothing is loaded (message text not in source, Q0)
+test("a from date after the to date shows the To field error and the same alert, and loads nothing", async () => {
+  await renderPage({ from: "2027-03-31", to: "2027-03-01" }, { items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  expect(backendJson).not.toHaveBeenCalled();
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByLabelText("To").getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByRole("alert").textContent).toBe("From date must not be after to date");
+  expect(screen.queryByRole("heading", { name: "From date must not be after to date" })).toBeNull();
+});
+
+// source: Excel GEN-17 "Menus, buttons, forms, tables ... visually consistent" + Q0 ANSWER (consistent): the status
+// options read like the booking status badges ("Pending payment"), not the raw value "pending payment"
+test("the chosen status filter shows its capitalised label", async () => {
+  await renderPage({ status: "pending_payment" }, { items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByRole("combobox", { name: "Status" }).textContent).toBe("Pending payment");
+});

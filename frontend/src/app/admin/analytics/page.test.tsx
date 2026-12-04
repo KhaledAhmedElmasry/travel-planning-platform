@@ -347,3 +347,25 @@ test("All providers is selected by default and sends no providerId to the backen
   await renderPage({ providerId: (form.querySelector("select[name=providerId]") as HTMLSelectElement).value });
   expect(backendUrl().searchParams.has("providerId")).toBe(false);
 });
+
+// source: Excel GEN-16 "provide understandable error messages", GEN-17 consistency + Q0 ANSWER (free choice, consistent):
+// the same From-after-To message as on All bookings and the Audit log, under "To" and as the alert
+test("a from date after the to date shows the shared message under To and as the alert", async () => {
+  respond(200, dashboard([EGYPTAIR]));
+  await renderPage({ from: "2026-12-31", to: "2026-01-01" });
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByText("From date must not be after to date")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("From date must not be after to date");
+});
+
+// source: Excel GEN-17 "Menus, buttons, forms, tables ... visually consistent" + Q0 ANSWER (consistent): provider types
+// and booking statuses read as on the other admin pages ("Hotel", "Airline", "Pending payment"), not raw values
+test("the Type and Status filters and the provider type column show capitalised labels", async () => {
+  respond(200, dashboard([EGYPTAIR]));
+  await renderPage({ type: "hotel", status: "pending_payment" });
+  const form = document.querySelector("form") as HTMLFormElement;
+  expect(within(form).getByRole("combobox", { name: "Type" }).textContent).toBe("Hotel");
+  expect(within(form).getByRole("combobox", { name: "Status" }).textContent).toBe("Pending payment");
+  const table = screen.getByRole("table", { name: "Analytics by provider" });
+  expect(within(within(table).getByText("EgyptAir").closest("tr") as HTMLElement).getByText("Airline")).toBeTruthy();
+});
