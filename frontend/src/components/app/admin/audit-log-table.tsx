@@ -107,6 +107,7 @@ export function AuditLogTable({ filters, auditLogs, rangeError }: AuditLogTableP
           <Button asChild type="button" variant="outline" className="flex-1"><Link href="/admin/audit-log">Clear filters</Link></Button>
         </div>
       </form>
+      {rangeError && <p role="alert" className="text-sm text-error">{rangeError}</p>}
       {auditLogs && (
         <>
           <DataTable

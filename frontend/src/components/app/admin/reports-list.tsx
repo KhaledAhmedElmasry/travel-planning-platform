@@ -14,10 +14,12 @@ import { DataTable } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
 import { PaginationBar } from "@/components/app/pagination-bar";
+import { HideContentDialog } from "@/components/app/shared/admin-content-actions";
+import { StatusBadge, type StatusOf } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { reportsHref, type ReportFilters } from "./report-filters";
+import { CONTENT_TYPE_LABELS, reportsHref, type ReportFilters } from "./report-filters";
 
 type ContentType = "post" | "comment" | "review" | "itinerary";
 type Report = {
@@ -86,10 +88,11 @@ export function ReportsList({ reports, errorMessage, filters = OPEN_REPORTS }: R
     }
   }, [reports, router, filters]);
 
-  async function resolveReport(report: Report, action: ResolveAction, keepDialogOpen = false): Promise<void> {
+  async function resolveReport(report: Report, action: ResolveAction, keepDialogOpen = false, note = ""): Promise<void> {
     setBusy({ reportId: report.id, action });
     try {
-      await apiFetch(`/api/admin/reports/${report.id}`, { method: "PATCH", json: { action } });
+      // note: the optional hide reason (ResolveReportRequest.note), sent only when typed
+      await apiFetch(`/api/admin/reports/${report.id}`, { method: "PATCH", json: note ? { action, note } : { action } });
       toast.success(successMessage(action));
       router.refresh();
     } catch (error) {
@@ -127,7 +130,7 @@ export function ReportsList({ reports, errorMessage, filters = OPEN_REPORTS }: R
         rows={reports.items}
         rowKey={(report) => report.id}
         columns={[
-          { header: "Content type", cell: (report) => report.contentType },
+          { header: "Content type", cell: (report) => CONTENT_TYPE_LABELS[report.contentType] ?? report.contentType },
           {
             header: "Content preview",
             cell: (report) => {
@@ -157,7 +160,7 @@ export function ReportsList({ reports, errorMessage, filters = OPEN_REPORTS }: R
             ),
           },
           { header: "Date", cell: reportDate },
-          { header: "Status", cell: (report) => report.status?.replaceAll("_", " ") ?? "—" },
+          { header: "Status", cell: (report) => (report.status ? <StatusBadge kind="report" status={report.status as StatusOf<"report">} /> : "—") },
           {
             header: "Actions",
             cell: (report) =>
@@ -176,17 +179,15 @@ export function ReportsList({ reports, errorMessage, filters = OPEN_REPORTS }: R
                   >
                     Dismiss
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled}
-                    loading={spinning(report, "hide")}
-                    aria-describedby={previewId(report)}
-                    onClick={() => void resolveReport(report, "hide")}
-                  >
-                    Hide content
-                  </Button>
+                  <HideContentDialog
+                    type={report.contentType}
+                    trigger={
+                      <Button type="button" size="sm" variant="outline" disabled={disabled} aria-describedby={previewId(report)}>
+                        Hide content
+                      </Button>
+                    }
+                    onHide={(reason) => resolveReport(report, "hide", true, reason)}
+                  />
                   <ConfirmDialog
                     trigger={
                       <Button
