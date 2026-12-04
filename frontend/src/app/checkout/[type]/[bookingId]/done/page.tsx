@@ -14,7 +14,7 @@ import {
   type ConfirmedHotelBooking,
 } from "@/components/app/checkout/confirmation-panel";
 import { AppShell } from "@/components/layout/app-shell";
-import { backendJson } from "@/lib/server/backend";
+import { getBooking } from "@/lib/server/booking";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Booking confirmed", robots: { index: false } };
@@ -23,9 +23,7 @@ export default async function Page({ params }: { params: Promise<{ type: string;
   const { type, bookingId } = await params;
   if (type !== "flight" && type !== "hotel") notFound();
   const user = await requireUser(["user"]);
-  const booking = await backendJson<ConfirmedFlightBooking | ConfirmedHotelBooking>(
-    `/api/${type}-bookings/${encodeURIComponent(bookingId)}`,
-  );
+  const booking = await getBooking<ConfirmedFlightBooking | ConfirmedHotelBooking>(type, bookingId);
   if (!booking) notFound();
   if (booking.status !== "confirmed") redirect(`/checkout/${type}/${bookingId}`);
 

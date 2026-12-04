@@ -59,6 +59,7 @@ test("an unknown flight id answers 404 with the not-found page", async ({ page }
 
 // source: Excel ACC-11 - unknown resources are rejected with 404; Khaled decision 1 Dec 2026 (P-13: FLT-17): a malformed
 // id (the backend answers 400 for the id path param) shows the not-found page with a real HTTP 404
+// The backend's 400 for a malformed id: not in source (Q0), the same on every id route (openapi Id parameter).
 test("a malformed flight id answers 404 with the not-found page", async ({ page }) => {
   expect((await page.request.get("/api/flights/not-a-flight")).status()).toBe(400);
   const response = await page.goto("/flights/not-a-flight");

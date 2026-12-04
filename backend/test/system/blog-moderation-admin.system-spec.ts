@@ -1766,6 +1766,68 @@ describe('Blog, moderation and administration', () => {
         path: '/api/no-such-route',
       });
     });
+
+    // source: section 6.7 line 241 "server-side validation and consistent error responses"
+    // (R-6.7-1, GEN-13, GEN-02). The status and message for a malformed id: not in source (Q0),
+    // the same 400 that GET /api/flights/not-an-id gives above (ParseObjectIdPipe on every id).
+    it.each([
+      ['user', 'get', '/api/flight-bookings/not-an-id', undefined],
+      [
+        'user',
+        'patch',
+        '/api/flight-bookings/not-an-id/change-flight',
+        { segment: 'outbound', newFlightId: '665f1c2a9b1e8a00123400ff' },
+      ],
+      [
+        'user',
+        'patch',
+        '/api/flight-bookings/not-an-id/seat',
+        { passengerIndex: 0, seatNumber: '1A' },
+      ],
+      ['user', 'get', '/api/flight-bookings/not-an-id/seats', undefined],
+      ['user', 'get', '/api/flight-bookings/not-an-id/e-ticket', undefined],
+      ['user', 'post', '/api/flight-bookings/not-an-id/cancel', undefined],
+      ['user', 'get', '/api/hotel-bookings/not-an-id', undefined],
+      ['user', 'post', '/api/hotel-bookings/not-an-id/cancel', undefined],
+      ['user', 'get', '/api/bookings/flight/not-an-id/policies', undefined],
+      [
+        'user',
+        'post',
+        '/api/bookings/hotel/not-an-id/accept-policies',
+        { accepted: true },
+      ],
+      ['user', 'post', '/api/payments/not-an-id/retry', {}],
+      ['user', 'get', '/api/payments/not-an-id', undefined],
+      ['user', 'get', '/api/refunds/not-an-id', undefined],
+      ['user', 'patch', '/api/itineraries/not-an-id', { title: 'Renamed' }],
+      ['user', 'delete', '/api/itineraries/not-an-id', undefined],
+      ['admin', 'patch', '/api/admin/accounts/not-an-id/suspend', {}],
+      ['admin', 'patch', '/api/admin/accounts/not-an-id/reactivate', {}],
+      [
+        'admin',
+        'patch',
+        '/api/admin/providers/airline/not-an-id/deactivate',
+        {},
+      ],
+      ['admin', 'patch', '/api/admin/providers/hotel/not-an-id/reactivate', {}],
+    ] as const)(
+      'a malformed id answers 400 like every other id route: %s %s %s',
+      async (role, method, path, body) => {
+        const client = role === 'admin' ? await t.admin() : reader.client;
+        const res =
+          method === 'get' || method === 'delete'
+            ? await client[method](path)
+            : await client[method](path, body);
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({
+          statusCode: 400,
+          error: 'BAD_REQUEST',
+          message:
+            "Invalid ObjectId: 'not-an-id' is not a valid MongoDB ObjectId",
+          path,
+        });
+      },
+    );
   });
 
   // New endpoint (MILESTONE2_FRONTEND_SPEC section 8, decided by the team leader 23 Nov): the admin's

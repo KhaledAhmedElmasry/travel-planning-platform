@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import { Types } from 'mongoose';
 import { CurrentUser, RequireVerifiedEmail } from '../common/decorators';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
 import type { AuthUser } from '../common/interfaces';
@@ -87,7 +89,11 @@ export class HotelBookingsController {
   // review of this reservation (or null), so the details page can offer edit / delete.
   @Get(':id')
   @UseGuards(JwtAuthGuard, RegisteredUserGuard)
-  async details(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async details(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseObjectIdPipe) bookingId: Types.ObjectId,
+  ) {
+    const id = String(bookingId);
     const booking = await this.hotelBookingsService.findOwned(user.id, id);
     const [payment, refund, cancellation, policies, review] = await Promise.all(
       [
@@ -119,8 +125,8 @@ export class HotelBookingsController {
   @HttpCode(HttpStatus.OK)
   cancel(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
   ): Promise<CancelledHotelBookingResponse> {
-    return this.lifecycle.cancel(user.id, id);
+    return this.lifecycle.cancel(user.id, String(id));
   }
 }
