@@ -62,7 +62,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         />
         {/* No key: router.refresh() (draft saved, image added) must keep what is typed. */}
         <PostEditor
-          post={{ id: post.id, title: post.title, body: post.body, tags: post.tags, images: post.images, status: post.status }}
+          post={{ id: post.id, title: post.title, body: post.body, tags: post.tags, images: post.images, status: post.status, itineraryId: post.itineraryId }}
           itineraries={itineraries}
         />
       </div>

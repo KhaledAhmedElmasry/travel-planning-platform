@@ -9,8 +9,8 @@
 // "Attach itinerary" (BLG-13): a select of the author's own itineraries (GET /api/itineraries, the page reads
 // them). The post editor sends the choice with PATCH /api/posts/{id}/itinerary { itineraryId } when the post is
 // saved: an id attaches it, NO_ITINERARY detaches (itineraryId: null), KEEP_ITINERARY sends nothing.
-// keepOption: GET /api/posts/{id} doesn't say which itinerary is attached, so when editing a post the default is
-// "keep the current one" instead of a guess.
+// keepOption: when editing a post whose attached itinerary (itineraryId of GET /api/posts/{id}) is not in the
+// author's list, it can't be named, so the default is "keep the current one".
 import { FormField } from "@/components/app/form-field";
 import type { ItinerarySummary } from "@/components/app/shared/itinerary-card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
