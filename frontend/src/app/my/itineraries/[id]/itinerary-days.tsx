@@ -14,8 +14,10 @@ import { PaginationBar } from "@/components/app/pagination-bar";
 import { So3adTip } from "@/components/app/so3ad";
 import { ApiError, apiFetch } from "@/lib/api";
 
-export function ItineraryDays({ id, days, groups, convertedGroups = [], cities, currencies, transport, bookings, requestedPage }: {
+export function ItineraryDays({ id, days, groups, convertedGroups = [], cities, currencies, countryNames = {}, transport, bookings, requestedPage }: {
   id: string; days: Day[]; groups: CityGroup[]; cities: Option[]; currencies: Option[];
+  /** code -> name (GET /api/countries), for the hotels found per city group (ITN-25). */
+  countryNames?: Record<string, string>;
   /** budget-summary convertedTotal.totalsByCityGroup (ITN-18, Q33); matched to a group by its first day. */
   convertedGroups?: { dayIds: string[]; totals: Record<string, number> }[];
   transport: Transport[]; bookings: LinkedBooking[]; requestedPage: number;
@@ -63,7 +65,7 @@ export function ItineraryDays({ id, days, groups, convertedGroups = [], cities, 
             <div className="grid gap-2">
               <CityGroupHeader name={cityName} group={group}
                 converted={convertedGroups.find((item) => item.dayIds[0] === group.dayIds[0])?.totals} />
-              <div><FindHotelsPanel key={`${group.startDate}-${group.endDate}`} itineraryId={id} group={group} cityName={cityName} /></div>
+              <div><FindHotelsPanel key={`${group.startDate}-${group.endDate}`} itineraryId={id} group={group} cityName={cityName} countryNames={countryNames} /></div>
             </div>
             {groupDays.map((day) => (
               <DayCard key={day.id} day={day} itineraryId={id} cities={cities} currencies={currencies}
