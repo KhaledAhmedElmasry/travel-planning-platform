@@ -1,7 +1,7 @@
 // P-39 Flight bookings: /airline/flights/[id]/bookings
 // Part: T5 Airline dashboard
-// Requirements: FLT-29; Q21/Q24 (moderator cancels a booking or edits its passenger names)
-// Endpoints: GET /api/flights/{id}/bookings; GET /api/flights/{id}/passengers/export;
+// Requirements: FLT-29; Q21/Q24 (moderator cancels a booking or edits its passenger names); ACC-15 (a deactivated airline keeps this page, with a notice)
+// Endpoints: GET /api/flights/{id}/bookings; GET /api/airlines/{id} (active check); GET /api/flights/{id}/passengers/export;
 //   POST /api/flights/{id}/bookings/{bookingId}/cancel; PATCH /api/flights/{id}/bookings/{bookingId}
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-39). Use a shell and kit components (frontend/README.md).

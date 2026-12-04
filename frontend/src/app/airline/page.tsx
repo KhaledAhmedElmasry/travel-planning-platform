@@ -1,7 +1,7 @@
 // - Airline overview: /airline
 // Part: Lead (foundation)
-// Requirements: ACC-04 (role home)
-// Endpoints: GET /api/airlines/{id}/flights
+// Requirements: ACC-04 (role home), ACC-15 (deactivated airline)
+// Endpoints: GET /api/airlines/{id}/flights; GET /api/airlines/{id} (active check)
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md section 2, Airline Moderator row. The moderator's airline is
 // `airlineId` from GET /api/auth/me (ACC-13).

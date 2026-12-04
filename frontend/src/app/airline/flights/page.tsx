@@ -1,7 +1,7 @@
 // P-36 Flights: /airline/flights
 // Part: T5 Airline dashboard
-// Requirements: FLT-30
-// Endpoints: GET /api/airlines/{id}/flights
+// Requirements: FLT-30, ACC-15 (deactivated airline)
+// Endpoints: GET /api/airlines/{id}/flights; GET /api/airlines/{id} (active check)
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-36). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";

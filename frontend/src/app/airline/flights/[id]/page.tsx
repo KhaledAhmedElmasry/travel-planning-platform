@@ -1,7 +1,7 @@
 // P-38 Manage flight: /airline/flights/[id]
 // Part: T5 Airline dashboard
-// Requirements: FLT-04, FLT-05, FLT-06, FLT-30
-// Endpoints: GET /api/flights/{id}; GET /api/airlines/{id}/flights; GET /api/airports; PATCH /api/flights/{id}; POST /api/flights/{id}/cancel; POST /api/flights/{id}/cabins; PATCH /api/flights/{id}/cabins/{cabinId}
+// Requirements: FLT-04, FLT-05, FLT-06, FLT-30, ACC-15 (deactivated airline)
+// Endpoints: GET /api/flights/{id}; GET /api/airlines/{id}/flights; GET /api/airports; PATCH /api/flights/{id}; POST /api/flights/{id}/cancel; POST /api/flights/{id}/cabins; PATCH /api/flights/{id}/cabins/{cabinId}; GET /api/airlines/{id} (active check)
 // Rendering: Dynamic SSR + Client Components. Source: .md section 9 "Admin / Moderator Dashboards"; Client Components for interactive forms and actions.
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-38). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";
