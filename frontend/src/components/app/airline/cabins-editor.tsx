@@ -176,8 +176,13 @@ export function CabinsEditor({
       setAddDraft(emptyAddDraft);
       toast.success("Cabin category added.");
     } catch (error) {
-      setAddErrors(error instanceof ApiError ? fieldErrorMap(error.body) : {});
-      setAddMessage(apiMessage(error, "We couldn't add this cabin. Check your connection and try again."));
+      // A network failure is a toast, as on every dashboard form (GEN-17); backend errors stay on the form.
+      if (!(error instanceof ApiError)) {
+        toast.error("We couldn't add this cabin. Check your connection and try again.");
+        return;
+      }
+      setAddErrors(fieldErrorMap(error.body));
+      setAddMessage(apiMessage(error, ""));
     } finally {
       markBusy("add", false);
     }
@@ -194,8 +199,8 @@ export function CabinsEditor({
       return;
     }
 
+    // Sent even when empty: Save is always enabled and the backend answers what to change (Khaled decision 2026-12-04).
     const body = changedFields(cabin, draft);
-    if (Object.keys(body).length === 0) return;
 
     markBusy(key, true);
     setRowErrors((current) => ({ ...current, [key]: {} }));
@@ -208,15 +213,17 @@ export function CabinsEditor({
       acceptFlight(response);
       toast.success("Cabin details updated.");
     } catch (error) {
-      const fields = error instanceof ApiError ? fieldErrorMap(error.body) : {};
-      if (error instanceof ApiError && error.message.startsWith("The seat count cannot be lower")) {
+      // A network failure is a toast, as on every dashboard form (GEN-17); backend errors stay on the cabin.
+      if (!(error instanceof ApiError)) {
+        toast.error("We couldn't update this cabin. Check your connection and try again.");
+        return;
+      }
+      const fields = fieldErrorMap(error.body);
+      if (error.message.startsWith("The seat count cannot be lower")) {
         fields.seats = error.message;
       }
       setRowErrors((current) => ({ ...current, [key]: fields }));
-      setRowMessages((current) => ({
-        ...current,
-        [key]: apiMessage(error, "We couldn't update this cabin. Check your connection and try again."),
-      }));
+      setRowMessages((current) => ({ ...current, [key]: apiMessage(error, "") }));
     } finally {
       markBusy(key, false);
     }
@@ -322,7 +329,7 @@ export function CabinsEditor({
                       <Button type="button" variant="ghost" onClick={() => discardDraft(cabin)} disabled={isBusy || !changed}>
                         Discard changes
                       </Button>
-                      <Button type="submit" loading={isBusy} disabled={isBusy || !changed}>
+                      <Button type="submit" loading={isBusy} disabled={isBusy}>
                         Save cabin changes
                       </Button>
                     </div>

@@ -106,7 +106,8 @@ export function BaggagePolicyForm({
       if (error instanceof ApiError) {
         setErrors({ message: error.message, fields: fieldErrorMap(error.body) });
       } else {
-        setErrors({ message: "We couldn't save your baggage policy. Try again.", fields: {} });
+        // A network failure is a toast, as on every dashboard form (GEN-17).
+        toast.error("We couldn't save the baggage policy. Check your connection and try again.");
       }
     } finally {
       submittingRef.current = false;

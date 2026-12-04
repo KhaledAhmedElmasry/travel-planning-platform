@@ -1008,7 +1008,7 @@ describe('Airlines, airports and flights', () => {
       });
     });
 
-    it('FLT-09: thresholds are unique whole numbers >= 0 and percentages are 0-100', async () => {
+    it('FLT-09: thresholds are unique whole numbers >= 0 and percentages are whole numbers 0-100', async () => {
       const mine = await airlineWithModerator(t);
       const put = (tiers: unknown) =>
         mine.moderator.client.put(
@@ -1035,6 +1035,12 @@ describe('Airlines, airports and flights', () => {
       expect(
         (await put([{ daysBefore: 1, refundPercentage: -1 }])).status,
       ).toBe(400);
+      // Whole percentages only, as in the dashboard (Q0, F-fe-airline-3).
+      const decimal = await put([{ daysBefore: 1, refundPercentage: 12.5 }]);
+      expect(decimal.status).toBe(400);
+      expect(JSON.stringify(decimal.body)).toContain(
+        'refundPercentage must be a whole number',
+      );
       expect(
         (
           await put([

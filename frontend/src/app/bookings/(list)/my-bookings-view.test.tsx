@@ -82,6 +82,13 @@ test("an empty group shows an empty state with a way to search", () => {
   expect(screen.getByRole("link", { name: "Search flights" }).getAttribute("href")).toBe("/flights");
 });
 
+// source: Excel HTL-20 scenario "Empty state" + GEN-04 - the hotel reservations list shows a friendly empty state
+test("an empty hotel group shows an empty state with a way to search hotels", () => {
+  render(<MyBookingsView type="hotels" tab="upcoming" list={page([])} />);
+  expect(screen.getByRole("heading", { name: "No upcoming hotel reservations" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Search hotels" }).getAttribute("href")).toBe("/hotels");
+});
+
 // source: Excel GEN-05 - lists longer than 10 are paginated; the page links keep the type and the tab
 test("pages keep the type and the tab", () => {
   render(<MyBookingsView type="hotels" tab="past" list={page([hotel], { page: 1, total: 12, totalPages: 2 })} />);

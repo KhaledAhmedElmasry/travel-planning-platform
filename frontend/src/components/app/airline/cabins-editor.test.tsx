@@ -171,13 +171,18 @@ describe("add a cabin category (FLT-04)", () => {
     await waitFor(() => expect(messagesOf(addField(/^total seats/i))).toContain("seats must be a positive number"));
   });
 
-  // source: Excel GEN-16 error feedback with recovery
-  test("a network failure shows a message and keeps what was typed", async () => {
+  // source: Excel GEN-16 error feedback with recovery; Excel GEN-17
+  // REPLACED (F-fe-airline-4, Q0/GEN-17 one rule for the airline forms): a network failure is a toast, as on the
+  // profile and cancellation forms; the typed values stay.
+  test("a network failure shows a toast and keeps what was typed", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     renderEditor();
     await fillAdd("Business");
     fireEvent.click(addButton());
-    expect(await addForm().findByRole("alert")).not.toBeNull();
+    await waitFor(() =>
+      expect(toast.error.mock.calls).toEqual([["We couldn't add this cabin. Check your connection and try again."]]),
+    );
+    expect(addForm().queryByRole("alert")).toBeNull();
     expect(addField(/^total seats/i).value).toBe("150");
     expect(toast.success).not.toHaveBeenCalled();
   });
@@ -271,12 +276,19 @@ describe("edit a cabin (FLT-05)", () => {
     await waitFor(() => expect(messagesOf(rowField(/^total seats/i))).toContain(message));
   });
 
-  // source: openapi UpdateCabinRequest "Send only the fields to change" (an empty change sends nothing); Excel GEN-15
-  test("an unchanged cabin cannot be saved", () => {
+  // source: Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17); openapi PATCH /api/flights/{id}/cabins/{cabinId} (an empty change is refused: "Send at
+  // least one field to change ..."): Save gives feedback instead of doing nothing
+  // REPLACED: an unchanged cabin used to have a disabled Save.
+  test("saving an unchanged cabin shows the backend's answer in the cabin", async () => {
+    const message = "Send at least one field to change (seats, price, freeBags or maxBagWeightKg).";
+    fetchMock.mockResolvedValue(apiError(400, message));
     renderEditor();
-    expect(rowSave().disabled).toBe(true);
     type(rowField(/^price/i), "250");
-    expect(rowSave().disabled).toBe(true);
+    expect(rowSave().disabled).toBe(false);
+    fireEvent.click(rowSave());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual({});
+    expect((await row().findByRole("alert")).textContent).toContain(message);
   });
 
   // source: Excel GEN-02 + GEN-16 (recovery): the summary link takes the moderator to the wrong field of this cabin
@@ -299,13 +311,18 @@ describe("edit a cabin (FLT-05)", () => {
     expect(sent()).toEqual({ freeBags: 2 });
   });
 
-  // source: Excel GEN-16 error feedback with recovery
-  test("a network failure shows a message in the cabin and keeps what was typed", async () => {
+  // source: Excel GEN-16 error feedback with recovery; Excel GEN-17
+  // REPLACED (F-fe-airline-4, Q0/GEN-17 one rule for the airline forms): a network failure is a toast, as on the
+  // profile and cancellation forms; the typed values stay.
+  test("a network failure shows a toast and keeps what was typed in the cabin", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     renderEditor();
     type(rowField(/^total seats/i), "160");
     fireEvent.click(rowSave());
-    expect(await row().findByRole("alert")).not.toBeNull();
+    await waitFor(() =>
+      expect(toast.error.mock.calls).toEqual([["We couldn't update this cabin. Check your connection and try again."]]),
+    );
+    expect(row().queryByRole("alert")).toBeNull();
     expect(rowField(/^total seats/i).value).toBe("160");
   });
 });
@@ -338,7 +355,8 @@ describe("discard the changes of a cabin (FLT-05)", () => {
     expect(rowField(/^maximum weight per bag/i).value).toBe("23");
     expect(row().queryByRole("alert")).toBeNull();
     expect(rowField(/^total seats/i).getAttribute("aria-invalid")).toBeNull();
-    expect(rowSave().disabled).toBe(true);
+    // REPLACED (Khaled decision 2026-12-04, best practice: always-enabled submit): Save stays enabled.
+    expect(rowSave().disabled).toBe(false);
     expect(rowDiscard().disabled).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -1,13 +1,14 @@
 // P-38 Manage flight: /airline/flights/[id]
 // Part: T5 Airline dashboard
-// Requirements: FLT-04, FLT-05, FLT-06, FLT-30
-// Endpoints: GET /api/flights/{id}; GET /api/airlines/{id}/flights; GET /api/airports; PATCH /api/flights/{id}; POST /api/flights/{id}/cancel; POST /api/flights/{id}/cabins; PATCH /api/flights/{id}/cabins/{cabinId}
+// Requirements: FLT-04, FLT-05, FLT-06, FLT-30, ACC-15 (deactivated airline)
+// Endpoints: GET /api/flights/{id}; GET /api/airlines/{id}/flights; GET /api/airports; PATCH /api/flights/{id}; POST /api/flights/{id}/cancel; POST /api/flights/{id}/cabins; PATCH /api/flights/{id}/cabins/{cabinId}; GET /api/airlines/{id} (active check)
 // Rendering: Dynamic SSR + Client Components. Source: .md section 9 "Admin / Moderator Dashboards"; Client Components for interactive forms and actions.
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-38). Use a shell and kit components (frontend/README.md).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AirlineDeactivated } from "@/components/app/airline/airline-deactivated";
 import { CabinsEditor, CancelFlightControl, type FlightCabin } from "@/components/app/airline/cabins-editor";
 import { FlightForm, type FlightFormAirport } from "@/components/app/airline/flight-form";
 import { LocalTime } from "@/components/app/local-time";
@@ -16,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/app/status-badge";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { allPages } from "@/lib/all-pages";
+import { airlineIsActive } from "@/lib/server/airline-status";
 import { backendFetch } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 import { Button } from "@/components/ui/button";
@@ -142,7 +144,14 @@ async function FlightContent({ details, flight }: { details: FlightDetails; flig
         title={`Flight ${flight.flightNumber}`}
         description={`${details.departureAirport.name} (${details.departureAirport.iataCode}) to ${details.arrivalAirport.name} (${details.arrivalAirport.iataCode})`}
         back={{ href: "/airline/flights", label: "All flights" }}
-        actions={scheduled ? <CancelFlightControl flightId={flight.id} /> : undefined}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/airline/flights/${encodeURIComponent(flight.id)}/bookings`}>View bookings</Link>
+            </Button>
+            {scheduled && <CancelFlightControl flightId={flight.id} />}
+          </>
+        }
       />
 
       <section className="grid gap-5 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-6" aria-label="Flight details">
@@ -203,6 +212,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const user = await requireUser(["airline_moderator"]);
   const unread = await getUnreadCount();
   const { id } = await params;
+  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2). Asked first,
+  // because the flight's GET answers 404 for a deactivated airline.
+  if (user.airlineId && !(await airlineIsActive(user.airlineId))) {
+    return (
+      <DashboardShell user={user} unreadNotifications={unread}>
+        <PageHeader title="Manage flight" back={{ href: "/airline/flights", label: "All flights" }} />
+        <AirlineDeactivated />
+      </DashboardShell>
+    );
+  }
   // Before the Suspense boundary, so notFound() answers HTTP 404; the airports still load behind the skeleton.
   const loaded = user.airlineId ? await loadFlight(id, user.airlineId) : null;
 
