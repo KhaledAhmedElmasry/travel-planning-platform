@@ -39,7 +39,7 @@ test("/signup is a public page with full SEO metadata", async () => {
 
 // source: .md section 9 "Public Itinerary Search" (public page) + team leader (24 Nov, Q2: OG on public pages)
 test("/itineraries has Open Graph too", async () => {
-  const { metadata } = await import("./itineraries/page");
+  const { metadata } = await import("./itineraries/(search)/page");
   expectPublic(metadata, "/itineraries");
 });
 

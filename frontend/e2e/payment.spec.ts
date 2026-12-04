@@ -25,3 +25,20 @@ test("an unknown booking type answers 404", async ({ page }) => {
 
   expect(res?.status()).toBe(404);
 });
+
+// source: Excel ACC-11 - unknown resources answer 404; a malformed id shows the not-found page, as on P-13, P-18 and
+// P-25 (Khaled decision 1 Dec 2026). The backend's 400 for it: not in source (Q0), the same on every id route.
+for (const path of [
+  "/checkout/flight/not-an-id",
+  "/checkout/hotel/not-an-id/done",
+  "/bookings/flights/not-an-id",
+  "/bookings/hotels/not-an-id",
+]) {
+  test(`a malformed booking id answers 404 with the not-found page: ${path}`, async ({ page }) => {
+    await loginAsDemo(page, "demo.user@yallaway.local");
+    const res = await page.goto(path);
+
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1, name: "We can’t find that page" })).toBeVisible();
+  });
+}

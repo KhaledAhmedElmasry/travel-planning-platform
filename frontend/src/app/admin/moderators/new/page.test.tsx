@@ -1,7 +1,7 @@
 // P-49 Create moderator server page (ACC-13). The page is rendered directly (it is an async function);
 // the session and the shell are faked. The form itself is covered in create-moderator-form.test.tsx.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 const requireUser = vi.hoisted(() => vi.fn());
@@ -43,6 +43,26 @@ function referenceLists(path: string) {
     : { items: [{ cityId: "dubai", name: "Dubai", countryCode: "AE" }], page: 2, pageSize: 10, total: 2, totalPages: 2 };
 }
 
+type Boundary = ReactElement<{ fallback: ReactNode; children: ReactElement }>;
+
+function suspense(node: ReactNode): Boundary | null {
+  if (!isValidElement(node)) return null;
+  const el = node as ReactElement<{ children?: ReactNode }>;
+  if (el.type === Suspense) return el as Boundary;
+  const kids = el.props.children;
+  for (const kid of Array.isArray(kids) ? kids : [kids]) {
+    const found = suspense(kid);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Vitest cannot render the async child inside <Suspense>: find it and await it directly
+async function renderPage() {
+  const child = suspense(await Page())!.props.children;
+  render(await (child.type as (p: unknown) => Promise<ReactNode>)(child.props));
+}
+
 const ADMIN = { id: "a1", name: "Admin", email: "admin@x.io", role: "admin", mustChangePassword: false };
 
 // source: Excel ACC-13 actor "Admin" ("allow an admin to create ... moderator account");
@@ -52,7 +72,7 @@ test("only admins open the page, and it shows the create moderator form", async 
   getUnreadCount.mockResolvedValue(0);
   backendJson.mockImplementation(async (path: string) => referenceLists(path));
 
-  render(await Page());
+  await renderPage();
 
   expect(requireUser.mock.calls).toEqual([[["admin"]]]);
   expect(screen.getByRole("button", { name: "Create moderator" })).toBeTruthy();
@@ -85,7 +105,7 @@ test("the page reads every page of the countries and cities and the hotel option
     }),
   ));
 
-  render(await Page());
+  await renderPage();
 
   expect(backendJson.mock.calls.map(([path]) => path).sort()).toEqual([
     "/api/cities?page=1",
@@ -117,7 +137,7 @@ test("when the country and city lists fail to load, the form still opens and hot
     ),
   ));
 
-  render(await Page());
+  await renderPage();
 
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Role" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: "Hotel moderator" }));
@@ -125,4 +145,17 @@ test("when the country and city lists fail to load, the form still opens and hot
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Hotel" }), { key: "Enter" });
   const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
   expect(options).toEqual(["Nile View (cairo, EG)"]);
+});
+
+// source: Excel GEN-16 (Mandatory row 104) "clear feedback for user actions, including loading ... states";
+// label text: not in source (Q0), same wording as the other admin pages ("Loading accounts")
+test("a loading placeholder is shown while the country and city names load", async () => {
+  requireUser.mockResolvedValue(ADMIN);
+  getUnreadCount.mockResolvedValue(0);
+  backendJson.mockImplementation(async (path: string) => referenceLists(path));
+
+  const page = await Page();
+  render(<>{suspense(page)?.props.fallback}</>);
+
+  expect(screen.queryByRole("status")?.getAttribute("aria-label")).toBe("Loading create moderator form");
 });
