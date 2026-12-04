@@ -96,6 +96,33 @@ test("a registered user sees whether the itinerary is already saved", async () =
   );
 });
 
+// source: Excel ACC-10 (Mandatory row 9) "send a guest who attempts a restricted action ... to login and return them
+// to that action afterwards"; GEN-09 (row 93) "allow a registered user to report ... itinerary"; audit F-p5-5
+test("a guest who reports the itinerary goes to login and comes back, without a report form", async () => {
+  window.history.pushState({}, "", `/itineraries/${ID}?day=2`);
+  const fetchMock = backend({ "GET /api/auth/me": () => json(401, { message: "Unauthorized" }), "POST /api/auth/refresh": () => json(401) });
+  const navigate = vi.fn();
+  render(<ItineraryActions itineraryId={ID} navigate={navigate} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Report" }));
+
+  expect(navigate).toHaveBeenCalledWith(`/login?returnTo=%2Fitineraries%2F${ID}%3Fday%3D2`);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(fetchMock.mock.calls.map((c) => c[0])).not.toContain("/api/reports");
+});
+
+// source: Excel GEN-09 (Mandatory row 93) "allow a registered user to report a post, comment, review or itinerary with a reason"
+test("a registered user who reports the itinerary gets the report form", async () => {
+  backend({ "GET /api/auth/me": me("user"), [FAV]: json(200, { items: [] }) });
+  const navigate = vi.fn();
+  render(<ItineraryActions itineraryId={ID} navigate={navigate} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Report" }));
+
+  expect(await screen.findByRole("dialog", { name: "Report this itinerary" })).toBeTruthy();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
 // source: team leader decision 24 Nov - "if [the backend] refuses them, don't show the button" (clone is @Roles(Role.User)); BON-02 registered users
 test("an admin gets no Clone and no Save button, but can still report", async () => {
   backend({ "GET /api/auth/me": me("admin") });

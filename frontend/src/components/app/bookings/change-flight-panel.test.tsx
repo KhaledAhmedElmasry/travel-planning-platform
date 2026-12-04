@@ -73,7 +73,8 @@ async function searchOn(date: string) {
 }
 
 // source: Excel FLT-27 - same route and cabin; spec P-21 - pick another date or flight (reuse the search results UI)
-test("searches the same route and cabin on the new date for the booking's passengers, without the current flight", async () => {
+// Khaled decision 2026-12-04 Q-G33-1 (b): the current flight stays in the list (REPLACES "without the current flight").
+test("searches the same route and cabin on the new date for the booking's passengers, the current flight stays listed", async () => {
   const fetchMock = vi.fn().mockResolvedValue(searchPage([result("f1", "NA101", 30000), result("f9", "NA109", 35000)]));
   vi.stubGlobal("fetch", fetchMock);
   render(<ChangeFlightPanel booking={booking} />);
@@ -84,7 +85,34 @@ test("searches the same route and cabin on the new date for the booking's passen
   expect(fetchMock.mock.calls[0][0]).toBe(
     "/api/flights/search?origin=CAI&destination=DXB&departureDate=2027-03-05&adults=1&children=0&infants=1&cabinClass=economy",
   );
-  expect(screen.queryByRole("heading", { name: "Nile Air · NA101" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Nile Air · NA101" })).toBeDefined();
+});
+
+// source: Khaled decision 2026-12-04 Q-G33-1 (b) - the current flight is shown, labelled "Current flight", not selectable;
+// Excel FLT-27 - change to another flight
+test("the current flight is labelled Current flight and has no Select button; the other flights can be selected", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(searchPage([result("f1", "NA101", 30000), result("f9", "NA109", 35000)])));
+  render(<ChangeFlightPanel booking={booking} />);
+  await searchOn("2027-03-05");
+
+  const current = (await screen.findByRole("heading", { name: "Nile Air · NA101" })).closest("article")!;
+  const other = screen.getByRole("heading", { name: "Nile Air · NA109" }).closest("article")!;
+  expect(within(current as HTMLElement).getByText("Current flight")).toBeDefined();
+  expect(within(current as HTMLElement).queryAllByRole("button")).toEqual([]);
+  expect(within(other as HTMLElement).queryByText("Current flight")).toBeNull();
+  expect(within(other as HTMLElement).getByRole("button", { name: /Select/ })).toBeDefined();
+});
+
+// source: Khaled decision 2026-12-04 Q-G33-1 (b) - "Showing x–y of N" is exact; Excel GEN-05 - page size 10
+test("a page that holds the current flight shows 10 cards for 'Showing 1–10 of 11'", async () => {
+  const page = [result("f1", "NA101", 30000), ...Array.from({ length: 9 }, (_, i) => result(`f${20 + i}`, `NA${120 + i}`, 30000))];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(200, { items: page, page: 1, pageSize: 10, total: 11, totalPages: 2 })));
+  render(<ChangeFlightPanel booking={booking} />);
+  await searchOn("2027-03-05");
+
+  await screen.findByRole("heading", { name: "Nile Air · NA120" });
+  expect(screen.getByText("Showing 1–10 of 11")).toBeDefined();
+  expect(screen.getAllByRole("article")).toHaveLength(10);
 });
 
 // source: Excel FLT-27 - change the booking's date or flight; a round trip changes one flight at a time (openapi change-flight)
