@@ -245,3 +245,36 @@ test("a backend refusal of a room shows only the backend's message", async () =>
   expect((await screen.findByRole("alert")).textContent).toBe("Not the moderator of this hotel.");
   expect(toast.error).not.toHaveBeenCalled();
 });
+
+// source: Excel HTL-03 "price per night (>0)" - the entered price must reach the backend; the unit on the wire (integer
+// cents of the platform currency) is not in source (Q0), it is the API convention every other form of the app uses
+// (F-t-hotels-9: the new-room test above never checked pricePerNight)
+test("adding a room sends the entered price per night as cents (120 becomes 12000, 99.99 becomes 9999)", async () => {
+  const fetchMock = stubFetch(() => jsonResponse(201, { id: "r9" }));
+  const onDone = vi.fn();
+  render(<RoomForm hotelId="h1" onDone={onDone} onCancel={vi.fn()} />);
+
+  fillNewRoom({ price: "120" });
+  fireEvent.click(screen.getByRole("button", { name: /add room/i }));
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  expect(body(fetchMock).pricePerNight).toBe(12000);
+
+  fillNewRoom({ number: "102", price: "99.99" });
+  fireEvent.click(screen.getByRole("button", { name: /add room/i }));
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+  expect(body(fetchMock, 1).pricePerNight).toBe(9999);
+});
+
+// source: Excel HTL-05 "edit a room's beds, occupancy, price"; wire unit in cents: not in source (Q0), as above
+test("editing a room sends the new price per night as cents (150.50 becomes 15050) and shows the old price as 120.00", async () => {
+  const fetchMock = stubFetch(() => jsonResponse(200, { ...ROOM, pricePerNight: 15050 }));
+  const onDone = vi.fn();
+  render(<RoomForm hotelId="h1" room={ROOM} onDone={onDone} onCancel={vi.fn()} />);
+
+  expect(fieldValue(/price per night/i)).toBe("120.00");
+  type(/price per night/i, "150.50");
+  fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  expect(body(fetchMock)).toEqual({ beds: 2, maxOccupancy: 2, pricePerNight: 15050 });
+});

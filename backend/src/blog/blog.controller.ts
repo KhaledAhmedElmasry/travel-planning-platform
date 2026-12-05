@@ -18,6 +18,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { IMAGE_UPLOAD_LIMITS } from '../uploads/image-rule';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
@@ -231,7 +232,7 @@ export class BlogController {
   }
 
   @HttpPost('posts/:id/images')
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', { limits: IMAGE_UPLOAD_LIMITS }))
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
   attachPostImage(

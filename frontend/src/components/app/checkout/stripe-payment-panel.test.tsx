@@ -187,14 +187,14 @@ test("when the hold expires, payment stops and Search again is offered", async (
 test("a refused payment shows the backend's message", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(json(400, { statusCode: 400, error: "BAD_REQUEST", message: "Accept the provider policies before paying (PAY-02)." })),
+    vi.fn().mockResolvedValue(json(400, { statusCode: 400, error: "BAD_REQUEST", message: "Accept the provider policies before paying." })),
   );
   renderPanel();
 
   fireEvent.click(screen.getByRole("button", { name: "Pay" }));
   await settle();
 
-  expect(screen.getByRole("alert").textContent).toContain("Accept the provider policies before paying (PAY-02).");
+  expect(screen.getByRole("alert").textContent).toContain("Accept the provider policies before paying.");
   expect(confirmCardPayment).not.toHaveBeenCalled();
 });
 

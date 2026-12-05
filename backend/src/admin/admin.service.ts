@@ -12,6 +12,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
 import { Connection, FilterQuery, Model, Types } from 'mongoose';
 import { AuditService } from '../audit/audit.service';
+import { emailTaken } from '../auth/auth.service';
 import { BCRYPT_ROUNDS } from '../auth/password-rule';
 import { SessionsService } from '../auth/sessions.service';
 import {
@@ -192,7 +193,7 @@ export class AdminService {
     const email = dto.email.trim().toLowerCase();
     const existing = await this.userModel.findOne({ email }).exec();
     if (existing) {
-      throw new ConflictException('The email is already registered.');
+      throw emailTaken();
     }
 
     const providerObjectId = new Types.ObjectId(dto.providerId);
@@ -246,7 +247,7 @@ export class AdminService {
       // Two requests with the same new email at once: the unique index on
       // users.email lets only one through; the other gets 409, not 500.
       if ((error as { code?: number }).code === 11000) {
-        throw new ConflictException('The email is already registered.');
+        throw emailTaken();
       }
       throw error;
     }
@@ -255,7 +256,7 @@ export class AdminService {
     await this.auditService.record({
       adminId: admin.id,
       action: AuditAction.CreateModerator,
-      targetType: 'user',
+      targetType: 'account',
       targetId: user._id.toString(),
       details: {
         role: dto.role,

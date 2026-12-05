@@ -258,6 +258,33 @@ describe('Flight booking, payment and refunds', () => {
         ).status,
       ).toBe(403);
     });
+
+    // source: ACC-10/ACC-11 (other roles get 403); one 403 text for "wrong role" on every route
+    // (the role guard's "You do not have permission to do this") = not in source (Q0, F-payments-4).
+    it('a wrong role gets the same 403 text on booking and payment routes as on other user routes (Q0)', async () => {
+      const flight = await bookableFlight(airline, { inDays: 45 });
+      const admin = await t.admin();
+      const onHold = await admin.post(
+        '/api/flight-bookings/hold',
+        request(flight.id),
+      );
+      const onPayment = await airline.moderator.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: '000000000000000000000000',
+        paymentMethodId: 'pm_card_visa',
+      });
+      const onItineraries = await admin.get('/api/itineraries');
+      expect([onHold.status, onPayment.status, onItineraries.status]).toEqual([
+        403, 403, 403,
+      ]);
+      expect([onHold.body.message, onPayment.body.message]).toEqual([
+        onItineraries.body.message,
+        onItineraries.body.message,
+      ]);
+      expect(onItineraries.body.message).toBe(
+        'You do not have permission to do this',
+      );
+    });
   });
 
   describe('FLT-22 seat hold (Mandatory row 31), GEN-11 lifecycle', () => {
@@ -469,6 +496,10 @@ describe('Flight booking, payment and refunds', () => {
         paymentMethodId: 'pm_card_visa',
       });
       expect(blocked.status).toBe(400);
+      // The text a user reads names no requirement id (Q0, G14).
+      expect(blocked.body.message).toBe(
+        'Accept the provider policies before paying.',
+      );
       // The checkbox must really be ticked.
       expect(
         (
