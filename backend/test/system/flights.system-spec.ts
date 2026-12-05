@@ -79,6 +79,40 @@ describe('Airlines, airports and flights', () => {
   });
 
   describe('FLT-01 airline profile (Mandatory row 17), GEN-08 logo', () => {
+    // source: GEN-08 (Mandatory row 92) uploads outside the limits are rejected. A file over the
+    // 20 MB upload cap is cut off by multer with 413 before the 5 MB check (status: not in source,
+    // Q0, the same as post and activity images); Swagger did not list it (F-flights-2).
+    it('GEN-08: a logo over the 20 MB upload cap answers the documented 413 on create and edit', async () => {
+      const huge = {
+        field: 'logo',
+        content: Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]),
+        filename: 'huge.png',
+        contentType: 'image/png',
+      };
+      const created = await (
+        await t.admin()
+      ).post('/api/airlines', undefined, {
+        fields: { name: 'Huge Logo Air', code: 'HL9' },
+        files: [huge],
+      });
+      expect(created.status).toBe(413);
+      expect(created.body).toMatchObject({
+        statusCode: 413,
+        error: 'PAYLOAD_TOO_LARGE',
+      });
+      const mine = await airlineWithModerator(t);
+      const edited = await mine.moderator.client.patch(
+        `/api/airlines/${mine.airlineId}`,
+        undefined,
+        { files: [huge] },
+      );
+      expect(edited.status).toBe(413);
+      expect(edited.body).toMatchObject({
+        statusCode: 413,
+        error: 'PAYLOAD_TOO_LARGE',
+      });
+    });
+
     it('an admin creates an airline; only an admin can', async () => {
       const admin = await t.admin();
       const code = airline.code.split('').reverse().join('') + '9';

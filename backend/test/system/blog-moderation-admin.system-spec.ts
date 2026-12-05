@@ -1907,6 +1907,119 @@ describe('Blog, moderation and administration', () => {
         });
       },
     );
+
+    // source: section 7.1 R-7.1-11 "document and demonstrate APIs through Swagger UI" and section
+    // 6.7 (R-6.7-1) consistent error responses. Status and message: not in source (Q0), the same
+    // 400 as above. These routes answered 400 but Swagger did not list it (G13 note, F-flights-4,
+    // F-hotel-bookings-6, F-itineraries-8, F-blog-data-2, F-admin-5); the contract check
+    // (zz-openapi-contract) fails while a status is undocumented.
+    const someId = '665f1c2a9b1e8a00123400a1';
+    it.each([
+      ['guest', 'get', '/api/airlines/not-an-id'],
+      ['user', 'post', '/api/flights/not-an-id/cancel'],
+      ['user', 'get', '/api/flights/not-an-id/passengers/export'],
+      ['hotel', 'delete', `/api/hotels/not-an-id/rooms/${someId}`],
+      ['user', 'delete', '/api/reviews/not-an-id'],
+      ['guest', 'get', '/api/hotels/not-an-id/reviews'],
+      ['user', 'delete', '/api/activities/not-an-id'],
+      ['user', 'delete', `/api/activities/not-an-id/images/${someId}`],
+      ['user', 'delete', '/api/budgets/not-an-id'],
+      ['user', 'delete', '/api/transport-costs/not-an-id'],
+      ['user', 'post', '/api/itineraries/not-an-id/clone'],
+      ['user', 'get', '/api/itineraries/not-an-id/pdf'],
+      ['user', 'delete', `/api/posts/not-an-id/images/${someId}`],
+      ['user', 'delete', '/api/favourites/not-an-id'],
+      ['admin', 'delete', '/api/admin/content/post/not-an-id'],
+    ] as const)(
+      'a malformed id answers the documented 400: %s %s %s',
+      async (role, method, path) => {
+        const client =
+          role === 'admin'
+            ? await t.admin()
+            : role === 'hotel'
+              ? (await hotelWithModerator(t)).moderator.client
+              : role === 'guest'
+                ? t.guest()
+                : reader.client;
+        const res =
+          method === 'get' || method === 'delete'
+            ? await client[method](path)
+            : await client[method](path, {});
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({
+          statusCode: 400,
+          error: 'BAD_REQUEST',
+          message:
+            "Invalid ObjectId: 'not-an-id' is not a valid MongoDB ObjectId",
+          path,
+        });
+      },
+    );
+
+    // source: GEN-10 (Mandatory row 94) the admin deletes a post, comment, review or itinerary;
+    // any other type answers 400 (status and message: not in source, Q0; F-admin-5).
+    it('deleting content of a type that cannot be moderated answers the documented 400', async () => {
+      const path = `/api/admin/content/flight/${someId}`;
+      const res = await (await t.admin()).delete(path);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        statusCode: 400,
+        error: 'BAD_REQUEST',
+        message: 'Validation failed (enum string is expected)',
+        path,
+      });
+    });
+
+    // source: ACC-11 (Mandatory row 10) role-based access; section 6.1 a registered user's own
+    // bookings and itineraries. A logged-in account with another role gets 403; the message is
+    // RolesGuard's NO_PERMISSION (Q0). Swagger did not list the 403 on these routes
+    // (F-flight-bookings-4, F-hotel-bookings-6, F-itineraries-8).
+    it.each([
+      ['get', '/api/flight-bookings'],
+      ['get', `/api/flight-bookings/${someId}`],
+      ['patch', `/api/flight-bookings/${someId}/change-flight`],
+      ['patch', `/api/flight-bookings/${someId}/seat`],
+      ['get', '/api/hotel-bookings'],
+      ['get', `/api/hotel-bookings/${someId}`],
+      ['get', `/api/itineraries/${someId}/hotels`],
+      ['get', `/api/itineraries/${someId}/pdf`],
+      ['post', `/api/itineraries/${someId}/bookings`],
+      ['get', `/api/itineraries/${someId}/flights`],
+      ['patch', `/api/itineraries/${someId}`],
+      ['delete', `/api/itineraries/${someId}`],
+      ['post', `/api/itineraries/${someId}/days`],
+      ['patch', `/api/itineraries/${someId}/days/reorder`],
+      ['patch', `/api/itineraries/${someId}/days/${someId}`],
+      ['delete', `/api/itineraries/${someId}/days/${someId}`],
+      ['post', `/api/itineraries/${someId}/days/${someId}/activities`],
+      ['patch', `/api/activities/${someId}`],
+      ['delete', `/api/activities/${someId}`],
+      ['post', `/api/activities/${someId}/images`],
+      ['delete', `/api/activities/${someId}/images/${someId}`],
+      ['post', `/api/itineraries/${someId}/days/${someId}/budgets`],
+      ['patch', `/api/budgets/${someId}`],
+      ['delete', `/api/budgets/${someId}`],
+      ['get', `/api/itineraries/${someId}/budget-summary`],
+      ['post', `/api/itineraries/${someId}/transport-costs`],
+      ['patch', `/api/transport-costs/${someId}`],
+      ['delete', `/api/transport-costs/${someId}`],
+    ] as const)(
+      'an admin gets the documented 403 on a registered-user route: %s %s',
+      async (method, path) => {
+        const admin = await t.admin();
+        const res =
+          method === 'get' || method === 'delete'
+            ? await admin[method](path)
+            : await admin[method](path, {});
+        expect(res.status).toBe(403);
+        expect(res.body).toMatchObject({
+          statusCode: 403,
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to do this',
+          path,
+        });
+      },
+    );
   });
 
   // New endpoint (MILESTONE2_FRONTEND_SPEC section 8, decided by the team leader 23 Nov): the admin's
