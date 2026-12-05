@@ -5,7 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { AccountStatus, BookingStatus, Role } from '../common/enums';
+import {
+  AccountStatus,
+  BookingStatus,
+  ProviderType,
+  Role,
+} from '../common/enums';
 import { AdminService } from './admin.service';
 
 // Sources: Mandatory row 15 (ACC-16) "suspend and reactivate registered users ... Suspended users
@@ -415,5 +420,216 @@ describe('AdminService.listBookings (ACC-17, GEN-05)', () => {
     ).rejects.toThrow(
       new BadRequestException('from date must not be after to date'),
     );
+  });
+});
+
+// Source: Bonus row 11 (BON-01) "admin analytics dashboard showing bookings and revenue per
+// provider over a selected period". A flight booking can hold segments of several airlines
+// (FLT-10 connections); Khaled's answer Q-G14-1 (2026-12-05): such a booking counts once for EACH
+// airline it has a segment on, and its revenue is split by each segment's own fare so the airline
+// totals add up to the booking total. Rounding of split cents and the summary counting a booking
+// once are not in source (Q0, AUTO-RECOMMENDED in the G36 notes).
+describe('AdminService.getAnalytics: a booking with segments on several airlines (BON-01, Q-G14-1)', () => {
+  const nileId = new Types.ObjectId();
+  const deltaId = new Types.ObjectId();
+  const airlines = [
+    { _id: nileId, name: 'Nile Air' },
+    { _id: deltaId, name: 'Delta Wings' },
+  ];
+  const seg = (
+    airlineId: Types.ObjectId,
+    airlineName: string,
+    fare: number,
+  ) => ({
+    airlineId,
+    airlineName,
+    fare,
+    departureAt: new Date('2026-12-20T08:00:00.000Z'),
+  });
+  const booking = (
+    segments: ReturnType<typeof seg>[],
+    totalAmount: number,
+    status = BookingStatus.Confirmed,
+  ) => ({
+    _id: new Types.ObjectId(),
+    segments,
+    totalAmount,
+    currency: 'USD',
+    status,
+    createdAt: new Date('2026-12-01T10:00:00.000Z'),
+  });
+
+  function build(flights: unknown[], listed = airlines) {
+    const connection = {
+      db: {
+        // Hotels: none in this test (the hotel seed list is empty).
+        collection: (name: string) => ({
+          find: () => ({
+            project: () => ({
+              toArray: () => Promise.resolve(name === 'airlines' ? listed : []),
+            }),
+          }),
+        }),
+      },
+    };
+    const flightModel = { find: jest.fn(() => chain(flights)) };
+    return new AdminService(
+      undefined as never,
+      connection as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      flightModel as never,
+      { find: jest.fn(() => chain([])) } as never,
+      undefined as never,
+    );
+  }
+  const item = (
+    providerId: Types.ObjectId,
+    providerName: string,
+    counts: Partial<Record<string, number>>,
+  ) => ({
+    providerId: providerId.toString(),
+    providerName,
+    providerType: ProviderType.Airline,
+    totalBookings: 0,
+    confirmedBookings: 0,
+    completedBookings: 0,
+    cancelledBookings: 0,
+    pendingBookings: 0,
+    totalRevenue: 0,
+    currency: 'USD',
+    ...counts,
+  });
+
+  it('counts the booking once for each airline and splits its revenue by segment fare', async () => {
+    // Nile Air fare 30000 + Delta Wings fare 10000 for one passenger: 40000 in total.
+    const service = build([
+      booking(
+        [seg(nileId, 'Nile Air', 30000), seg(deltaId, 'Delta Wings', 10000)],
+        40000,
+      ),
+    ]);
+    const res = await service.getAnalytics({ type: ProviderType.Airline });
+    expect(res.items).toEqual([
+      item(nileId, 'Nile Air', {
+        totalBookings: 1,
+        confirmedBookings: 1,
+        totalRevenue: 30000,
+      }),
+      item(deltaId, 'Delta Wings', {
+        totalBookings: 1,
+        confirmedBookings: 1,
+        totalRevenue: 10000,
+      }),
+    ]);
+  });
+
+  it('the summary counts the booking once and its revenue adds up to the booking total', async () => {
+    const service = build([
+      booking(
+        [seg(nileId, 'Nile Air', 30000), seg(deltaId, 'Delta Wings', 10000)],
+        40000,
+      ),
+    ]);
+    const res = await service.getAnalytics({ type: ProviderType.Airline });
+    expect(res.summary).toMatchObject({
+      totalBookings: 1,
+      confirmedBookings: 1,
+      totalRevenue: 40000,
+    });
+  });
+
+  it('splits a total that is not a multiple of the fares by fare share, rounded, and the parts add up', async () => {
+    // Fares 10000 + 20000 with a 1-cent extra (e.g. a baggage fee): 10001 in total.
+    // Nile Air 10001 * 1/3 = 3333.67 -> 3334; Delta Wings gets the rest, 6667.
+    const service = build([
+      booking(
+        [seg(nileId, 'Nile Air', 10000), seg(deltaId, 'Delta Wings', 20000)],
+        10001,
+      ),
+    ]);
+    const res = await service.getAnalytics({ type: ProviderType.Airline });
+    const revenue = Object.fromEntries(
+      res.items.map((p) => [p.providerName, p.totalRevenue]),
+    );
+    expect(revenue).toEqual({ 'Nile Air': 3334, 'Delta Wings': 6667 });
+    expect(res.summary.totalRevenue).toBe(10001);
+  });
+
+  it('two segments on the same airline count as one booking for it, with both fares', async () => {
+    const service = build([
+      booking(
+        [
+          seg(nileId, 'Nile Air', 10000),
+          seg(deltaId, 'Delta Wings', 5000),
+          seg(nileId, 'Nile Air', 15000),
+        ],
+        30000,
+      ),
+    ]);
+    const res = await service.getAnalytics({ type: ProviderType.Airline });
+    expect(res.items).toEqual([
+      item(nileId, 'Nile Air', {
+        totalBookings: 1,
+        confirmedBookings: 1,
+        totalRevenue: 25000,
+      }),
+      item(deltaId, 'Delta Wings', {
+        totalBookings: 1,
+        confirmedBookings: 1,
+        totalRevenue: 5000,
+      }),
+    ]);
+  });
+
+  it('filtered by the second airline, the booking shows with that airline share only', async () => {
+    const service = build(
+      [
+        booking(
+          [seg(nileId, 'Nile Air', 30000), seg(deltaId, 'Delta Wings', 10000)],
+          40000,
+        ),
+      ],
+      [airlines[1]],
+    );
+    const res = await service.getAnalytics({ providerId: deltaId.toString() });
+    expect(res.items).toEqual([
+      item(deltaId, 'Delta Wings', {
+        totalBookings: 1,
+        confirmedBookings: 1,
+        totalRevenue: 10000,
+      }),
+    ]);
+    expect(res.summary).toMatchObject({
+      totalBookings: 1,
+      totalRevenue: 10000,
+    });
+  });
+
+  it('a cancelled booking counts as cancelled for each airline and brings no revenue', async () => {
+    const service = build([
+      booking(
+        [seg(nileId, 'Nile Air', 30000), seg(deltaId, 'Delta Wings', 10000)],
+        40000,
+        BookingStatus.Cancelled,
+      ),
+    ]);
+    const res = await service.getAnalytics({ type: ProviderType.Airline });
+    expect(
+      res.items.map((p) => [
+        p.providerName,
+        p.cancelledBookings,
+        p.totalRevenue,
+      ]),
+    ).toEqual([
+      ['Delta Wings', 1, 0],
+      ['Nile Air', 1, 0],
+    ]);
+    expect(res.summary).toMatchObject({
+      totalBookings: 1,
+      cancelledBookings: 1,
+      totalRevenue: 0,
+    });
   });
 });

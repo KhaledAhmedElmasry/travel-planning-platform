@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { AuditAction } from '../common/enums';
 import { AuditService } from './audit.service';
 
 // Sources: Mandatory row 91 (GEN-07) "keep an audit log of admin actions (suspensions, deletions)";
@@ -200,7 +201,7 @@ describe('AuditService.list (GEN-07, GEN-05)', () => {
   it('filters by action and by the whole from and to days (UTC)', async () => {
     const { service, auditModel } = build({});
     await service.list({
-      action: 'suspend_account',
+      action: AuditAction.SuspendAccount,
       from: '2026-12-01',
       to: '2026-12-03',
     });
