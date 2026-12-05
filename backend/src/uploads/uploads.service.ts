@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { copyFile, mkdir, unlink, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { Types } from 'mongoose';
+import { checkImage } from './image-rule';
 
 // Area: Community & Cross-cutting
 // Business logic and database access for: GEN-08
@@ -14,36 +15,10 @@ export interface StoredImage {
 
 @Injectable()
 export class UploadsService {
-  // GEN-08: JPG or PNG (checked by the file bytes too), at most 5 MB, served at /uploads/images/.
+  // GEN-08: the shared image rule (image-rule.ts), served at /uploads/images/.
   // The per-item limit (5 images) is checked by the module that owns the images.
   async storeImage(file: Express.Multer.File): Promise<StoredImage> {
-    if (
-      !['image/jpeg', 'image/png'].includes(file.mimetype) ||
-      file.size > 5 * 1024 * 1024
-    ) {
-      throw new BadRequestException(
-        'The image must be a JPG or PNG file of at most 5 MB.',
-      );
-    }
-
-    const bytes = file.buffer;
-    const isPng =
-      bytes.length >= 8 &&
-      bytes
-        .subarray(0, 8)
-        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    const isJpg =
-      bytes.length >= 3 &&
-      bytes[0] === 0xff &&
-      bytes[1] === 0xd8 &&
-      bytes[2] === 0xff;
-    if (file.mimetype === 'image/png' ? !isPng : !isJpg) {
-      throw new BadRequestException(
-        'The file content is not a real JPG/PNG image.',
-      );
-    }
-
-    const extension = file.mimetype === 'image/png' ? 'png' : 'jpg';
+    const extension = checkImage(file, 'The image');
     const storageKey = `${randomUUID()}.${extension}`;
     const directory = join(process.cwd(), 'uploads', 'images');
     await mkdir(directory, { recursive: true });

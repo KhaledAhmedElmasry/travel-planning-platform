@@ -129,7 +129,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 409, "error": "CONFLICT", "message": "An account with this email already exists", "path": "/api/auth/register", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "An account with this email already exists", "fieldErrors": [{"field": "email", "messages": ["An account with this email already exists"]}], "path": "/api/auth/register", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/auth/verify-email:
     get:
@@ -638,7 +638,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 409, "error": "CONFLICT", "message": "The email is already registered.", "path": "/api/admin/moderators", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "An account with this email already exists", "fieldErrors": [{"field": "email", "messages": ["An account with this email already exists"]}], "path": "/api/admin/moderators", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/admin/accounts:
     get:
@@ -2289,7 +2289,8 @@ paths:
       tags: ['Airlines, Flights, and Flight Inventory']
       summary: 'List the own airline''s flights (FLT-03, FLT-05)'
       description: |
-        **Access:** the airline moderator of this airline (ACC-11, ACC-13).
+        **Access:** the airline moderator of this airline (ACC-11, ACC-13). Blocked (403) for a
+        deactivated airline, like every other airline page except its bookings (ACC-15).
 
         The airline's flights, soonest departure first, 10 per page (GEN-05). Each item is the
         flight as the other flight endpoints return it, plus `hasBookings` (the flight has a
@@ -2331,12 +2332,21 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this airline.
+          description: Not the moderator of this airline, or the airline is deactivated (ACC-15, "This airline is deactivated.").
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage your own airline", "path": "/api/airlines/665f1c2a9b1e8a00123400a1/flights", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Not the moderator of this airline.", "path": "/api/airlines/665f1c2a9b1e8a00123400a1/flights", "timestamp": "2026-11-01T10:00:00.000Z"}
+
+  
+        '404':
+          description: Airline not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Airline not found.", "path": "/api/airlines/665f1c2a9b1e8a00123400a1/flights", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/flights/{id}/bookings:
     get:
@@ -2663,7 +2673,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/flight-bookings/hold", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/flight-bookings/hold", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Flight not found.
           content:
@@ -2730,7 +2740,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/flight-bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/flight-bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Flight not found.
           content:
@@ -2855,7 +2865,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Booking not found, or it belongs to another user.
           content:
@@ -2990,7 +3000,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/e-ticket", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/e-ticket", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Booking not found, or it belongs to another user.
           content:
@@ -3105,7 +3115,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/seats", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/seats", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Booking not found, or it belongs to another user.
           content:
@@ -3521,7 +3531,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage your own hotel", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel not found.
           content:
@@ -3627,7 +3637,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage your own hotel", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found.
           content:
@@ -3668,7 +3678,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage your own hotel", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found.
           content:
@@ -3848,7 +3858,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage your own hotel", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found.
           content:
@@ -3989,8 +3999,9 @@ paths:
 
         Sets the standard check-in and check-out times, shown on the hotel page and the booking summary
         (HTL-09), and replaces the cancellation tiers (HTL-10). Each tier has a unique
-        days-before-check-in threshold and a refund percentage from 0 to 100, applied with the same rule
-        as FLT-09: the tier with the highest threshold not exceeding the days remaining; 0% if none
+        days-before-check-in threshold and a refund percentage, a whole number from 0 to 100
+        (12.5 is refused with 400 "refundPercentage must be a whole number", as for the airline tiers),
+        applied with the same rule as FLT-09: the tier with the highest threshold not exceeding the days remaining; 0% if none
         applies.
       security: *auth
       parameters:
@@ -4308,7 +4319,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/hotel-bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/hotel-bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found, or the hotel is deactivated (ACC-15).
           content:
@@ -4434,7 +4445,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/hotel-bookings/665f1c2a9b1e8a00123400a1/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/hotel-bookings/665f1c2a9b1e8a00123400a1/cancel", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Reservation not found, or it belongs to another user.
           content:
@@ -4709,7 +4720,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/bookings/flight/665f1c2a9b1e8a00123400a1/policies", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/bookings/flight/665f1c2a9b1e8a00123400a1/policies", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Booking not found, or it belongs to another user.
           content:
@@ -4761,7 +4772,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/bookings/flight/665f1c2a9b1e8a00123400a1/accept-policies", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/bookings/flight/665f1c2a9b1e8a00123400a1/accept-policies", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Booking not found, or it belongs to another user.
           content:
@@ -4818,7 +4829,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Accept the provider policies before paying (PAY-02).", "path": "/api/payments", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Accept the provider policies before paying.", "path": "/api/payments", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4827,7 +4838,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/payments", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/payments", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Booking not found, or it belongs to another user.
           content:
@@ -4885,7 +4896,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/payments/665f1c2a9b1e8a00123400a1/retry", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/payments/665f1c2a9b1e8a00123400a1/retry", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Payment not found, or it belongs to another user.
           content:
@@ -4933,7 +4944,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/payments/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/payments/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Payment not found, or it belongs to another user.
           content:
@@ -5036,7 +5047,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Only registered users can book, pay and cancel", "path": "/api/refunds/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/refunds/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Refund not found, or it belongs to another user.
           content:
@@ -5112,6 +5123,13 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a registered user (admins and moderators).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/itineraries", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/itineraries/{id}:
     get:
@@ -5327,7 +5345,8 @@ paths:
       tags: [Itineraries]
       summary: 'Delete a day (ITN-07)'
       description: |
-        **Access:** the owner. The frontend asks for confirmation first (GEN-03).
+        **Access:** the owner. The frontend asks for confirmation first (GEN-03); the API takes no
+        confirm flag, like every other delete.
 
         Deletes the day with its activities, budget entries and transport costs. The remaining days are
         renumbered, and their dates, the city groups and the budget totals are recalculated.
@@ -5335,22 +5354,16 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Id'
         - $ref: '#/components/parameters/DayId'
-        - name: confirm
-          in: query
-          required: true
-          description: Must be true to confirm deletion.
-          schema:
-            type: boolean
       responses:
         '204':
           description: Day deleted.
         '400':
-          description: Confirmation is required, or an id is malformed.
+          description: An id is malformed.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Confirmation is required to delete an itinerary day.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/days/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/days/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -5524,12 +5537,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImageResponse'
         '400':
-          description: Not JPG/PNG, larger than 5 MB, or the activity already has 5 images.
+          description: Not JPG/PNG, larger than 5 MB ("The image must be a JPG or PNG image of at most 5 MB."), or the activity already has 5 images.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Not JPG/PNG, larger than 5 MB, or the activity already has 5 images.", "path": "/api/activities/665f1c2a9b1e8a00123400a1/images", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '413':
+          description: The file is larger than the 20 MB upload cap (multer, before the 5 MB check), as for logos and hotel photos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 413, "error": "PAYLOAD_TOO_LARGE", "message": "File too large", "path": "/api/activities/665f1c2a9b1e8a00123400a1/images", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -5687,16 +5707,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/TransportCost'
         '400':
-          description: Invalid fields, a city not in the list, or a day of another itinerary.
+          description: Invalid fields or a city not in the list.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields, a city not in the list, or a day of another itinerary.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/transport-costs", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields or a city not in the list.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/transport-costs", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Itinerary not found, or it belongs to another user.
+          description: Itinerary not found or another user's, or `dayId` is not a day of this itinerary ("Itinerary or day not found, or the itinerary belongs to another user.").
           content:
             application/json:
               schema:
@@ -5731,7 +5751,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Transport cost not found, or it belongs to another user's itinerary.
+          description: Transport cost not found, or it belongs to another user's itinerary, or `dayId` is not a day of this itinerary.
           content:
             application/json:
               schema:
@@ -5876,7 +5896,7 @@ paths:
         - $ref: '#/components/parameters/Id'
         - name: currency
           in: query
-          description: Optional display currency for the budget (ITN-18). Without it, a logged-in viewer (session cookie) gets the budget converted to their preferred currency; a guest gets `budget.convertedTotal` null (amounts as entered).
+          description: Optional display currency for the budget (ITN-18), read like the budget summary's (trimmed, upper-cased; " eur " = EUR). Without it, a logged-in viewer (session cookie) gets the budget converted to their preferred currency; a guest gets `budget.convertedTotal` null (amounts as entered).
           schema:
             type: string
             example: EUR
@@ -6712,12 +6732,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImageResponse'
         '400':
-          description: Not JPG/PNG, larger than 5 MB, or the post already has 5 images.
+          description: Not JPG/PNG, larger than 5 MB ("The image must be a JPG or PNG image of at most 5 MB."), or the post already has 5 images.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Not JPG/PNG, larger than 5 MB, or the post already has 5 images.", "path": "/api/posts/665f1c2a9b1e8a00123400a1/images", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '413':
+          description: The file is larger than the 20 MB upload cap (multer, before the 5 MB check), as for logos and hotel photos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 413, "error": "PAYLOAD_TOO_LARGE", "message": "File too large", "path": "/api/posts/665f1c2a9b1e8a00123400a1/images", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -7432,11 +7459,11 @@ components:
           example: 7
           description: Days before departure (flights) or check-in (hotels). Unique within one policy.
         refundPercentage:
-          type: number
+          type: integer
           minimum: 0
           maximum: 100
           example: 50
-          description: Refund percentage for cancellations at least this many days before. Airline tiers (PUT /api/airlines/{id}/cancellation-policy) take whole numbers only.
+          description: Refund percentage for cancellations at least this many days before, a whole number (airline and hotel tiers; 12.5 gets 400 "refundPercentage must be a whole number").
 
     CancellationPreview:
       type: object
@@ -10728,12 +10755,12 @@ components:
             $ref: '#/components/schemas/ImageResponse'
         checkInTime:
           type: string
-          nullable: true
           example: '14:00'
+          description: 14:00 until the moderator sets the times (HTL-09), as on the hotel page.
         checkOutTime:
           type: string
-          nullable: true
           example: '12:00'
+          description: 12:00 until the moderator sets the times (HTL-09), as on the hotel page.
         cancellationTiers:
           type: array
           items:
