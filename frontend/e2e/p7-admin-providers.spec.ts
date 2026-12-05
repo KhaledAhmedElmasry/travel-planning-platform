@@ -96,7 +96,7 @@ test("AD-19 / AD-20 deactivating a hotel (cancel, then confirm) hides it, blocks
     expect(await listed(), "hidden from search").toBe(false);
     const hold = await traveler.api.post("/api/hotel-bookings", { data: { ...stay, checkIn: day(50), checkOut: day(52) } });
     expect(hold.ok(), "cannot be booked").toBe(false);
-    expect(hold.status()).toBeLessThan(500); // tdd-allow: the exact refusal status is not in the source (Q0); only a 5xx would be a defect
+    expect(hold.status()).toBe(404); // not in source (Q0): backend/src/hotel-bookings/hotel-bookings.service.ts:217-219 NotFoundException for an inactive hotel
     const still = await traveler.api.get(`/api/hotel-bookings/${booking.id}`);
     expect(((await still.json()) as { status: string }).status, "the Confirmed booking stays valid").toBe("confirmed");
     await expect.poll(async () => (await notificationsWith(hotel.mod, "Hotel Deactivated")).map((n) => n.title)).toEqual(["Hotel Deactivated"]);
