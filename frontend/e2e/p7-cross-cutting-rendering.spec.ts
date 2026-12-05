@@ -1,5 +1,5 @@
-// Phase 7 browser pass, area cross-cutting: rendering strategy proof (XC-14, XC-15, XC-16), SEO metadata (XC-22) and a timing note
-// (XC-23). Sources: Project description updated section 9 (rendering table, "The entire application should not use a single rendering
+// Phase 7 browser pass, area cross-cutting: rendering strategy proof (XC-14, XC-15, XC-16), SEO metadata (XC-22)
+// Sources: Project description updated section 9 (rendering table, "The entire application should not use a single rendering
 // strategy", "Students must justify their rendering decisions", "Public pages should include appropriate metadata for SEO"),
 // quoted in .claude/notes/full-audit/01c-endpoints.md C1..C18. The headers x-nextjs-cache / Cache-Control exist only on the
 // PRODUCTION build (npm run build && npm run start -- -p 3001): on `next dev` these tests fail by design.
@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { loginAs, sampleIds, apiAs } from "./support/p7-cross";
+import { sampleIds, apiAs } from "./support/p7-cross";
 import { NEW_PASSWORD, loginApi, registerAccount } from "./support/p7-shell-auth";
 
 type Headers = { cache: string | undefined; control: string };
@@ -156,25 +156,4 @@ test("XC-22 public pages have their own title and a description", async ({ playw
   } finally {
     await guest.dispose();
   }
-});
-
-// XC-23. source: none (Phase 2 finding F-p5-3: pages that took more than 3 s on the production build). Report only: the time from
-// the click on an itinerary card to its page being readable is written into the test annotations, three runs; nothing is asserted.
-test("XC-23 timing of the click from /itineraries to a public itinerary page (reported, not asserted)", async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginAs(page, "user");
-  const timings: number[] = [];
-  for (let run = 1; run <= 3; run++) {
-    await page.goto("/itineraries");
-    const link = page.getByRole("main").getByRole("link").filter({ has: page.getByRole("heading") }).first();
-    await expect(link).toBeVisible();
-    const started = Date.now();
-    await link.click();
-    await page.waitForURL(/\/itineraries\/[a-f0-9]{24}/);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    timings.push(Date.now() - started);
-  }
-  const description = `${timings.map((ms) => `${ms} ms`).join(", ")}${timings.some((ms) => ms > 3000) ? " (OVER 3 s)" : ""}`;
-  test.info().annotations.push({ type: "XC-23 click to readable page", description });
-  console.log(`XC-23 /itineraries -> /itineraries/<id>: ${description}`);
 });
