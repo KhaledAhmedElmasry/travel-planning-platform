@@ -28,6 +28,7 @@ import { RoomAvailabilityDto } from './dto/room-availability.dto';
 import { UpdateHotelDto } from './dto/update-hotel.dto';
 import { ListReservationsQueryDto } from './dto/list-reservations-query.dto';
 import { BookingStatus } from '../common/enums';
+import { NOT_YOUR_HOTEL } from '../common/guards/ownership';
 import {
   DEFAULT_PAGE_SIZE,
   getPaginationOffset,
@@ -771,9 +772,7 @@ export class HotelsService {
   // ACC-11, ACC-13: a moderator manages exactly one hotel, and only that one.
   private assertModeratorOf(hotel: HotelDocument, actor: HotelActor) {
     if (!actor.hotelId || String(actor.hotelId) !== hotel.id) {
-      throw new ForbiddenException(
-        'You can only manage the hotel you are assigned to.',
-      );
+      throw new ForbiddenException(NOT_YOUR_HOTEL);
     }
   }
 
@@ -834,8 +833,8 @@ export class HotelsService {
       starRating: hotel.starRating,
       amenities: hotel.amenities,
       photos: hotel.photos.map((p) => ({ id: this.photoId(p), url: p.url })),
-      checkInTime: hotel.checkInTime,
-      checkOutTime: hotel.checkOutTime,
+      checkInTime: hotel.checkInTime ?? DEFAULT_CHECK_IN_TIME,
+      checkOutTime: hotel.checkOutTime ?? DEFAULT_CHECK_OUT_TIME,
       cancellationTiers: hotel.cancellationTiers,
       active: hotel.active,
       averageRating: hotel.averageRating,

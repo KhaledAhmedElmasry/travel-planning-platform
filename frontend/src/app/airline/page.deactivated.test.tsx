@@ -69,3 +69,15 @@ test("a deactivated airline shows the deactivated message instead of the overvie
   expect(screen.queryByRole("heading", { level: 2, name: "Your airline is deactivated" })).not.toBeNull();
   expect(screen.queryByText("Overview of 2 flights")).toBeNull();
 });
+
+// source: as above; GET /api/airlines/{id}/flights answers 403 "This airline is deactivated." for a deactivated
+// airline (G14, F-flights-1, backendJson -> null): the page asks for the list only when the airline is active (Q0).
+test("a deactivated airline gets the deactivated message without asking for its flight list", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  backendJson.mockResolvedValue(null);
+  render(await loaded(await Page()));
+  expect(screen.queryByRole("heading", { level: 2, name: "Your airline is deactivated" })).not.toBeNull();
+  expect(backendJson.mock.calls).toEqual([]);
+});
