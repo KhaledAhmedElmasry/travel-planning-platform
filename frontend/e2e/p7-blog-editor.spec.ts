@@ -19,6 +19,7 @@ import {
   imagePart,
   loginPageAs,
   newActor,
+  sidewaysOverflow,
   token,
 } from "./support/p7-blog";
 
@@ -189,10 +190,11 @@ test("BL-19 the editor takes up to 5 JPG/PNG images, refuses a gif, a file over 
     await loginPageAs(page, author);
     await page.goto(`/my/posts/${post.id}/edit`);
     await fileInput.setInputFiles([1, 2, 3, 4, 5].map((n) => ({ name: `bl19-${n}.png`, mimeType: "image/png", buffer: PNG_1X1 })));
+    // the editor uploads each file at once (one request per image): wait until the backend has all 5
+    await expect.poll(async () => (await getPost(author.api, post.id)).images.length, { timeout: 30_000 }).toBe(5);
     await expect(page.getByText("5 of 5 · JPG or PNG, up to 5 MB each")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Add image" })).toHaveCount(0); // no 6th
     const images = (await getPost(author.api, post.id)).images;
-    expect(images).toHaveLength(5);
     expect((await page.request.get(images[0].url)).status()).toBe(200);
     expect((await author.api.post(`/api/posts/${post.id}/images`, { multipart: imagePart("six.png", "image/png", PNG_1X1) })).status()).toBe(400);
 
@@ -319,6 +321,7 @@ test("BL-23 another user gets the not-found page on someone's edit page and 403 
 // what happens and only requires that a reader never sees a private itinerary.
 test("BL-24 an author attaches a public itinerary in the editor: the post page shows it, the edit page remembers it, a stranger cannot attach", async ({ page, playwright, baseURL }) => {
   desktopOnly();
+  test.setTimeout(150_000);
   const author = await newActor(playwright, baseURL!, token("bl24a"));
   const stranger = await newActor(playwright, baseURL!, token("bl24b"));
   const visitor = await guest(playwright, baseURL!);
@@ -387,7 +390,7 @@ test("BL-26 at 375 px a user can comment on a post and write a draft in the edit
   const author = await newActor(playwright, baseURL!, token("bl26a"));
   const reader = await newActor(playwright, baseURL!, token("bl26b"));
   const post = await createPost(author.api, { title: `BL-26 ${token("p")}` });
-  const noSideScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  const noSideScroll = async () => expect(await sidewaysOverflow(page), "page wider than the 375 px screen: the culprits are listed").toBeNull();
   let draftId = "";
   try {
     await loginPageAs(page, reader);

@@ -277,6 +277,7 @@ test("BL-14 a user reports a post and a comment with a reason; reporting the sam
 // admins"; BLG-02 scenario 7 "Hidden post not visible to others". The admin hides through the Swagger-documented endpoint.
 test("BL-32 a hidden post and a hidden comment are gone for guests and other users but still visible to their author and to the admin; unhide restores them", async ({ page, playwright, baseURL, browser }) => {
   desktopOnly();
+  test.setTimeout(180_000); // two ISR waits of up to 40 s
   const author = await newActor(playwright, baseURL!, token("bl32a"));
   const commenter = await newActor(playwright, baseURL!, token("bl32b"));
   const admin = await adminApi(playwright, baseURL!);

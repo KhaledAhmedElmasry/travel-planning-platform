@@ -125,3 +125,26 @@ export function bigPng(bytes: number): Buffer {
 
 /** A GIF (not JPG or PNG). */
 export const GIF_1X1 = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+
+/** null when the page fits its width; otherwise the page width and the innermost elements that stick out (as in responsive.spec.ts). */
+export async function sidewaysOverflow(page: Page) {
+  return page.evaluate(() => {
+    const doc = document.documentElement;
+    const width = doc.clientWidth;
+    if (doc.scrollWidth <= width) return null;
+    const inScrollBox = (el: Element) => {
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return true;
+      return false;
+    };
+    const out = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.right > width + 1 && !inScrollBox(el);
+    };
+    const describe = (el: Element) => {
+      const cls = typeof el.className === "string" ? el.className.split(/\s+/).slice(0, 4).join(".") : "";
+      return `${el.tagName.toLowerCase()}.${cls} right=${Math.round(el.getBoundingClientRect().right)} "${(el.textContent ?? "").trim().slice(0, 40)}"`;
+    };
+    const culprits = [...document.body.querySelectorAll("*")].filter((el) => out(el) && ![...el.children].some(out)).slice(0, 5).map(describe);
+    return { scrollWidth: doc.scrollWidth, width, culprits };
+  });
+}

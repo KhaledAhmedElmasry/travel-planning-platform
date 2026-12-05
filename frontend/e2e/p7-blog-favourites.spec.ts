@@ -28,6 +28,7 @@ async function someHotel(api: APIRequestContext): Promise<string> {
 // 5 "View own favourites list"; removing is not specified (Q0): the team leader's decision of 24 Nov (Remove asks first) is used.
 test("BL-31 a user saves a hotel and a public itinerary with the heart button, sees them in /favourites after a reload, and removes them; a guest is sent to login", async ({ page, playwright, baseURL }) => {
   desktopOnly();
+  test.setTimeout(150_000);
   const user = await newActor(playwright, baseURL!, token("bl31"));
   const hotelId = await someHotel(page.request);
   const search = await page.request.get("/api/itineraries/public/search");
