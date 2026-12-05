@@ -98,3 +98,30 @@ test("FLT-17: shows the duration in the same format as the search results", () =
   render(<FlightDetailsPanel flight={flight({ durationMinutes: 180 })} bookHref={bookHref} />);
   expect(screen.getByText("3h")).toBeDefined();
 });
+
+test("FLT-17: shows both airports with their IATA codes and names", () => {
+  // source: Excel FLT-17 "airports"; Mock Data Airports.csv (CAI Cairo International Airport, DXB Dubai International Airport)
+  render(<FlightDetailsPanel flight={flight()} bookHref={bookHref} />);
+  expect(screen.getByText("Cairo International Airport to Dubai International Airport")).toBeDefined();
+  expect(screen.getByText(/^CAI · /)).toBeDefined();
+  expect(screen.getByText(/^DXB · /)).toBeDefined();
+});
+
+test("FLT-17, GEN-06: departure and arrival times are shown in each airport's own time zone", () => {
+  // source: Excel FLT-17 "local departure and arrival times", GEN-06; 1 Mar 2027 08:00Z = 10:00 in Cairo (UTC+2), 11:30Z = 15:30 in Dubai (UTC+4)
+  render(<FlightDetailsPanel flight={flight()} bookHref={bookHref} />);
+  expect(screen.getByText("10:00")).toBeDefined();
+  expect(screen.getByText("15:30")).toBeDefined();
+  expect(screen.getByText("Local time (GMT+2)")).toBeDefined();
+  expect(screen.getByText("Local time (GMT+4)")).toBeDefined();
+  expect(screen.queryByText("08:00")).toBeNull(); // the UTC time is not shown
+});
+
+test("FLT-17, GEN-06: an arrival that is the next day in the arrival airport's zone shows that date", () => {
+  // source: Excel FLT-17, GEN-06; 1 Mar 2027 22:30Z = 02:30 on Tue 2 Mar in Dubai (UTC+4); 1 Mar 2027 is a Monday; the date format "Tue 2 Mar" is not in source (Q0)
+  render(<FlightDetailsPanel flight={flight({ departureAt: "2027-03-01T20:00:00.000Z", arrivalAt: "2027-03-01T22:30:00.000Z", durationMinutes: 150 })} />);
+  expect(screen.getByText("CAI · Mon 1 Mar")).toBeDefined();
+  expect(screen.getByText("DXB · Tue 2 Mar")).toBeDefined();
+  expect(screen.getByText("02:30")).toBeDefined();
+  expect(screen.getByText("2h 30m")).toBeDefined();
+});

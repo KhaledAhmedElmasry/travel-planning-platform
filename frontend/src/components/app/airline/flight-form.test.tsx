@@ -32,7 +32,7 @@ afterEach(() => {
 const AIRPORTS: FlightFormAirport[] = [
   { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", cityName: "Cairo", countryCode: "EG", timeZone: "Africa/Cairo" },
   { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", cityName: "Dubai", countryCode: "AE", timeZone: "Asia/Dubai" },
-  { iataCode: "JFK", name: "John F. Kennedy International Airport", cityId: "new-york", cityName: "New York", countryCode: "US", timeZone: "America/New_York" },
+  { iataCode: "JFK", name: "John F. Kennedy International Airport", cityId: "new_york", cityName: "New York", countryCode: "US", timeZone: "America/New_York" },
 ];
 const INITIAL = {
   departureAirport: "CAI",
