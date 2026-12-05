@@ -71,7 +71,8 @@ test("AL-11 creating a flight through the form stores the local times in UTC and
   test.setTimeout(120_000);
   const a = await sharedAirline(browser, baseURL);
   await loginOwn(page.request, a);
-  const date = isoDay(fixtureDay());
+  // two days ahead, so the calendar needs no month navigation (this picker's next-month button never moved on in the first runs)
+  const date = isoDay(2);
   const departureLocal = `${date}T10:00`;
   const arrivalAtHnd = arrivalLocal("RUH", "HND", departureLocal, 500);
   const flightNumber = number();
@@ -111,7 +112,7 @@ test("AL-12 the form refuses an arrival not after the departure, a departure in 
   test.setTimeout(120_000);
   const a = await sharedAirline(browser, baseURL);
   await loginOwn(page.request, a);
-  const day = fixtureDay();
+  const day = 2; // near dates: the calendar needs no month navigation
   const date = isoDay(day);
   const taken = await createFlight(page.request, { ...ROUTE, dayOffset: day, cabins: [] });
   const fresh = number();

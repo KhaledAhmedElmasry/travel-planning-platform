@@ -86,16 +86,24 @@ export async function newTravelerSession(browser: Browser, baseURL: string | und
 
 /** Picks a day in the date picker whose button is labelled `label` (the calendar opens at today's month). */
 export async function pickDay(page: Page, label: string, date: string): Promise<void> {
-  await page.getByLabel(label).click(); // the label text ends with the hidden "*" of a required field: no exact match
+  await page.getByLabel(label).click({ timeout: 10_000 }); // the label text ends with the hidden "*" of a required field: no exact match
   const cell = page.locator(`[role="gridcell"][data-day="${date}"]:not([data-outside])`);
+  // react-day-picker's single mode UNSELECTS a day that is already selected: leave that one alone
+  const picked = page.getByLabel(label).locator("span", { hasText: formatDay(date) });
   for (let i = 0; i < 24 && (await cell.count()) === 0; i++) {
-    // dispatchEvent: a normal click waited for ever on "stable" (the snapshot showed the calendar stuck on the first month)
-    await page.getByRole("button", { name: "Go to the Next Month" }).dispatchEvent("click");
+    await page.getByRole("button", { name: "Go to the Next Month" }).click({ force: true, timeout: 10_000 });
     await page.waitForTimeout(250);
   }
-  await expect(cell.getByRole("button")).toBeVisible();
-  // dispatchEvent: the popover re-renders while it animates, so a normal click never finds the button "stable"
-  await cell.getByRole("button").dispatchEvent("click");
+  if ((await picked.count()) > 0) {
+    await page.keyboard.press("Escape");
+    return;
+  }
+  await cell.getByRole("button").click({ force: true, timeout: 10_000 });
+}
+
+/** The picker's own day format, "Wed, 27 Jan 2027" (frontend/src/lib/dates.ts formatDay). */
+function formatDay(date: string): string {
+  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 }
 
 /** Picks a local "YYYY-MM-DDTHH:mm" in the flight form's picker `label` ("Departure date and time" / "Arrival date and time"). */
