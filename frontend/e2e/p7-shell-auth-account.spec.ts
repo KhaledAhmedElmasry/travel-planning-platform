@@ -101,7 +101,7 @@ test("SA-30 wrong current password, weak new password, mismatch and empty form s
   await fill(acc.password, OTHER_PASSWORD, "Different2028");
   await expectFieldError(page, "confirm");
   await fill("", "", "");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).toBeVisible();
   expect((await page.request.patch("/api/auth/change-password", { data: { currentPassword: "Wrong2026z", newPassword: OTHER_PASSWORD } })).status()).toBe(400);
   expect(await loginApi(request, acc.email, acc.password)).toBe(200);
 });
@@ -261,7 +261,7 @@ test("SA-37 deactivating logs out, hides the user's post, shows Deleted user on 
 
   await page.goto("/login");
   await submitLogin(page, acc.email, acc.password);
-  await expect(page.getByRole("alert")).toContainText(/deactivated/i);
+  await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).toContainText(/deactivated/i);
   expect([403, 404]).toContain((await request.get(`/api/posts/${myPostId}`)).status());
   for (let p = 1, total = 1; p <= total && p <= 20; p++) {
     const list = await listPosts(request, { page: p });

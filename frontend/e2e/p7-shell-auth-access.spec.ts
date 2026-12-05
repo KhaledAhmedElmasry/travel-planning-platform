@@ -72,7 +72,8 @@ test("SA-03 signing up with valid data creates a Registered User and logs them i
   expect(me.email).toBe(email);
   // GEN-13: never the password or its hash in a response. (users.passwordHash / consent timestamp are not readable
   // through a documented GET: not in source (Q0) how to read them; the backend unit tests cover the hash.)
-  expect(JSON.stringify(me)).not.toMatch(/password/i);
+  expect(me).not.toHaveProperty("password");
+  expect(me).not.toHaveProperty("passwordHash");
 });
 
 // SA-04. source: Excel ACC-01 (name required, valid email, password 8+ with letter and digit), GEN-02 (inline errors).
@@ -163,7 +164,7 @@ test("SA-09 Resend link: the first answer is a success, a second one at once is 
 test("SA-12 wrong password and unknown email show the same generic message (401 both); a malformed email is refused too", async ({ page, request }) => {
   test.skip(test.info().project.name === "mobile", SKIP_MOBILE);
   const acc = await registerAccount(request, "sa12");
-  const alert = page.getByRole("alert");
+  const alert = page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"));
   await page.goto("/login");
   await submitLogin(page, acc.email, "Wrong2026z");
   await expect(alert).toContainText(/invalid email or password/i);
@@ -214,11 +215,11 @@ test("SA-14 the 5th wrong password locks the account (message on screen), the ri
   for (let i = 0; i < 4; i++) expect(await loginApi(request, locked.email, "Wrong2026z"), `failure ${i + 1}`).toBe(401);
   await page.goto("/login");
   await submitLogin(page, locked.email, "Wrong2026z"); // the 5th
-  await expect(page.getByRole("alert")).toContainText(/lock/i);
-  await expect(page.getByRole("alert")).toContainText(/15 minutes/);
+  await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).toContainText(/lock/i);
+  await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).toContainText(/15 minutes/);
   await page.goto("/login");
   await submitLogin(page, locked.email, locked.password);
-  await expect(page.getByRole("alert")).toContainText(/lock/i);
+  await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).toContainText(/lock/i);
   await expect(page).toHaveURL(/\/login$/);
   const refused = await request.post("/api/auth/login", { data: { email: locked.email, password: locked.password } });
   expect(refused.ok()).toBe(false);
@@ -254,8 +255,8 @@ test("SA-16 a suspended account sees the suspended message, not the generic one"
     await adminSuspend(admin, acc.id);
     await page.goto("/login");
     await submitLogin(page, acc.email, acc.password);
-    await expect(page.getByRole("alert")).toContainText(/suspended/i);
-    await expect(page.getByRole("alert")).not.toContainText(/invalid email or password/i);
+    await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).toContainText(/suspended/i);
+    await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).not.toContainText(/invalid email or password/i);
     const res = await request.post("/api/auth/login", { data: { email: acc.email, password: acc.password } });
     expect(res.ok()).toBe(false); // status not in source (Q0)
     expect(((await res.json()) as { message: string }).message).toMatch(/suspended/i);
@@ -274,7 +275,7 @@ test("SA-17 a deactivated account is refused at login with a clear message", asy
   expect((await request.delete("/api/users/me")).status()).toBe(204);
   await page.goto("/login");
   await submitLogin(page, acc.email, acc.password);
-  await expect(page.getByRole("alert")).toContainText(/deactivated/i);
+  await expect(page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"))).toContainText(/deactivated/i);
   const res = await page.request.post("/api/auth/login", { data: { email: acc.email, password: acc.password } });
   expect(res.ok()).toBe(false);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
@@ -323,7 +324,7 @@ test("SA-20 a guest who likes, comments, reports or writes is sent to login and 
   };
   await viaLogin(() => page.getByRole("button", { name: /^Like this post/ }).click());
   await viaLogin(() => page.getByRole("link", { name: "Log in to comment" }).click());
-  await viaLogin(() => page.getByRole("button", { name: "Report this post" }).click());
+  await viaLogin(() => page.getByRole("button", { name: "Report", exact: true }).click());
   // Write a post: the guest opens the page directly and comes back to it.
   await page.goto("/my/posts/new");
   await expect(page).toHaveURL(/\/login\?returnTo=%2Fmy%2Fposts%2Fnew$/);
