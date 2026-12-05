@@ -89,8 +89,11 @@ export async function pickDay(page: Page, label: string, date: string): Promise<
   await page.getByLabel(label).click(); // the label text ends with the hidden "*" of a required field: no exact match
   const cell = page.locator(`[role="gridcell"][data-day="${date}"]:not([data-outside])`);
   for (let i = 0; i < 24 && (await cell.count()) === 0; i++) {
-    await page.getByRole("button", { name: "Go to the Next Month" }).click();
+    // dispatchEvent: a normal click waited for ever on "stable" (the snapshot showed the calendar stuck on the first month)
+    await page.getByRole("button", { name: "Go to the Next Month" }).dispatchEvent("click");
+    await page.waitForTimeout(250);
   }
+  await expect(cell.getByRole("button")).toBeVisible();
   // dispatchEvent: the popover re-renders while it animates, so a normal click never finds the button "stable"
   await cell.getByRole("button").dispatchEvent("click");
 }

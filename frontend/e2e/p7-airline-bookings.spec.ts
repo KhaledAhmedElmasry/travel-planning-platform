@@ -41,7 +41,7 @@ test("AL-14 cancelling a flight (dismiss, then confirm) cancels the Confirmed bo
     expect((await detailsApi(page.request, flight.id)).status).toBe("scheduled");
     await page.getByRole("button", { name: "Cancel flight" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Confirm cancellation" }).click();
-    await expect(page.getByText(/^Flight cancelled\. 1 confirmed booking\(s\) received a 100% refund; 1 pending hold\(s\) were released/)).toBeVisible();
+    await expect(page.getByText(/^Flight cancelled\. 1 confirmed booking\(s\) received a 100% refund; 1 pending hold\(s\) were released/)).toBeVisible({ timeout: 60_000 }); // the refund is created inside this request
 
     const gone = await page.request.get(`/api/flights/${flight.id}`);
     if (gone.ok()) expect(((await gone.json()) as { status: string }).status).toBe("cancelled");

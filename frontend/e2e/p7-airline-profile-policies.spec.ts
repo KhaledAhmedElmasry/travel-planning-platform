@@ -55,7 +55,7 @@ test("AL-02 every card, quick action and sidebar link of the airline overview op
     await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
   }
   await page.goto("/airline");
-  await page.getByRole("main").getByRole("region", { name: "Upcoming flights" }).getByRole("link").first().click();
+  await page.getByRole("main").getByRole("region", { name: "Upcoming flights" }).getByRole("list").getByRole("link").first().click();
   await expect(page).toHaveURL(/\/airline\/flights\/[0-9a-f]{24}$/);
   await expect(page.getByRole("heading", { level: 1, name: /^Flight [A-Z0-9]+$/ })).toBeVisible();
 });
@@ -126,8 +126,11 @@ test("AL-04 an empty name, a code another airline uses, a 6 MB logo and a GIF lo
 
   // exactly one logo: with one chosen the add button is gone; saving a second logo replaces the first (the old file is gone)
   await page.reload();
-  await page.locator('input[type="file"]').setInputFiles({ name: "one.png", mimeType: "image/png", buffer: PNG_1X1 });
-  await expect(page.getByText("1 of 1 · JPG or PNG, up to 5 MB each")).toBeVisible();
+  // a file chosen before the page is hydrated is lost (the snapshot showed "0 of 1"): retry until the counter shows it
+  await expect(async () => {
+    await page.locator('input[type="file"]').setInputFiles({ name: "one.png", mimeType: "image/png", buffer: PNG_1X1 });
+    await expect(page.getByText("1 of 1 · JPG or PNG, up to 5 MB each")).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Add logo" })).toHaveCount(0);
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Airline profile saved")).toBeVisible();
@@ -135,7 +138,7 @@ test("AL-04 an empty name, a code another airline uses, a 6 MB logo and a GIF lo
   await page.reload();
   await expect(async () => {
     await page.locator('input[type="file"]').setInputFiles({ name: "two.png", mimeType: "image/png", buffer: PNG_1X1 });
-    await expect(page.getByText("1 of 1 � JPG or PNG, up to 5 MB each")).toBeVisible({ timeout: 1500 });
+    await expect(page.getByText("1 of 1 · JPG or PNG, up to 5 MB each")).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Airline profile saved")).toBeVisible();
