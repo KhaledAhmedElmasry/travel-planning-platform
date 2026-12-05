@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { Role } from '../common/enums';
+import { NO_PERMISSION } from '../common/guards/roles.guard';
 import type { AuthUser } from '../common/interfaces';
 
 // Area: Payments, Holds & Booking Engine
@@ -21,9 +22,7 @@ export class RegisteredUserGuard implements CanActivate {
       .switchToHttp()
       .getRequest<Request & { user?: AuthUser }>();
     if (user?.role !== Role.User) {
-      throw new ForbiddenException(
-        'Only registered users can book, pay and cancel',
-      );
+      throw new ForbiddenException(NO_PERMISSION);
     }
     return true;
   }

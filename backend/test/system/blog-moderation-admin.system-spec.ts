@@ -469,6 +469,27 @@ describe('Blog, moderation and administration', () => {
       expect((await t.guest().get(images[0].url as string)).status).toBe(404);
     });
 
+    // source: GEN-08 (Mandatory row 92) uploads outside the limits are rejected; the 20 MB upload
+    // cap (413) that logos and hotel photos already have = not in source (Q0, F-payments-1).
+    it('GEN-08: a post image over the 20 MB upload cap is cut off with 413, like logos and hotel photos (Q0)', async () => {
+      const mine = await post(author);
+      const res = await author.client.post(
+        `/api/posts/${mine.id}/images`,
+        undefined,
+        {
+          files: [
+            {
+              field: 'image',
+              content: Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]),
+              filename: 'huge.png',
+              contentType: 'image/png',
+            },
+          ],
+        },
+      );
+      expect(res.status).toBe(413);
+    });
+
     it('the public author page shows name, join date, published posts and public itineraries', async () => {
       const writer = await t.user('Public Person');
       const live = await post(writer, { title: 'Seen by all' });
@@ -1273,6 +1294,64 @@ describe('Blog, moderation and administration', () => {
       expect(
         (audit.body.items as any[]).some((e) => e.targetId === res.body.id),
       ).toBe(true);
+    });
+
+    // source: ACC-01 (Mandatory row 2) "already registered" email rejected with an inline error;
+    // ACC-13 (row 12) create moderator; GEN-02 field-level errors. The same 409 body on both
+    // routes = not in source (Q0, F-auth-2).
+    it('ACC-13: a moderator email that is already registered gets the same 409 as sign-up (Q0)', async () => {
+      const admin = await t.admin();
+      const taken = await t.user('Taken Email');
+      const airline = await t.airline();
+      const asModerator = await admin.post('/api/admin/moderators', {
+        name: 'Mona Moderator',
+        email: taken.email,
+        role: 'airline_moderator',
+        providerId: airline.id,
+        temporaryPassword: 'Temp0rary!x',
+      });
+      const asSignUp = await t.guest().post('/api/auth/register', {
+        name: 'Again',
+        email: taken.email,
+        password: PASSWORD,
+        acceptTerms: true,
+      });
+      expect([asModerator.status, asSignUp.status]).toEqual([409, 409]);
+      expect({
+        message: asModerator.body.message,
+        fieldErrors: asModerator.body.fieldErrors,
+      }).toEqual({
+        message: 'An account with this email already exists',
+        fieldErrors: [
+          {
+            field: 'email',
+            messages: ['An account with this email already exists'],
+          },
+        ],
+      });
+      expect(asModerator.body.fieldErrors).toEqual(asSignUp.body.fieldErrors);
+    });
+
+    // source: GEN-07 (Mandatory row 91) audit log of admin actions; the targetType of an account
+    // is 'account' for every account action = not in source (Q0, F-admin-3).
+    it('GEN-07: creating a moderator is logged with targetType account, like the other account actions (Q0)', async () => {
+      const admin = await t.admin();
+      const airline = await t.airline();
+      const res = await admin.post('/api/admin/moderators', {
+        name: 'Audit Moderator',
+        email: `${unique('mod')}@example.com`,
+        role: 'airline_moderator',
+        providerId: airline.id,
+        temporaryPassword: 'Temp0rary!x',
+      });
+      expect(res.status).toBe(201);
+      const audit = await admin.get('/api/admin/audit-logs', {
+        query: { action: 'create_moderator' },
+      });
+      const entry = (audit.body.items as any[]).find(
+        (e) => e.targetId === res.body.id,
+      );
+      expect(entry.targetType).toBe('account');
     });
 
     it('ACC-14: paginated list of all accounts with name, email, role, status, registration date; search and filters', async () => {

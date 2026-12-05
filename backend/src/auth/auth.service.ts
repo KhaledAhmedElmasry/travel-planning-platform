@@ -82,8 +82,9 @@ function fieldError(field: string, message: string): BadRequestException {
     fieldErrors: [{ field, messages: [message] }],
   });
 }
-// ACC-01, GEN-02: the duplicate email is shown as an inline error on the email field.
-function emailTaken(): ConflictException {
+// ACC-01, GEN-02: the duplicate email is shown as an inline error on the email field. Also used
+// when an admin creates a moderator with a registered email (ACC-13), so both 409s are the same.
+export function emailTaken(): ConflictException {
   return new ConflictException({
     message: EMAIL_TAKEN,
     fieldErrors: [{ field: 'email', messages: [EMAIL_TAKEN] }],
