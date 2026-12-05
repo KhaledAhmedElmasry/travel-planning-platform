@@ -59,9 +59,11 @@ export function EditorSelect({ name, label, options, value, onChange, error, req
   );
 }
 
-export function EditorForm({ label, path, method, payload, children }: {
+/** onOpen: called each time the dialog opens, so the form can start from its initial values again (GEN-16). */
+export function EditorForm({ label, path, method, payload, onOpen, children }: {
   label: string; path: string; method: "POST" | "PATCH";
   payload: () => Record<string, unknown>;
+  onOpen: () => void;
   children: (errors: Errors) => ReactNode;
 }) {
   const router = useRouter();
@@ -97,6 +99,7 @@ export function EditorForm({ label, path, method, payload, children }: {
       if (next) {
         setFields({});
         setMessage(undefined);
+        onOpen();
       }
     }}>
       <DialogTrigger asChild><Button variant="outline">{label}</Button></DialogTrigger>
