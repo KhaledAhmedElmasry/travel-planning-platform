@@ -487,6 +487,52 @@ describe('Airlines, airports and flights', () => {
       expect(res.body.message).toMatch(/no flights found/i);
     });
 
+    // PAY-04 (Mandatory row 98): "All flight and hotel prices ... shall use a single platform
+    // currency." Q-G19-1 answer (team leader, 4 Dec): the search response itself carries that
+    // currency at the top, so the price filter can name it even when nothing matches (GEN-15).
+    // The expected value is the PLATFORM_CURRENCY of backend/.env that the app under test reads.
+    it('PAY-04, Q-G19-1: the search page carries the platform currency, also when nothing matches', async () => {
+      const platform = process.env.PLATFORM_CURRENCY;
+      expect(platform).toMatch(/^[A-Z]{3}$/);
+      const empty = await search({
+        origin: 'JFK',
+        destination: 'CDG',
+        departureDate: day(73),
+      });
+      expect(empty.status).toBe(200);
+      expect(empty.body.total).toBe(0);
+      expect(empty.body.currency).toBe(platform);
+      const flight = await bookableFlight(airline, {
+        from: 'DXB',
+        to: 'RUH',
+        inDays: 75,
+      });
+      const found = await search({
+        origin: 'DXB',
+        destination: 'RUH',
+        departureDate: day(75),
+      });
+      expect((found.body.items as any[]).map((f) => f.id)).toContain(flight.id);
+      expect(found.body.currency).toBe(platform);
+    });
+
+    it('PAY-04, Q-G19-1: both lists of a round-trip search carry the platform currency, also when empty', async () => {
+      const platform = process.env.PLATFORM_CURRENCY;
+      expect(platform).toMatch(/^[A-Z]{3}$/);
+      const res = await search({
+        origin: 'JFK',
+        destination: 'CDG',
+        departureDate: day(76),
+        returnDate: day(77),
+        tripType: 'round_trip',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.outbound.total).toBe(0);
+      expect(res.body.return.total).toBe(0);
+      expect(res.body.outbound.currency).toBe(platform);
+      expect(res.body.return.currency).toBe(platform);
+    });
+
     it('hides cancelled and departed flights and flights of a deactivated airline (FLT-30, ACC-15)', async () => {
       const mine = await airlineWithModerator(t);
       const cancelled = await bookableFlight(mine, {

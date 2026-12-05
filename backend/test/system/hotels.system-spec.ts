@@ -590,6 +590,30 @@ describe('Hotels, reservations and reviews', () => {
       expect((await search({ city: 'tokyo', ...stay })).status).toBe(400);
     });
 
+    // PAY-04 (Mandatory row 98): "All flight and hotel prices ... shall use a single platform
+    // currency." Q-G19-1 answer (team leader, 4 Dec): the search response itself carries that
+    // currency at the top, so the price filter can name it even when nothing matches (GEN-15).
+    // The expected value is the PLATFORM_CURRENCY of backend/.env that the app under test reads.
+    it('PAY-04, Q-G19-1: the search page carries the platform currency, also when no hotel qualifies', async () => {
+      const platform = process.env.PLATFORM_CURRENCY;
+      expect(platform).toMatch(/^[A-Z]{3}$/);
+      const found = await search({ city: 'tokyo', ...stay, guests: 2 });
+      expect(found.status).toBe(200);
+      expect(ids(found)).toContain(small.hotelId);
+      expect(found.body.currency).toBe(platform);
+      // HTL-12 inclusive price range that no room reaches: hotels exist, none qualifies.
+      const none = await search({
+        city: 'tokyo',
+        ...stay,
+        guests: 2,
+        minPrice: 99999998,
+        maxPrice: 99999999,
+      });
+      expect(none.status).toBe(200);
+      expect(none.body.total).toBe(0);
+      expect(none.body.currency).toBe(platform);
+    });
+
     it('HTL-12: filters by the inclusive price of the cheapest qualifying room and sorts by it', async () => {
       // For 2 guests in 1 room the cheapest qualifying room: small 5000, large 9000 (the 3000
       // room only takes 1 guest).
@@ -2060,6 +2084,23 @@ describe('Hotels, reservations and reviews', () => {
         maxOccupancy: 2,
         pricePerNight: 12000,
       });
+    });
+
+    // PAY-04 (Mandatory row 98) + Q-G19-1 answer (team leader, 4 Dec): the list carries the platform
+    // currency at the top, so the Add room price field names it even before the first room exists
+    // (F-fe-hotel-dashboard-7, GEN-15). Expected: PLATFORM_CURRENCY of backend/.env.
+    it('PAY-04, Q-G19-1: the rooms list carries the platform currency, also for a hotel without rooms', async () => {
+      const platform = process.env.PLATFORM_CURRENCY;
+      expect(platform).toMatch(/^[A-Z]{3}$/);
+      const empty = await hotelWithModerator(t);
+      const none = await list({}, empty);
+      expect(none.status).toBe(200);
+      expect(none.body.total).toBe(0);
+      expect(none.body.currency).toBe(platform);
+      await addRoom(empty, { roomNumber: '301' });
+      const one = await list({}, empty);
+      expect(one.body.total).toBe(1);
+      expect(one.body.currency).toBe(platform);
     });
 
     it('everReserved is true once the room has been reserved (HTL-06)', async () => {

@@ -231,6 +231,7 @@ export class FlightSearchService {
     return {
       ...page,
       seatsRequired: leg.passengers.seatsRequired,
+      currency,
       ...(items.length === 0 ? { message: leg.emptyMessage } : {}),
     };
   }

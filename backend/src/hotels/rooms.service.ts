@@ -99,7 +99,11 @@ export class RoomsService {
       everReserved:
         room.lastReservedAt != null || listed.has(room.id as string),
     }));
-    return paginate(items, total, page, DEFAULT_PAGE_SIZE);
+    // PAY-04 + Q-G19-1: the platform currency also for a hotel without rooms (Add room form).
+    return {
+      ...paginate(items, total, page, DEFAULT_PAGE_SIZE),
+      currency: platformCurrency(this.config),
+    };
   }
 
   // --- HTL-05: edit beds, maximum occupancy and price per night; HTL-06: deactivate ---

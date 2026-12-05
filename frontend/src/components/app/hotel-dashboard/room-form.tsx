@@ -51,7 +51,7 @@ type RoomFormProps = {
   hotelId: string;
   /** Present when editing. */
   room?: HotelRoom;
-  /** Platform currency, shown in the price hint (taken from the existing rooms). */
+  /** Platform currency, shown in the price label (from the rooms list response, PAY-04). */
   currency?: string;
   onDone: () => void;
   onCancel: () => void;

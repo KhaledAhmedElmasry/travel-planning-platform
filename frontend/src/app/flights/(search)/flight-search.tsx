@@ -17,8 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { pageQuery, withSearch } from "./search-params";
 
-/** One page of GET /api/flights/search (GEN-05). */
-export type FlightPage = { items: FlightSearchItem[]; page: number; pageSize: number; total: number; totalPages: number };
+/** One page of GET /api/flights/search (GEN-05), with the platform currency of its prices (PAY-04). */
+export type FlightPage = { items: FlightSearchItem[]; page: number; pageSize: number; total: number; totalPages: number; currency: string };
 /** One-way: a page. Round trip: one page of outbound and one of return flights (openapi). */
 export type FlightSearchResult = FlightPage | { outbound: FlightPage; return: FlightPage };
 
