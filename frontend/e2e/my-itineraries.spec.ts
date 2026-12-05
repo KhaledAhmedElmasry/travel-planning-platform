@@ -33,7 +33,8 @@ test("a traveler sees the same itineraries as GET /api/itineraries, in its order
     await expect(card).toContainText(new RegExp(it.visibility, "i"));
     for (const code of it.countryCodes) {
       const name = nameOf(code);
-      if (name) await expect(card).toContainText(name);
+      expect(name, `country ${code} must be in GET /api/countries`).toBeDefined();
+      await expect(card).toContainText(name!);
     }
   }
 });
