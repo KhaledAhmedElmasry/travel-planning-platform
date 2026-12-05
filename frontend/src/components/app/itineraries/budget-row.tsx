@@ -31,6 +31,13 @@ export function BudgetRow({ dayPath, entry, currencies }: {
   const path = entry ? `/api/budgets/${entry.id}` : `${dayPath}/budgets`;
   const label = budgetCategories.find((option) => option.value === entry?.category)?.label;
 
+  function reset() {
+    setCategory(entry?.category ?? "");
+    setAmount(entry?.amount.toString() ?? "");
+    setCurrency(entry?.currency ?? "");
+    setDescription(entry?.description ?? "");
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       {entry && (
@@ -38,7 +45,7 @@ export function BudgetRow({ dayPath, entry, currencies }: {
           <BudgetAmount amount={entry.amount} currency={entry.currency} />
         </p>
       )}
-      <EditorForm label={entry ? "Edit budget entry" : "Add budget entry"} path={path} method={entry ? "PATCH" : "POST"}
+      <EditorForm label={entry ? "Edit budget entry" : "Add budget entry"} path={path} method={entry ? "PATCH" : "POST"} onOpen={reset}
         payload={() => ({ category, amount: Number(amount), currency, description: description.trim() })}>
         {(errors) => (
           <>
