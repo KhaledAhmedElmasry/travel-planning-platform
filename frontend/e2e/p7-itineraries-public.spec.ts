@@ -191,6 +191,7 @@ test("IT-33 after the author deactivates the account, their public itinerary lea
 // source: GEN-09 "report a post, comment, review or itinerary with a reason, at most once per item"; GEN-10 "view the list of
 // open reports ... Hidden content is visible only to its author and admins"; ACC-10 (a guest is sent to login and back)
 test("IT-34 a report needs a reason and works once; a guest is sent to login; a hidden itinerary is 404 for guests but open to author and admin", async ({ page, browser, playwright }, info) => {
+  test.setTimeout(120_000); // report, guest redirect, hide as admin, three viewers: the 30 s default ran out
   const { author, made } = await publicFixture(playwright, base(info), "it34");
   const admin = await adminApi(playwright, base(info));
   const guest = await guestApi(playwright, base(info));
