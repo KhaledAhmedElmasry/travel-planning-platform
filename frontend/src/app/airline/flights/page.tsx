@@ -143,13 +143,13 @@ async function FlightsTable({ airlineId, filters }: { airlineId: string; filters
   if (filters.from) query.set("from", filters.from);
   if (filters.to) query.set("to", filters.to);
 
-  let active: boolean;
-  let data: AirlineFlightList | null;
+  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2). Its flight list
+  // answers 403, so it is asked for only when the airline is active.
+  let active = false;
+  let data: AirlineFlightList | null = null;
   try {
-    [active, data] = await Promise.all([
-      airlineIsActive(airlineId),
-      backendJson<AirlineFlightList>(`/api/airlines/${encodeURIComponent(airlineId)}/flights?${query.toString()}`),
-    ]);
+    active = await airlineIsActive(airlineId);
+    if (active) data = await backendJson<AirlineFlightList>(`/api/airlines/${encodeURIComponent(airlineId)}/flights?${query.toString()}`);
   } catch {
     return (
       <FlightLoadError
@@ -159,7 +159,6 @@ async function FlightsTable({ airlineId, filters }: { airlineId: string; filters
     );
   }
 
-  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2).
   if (!active) return <AirlineDeactivated />;
 
   if (!data) {

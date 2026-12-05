@@ -21,16 +21,15 @@ import { AirlineOverview, type AirlineFlight } from "./airline-overview";
 export const metadata: Metadata = { title: "Airline overview", robots: { index: false } };
 
 async function OverviewData({ airlineId }: { airlineId: string }) {
-  const [active, flights] = await Promise.all([
-    airlineIsActive(airlineId),
-    allPages((page) =>
-      backendJson<{ items: AirlineFlight[]; totalPages: number }>(
-        `/api/airlines/${encodeURIComponent(airlineId)}/flights?status=scheduled&page=${page}`,
-      ),
+  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2). Its flight list
+  // answers 403, so it is asked for only when the airline is active.
+  if (!(await airlineIsActive(airlineId))) return <AirlineDeactivated />;
+  const flights = await allPages((page) =>
+    backendJson<{ items: AirlineFlight[]; totalPages: number }>(
+      `/api/airlines/${encodeURIComponent(airlineId)}/flights?status=scheduled&page=${page}`,
     ),
-  ]);
-  // A deactivated airline: blocked like every airline page except the bookings (F-fe-airline-2).
-  return active ? <AirlineOverview flights={flights} /> : <AirlineDeactivated />;
+  );
+  return <AirlineOverview flights={flights} />;
 }
 
 function OverviewSkeleton() {
