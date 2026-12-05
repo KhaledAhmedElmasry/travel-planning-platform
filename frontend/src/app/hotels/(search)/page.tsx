@@ -48,7 +48,8 @@ function parseParams(params: Params) {
   const filters: SearchFilters = {};
   for (const key of ["minPrice", "maxPrice", "minRating"] as const) {
     const parsed = Number(value(params, key));
-    if (Number.isFinite(parsed) && parsed >= 0) filters[key] = parsed;
+    // GEN-02 / GEN-16: a negative value is kept, so the search answers 400 and its message is shown (not dropped silently).
+    if (Number.isFinite(parsed)) filters[key] = parsed;
   }
   const sortBy = value(params, "sortBy");
   const sortOrder = value(params, "sortOrder");
