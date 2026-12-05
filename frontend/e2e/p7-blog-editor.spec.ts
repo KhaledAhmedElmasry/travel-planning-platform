@@ -398,7 +398,7 @@ test("BL-26 at 375 px a user can comment on a post and write a draft in the edit
     await page.goto(`/blog/${post.id}`);
     await page.getByRole("textbox", { name: "Add a comment" }).fill("Typed on a phone");
     await page.getByRole("button", { name: "Post comment" }).click();
-    await expect(page.locator("#comments ol > li")).toHaveCount(1);
+    await expect(page.getByRole("region", { name: /^Comments/ }).getByRole("listitem")).toHaveCount(1);
     await noSideScroll();
 
     await page.goto("/my/posts/new");
