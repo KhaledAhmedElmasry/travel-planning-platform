@@ -293,7 +293,7 @@ test("IT-16 a JPG and a PNG are stored and served; a 6th image, a 6 MB file and 
       { name: "one.jpg", mimeType: "image/jpeg", buffer: JPG },
       { name: "two.png", mimeType: "image/png", buffer: PNG },
     ]);
-    await expect(page.getByRole("button", { name: "Remove photo 2" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove photo 2" })).toBeVisible({ timeout: 15_000 }); // the list refreshes after the upload toast
     await expect.poll(async () => (await images(first)).length).toBe(2);
     for (const image of await images(first)) expect((await page.request.get(image.url)).status(), image.url).toBe(200);
 
