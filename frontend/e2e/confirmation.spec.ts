@@ -59,7 +59,7 @@ test("the flight confirmation shows the reference, the flight, the passengers an
   for (const p of booking.passengers) await expect(page.getByRole("listitem").filter({ hasText: p.fullName }).first()).toBeVisible();
   await expect(page.getByText("Total paid")).toBeVisible();
   await expect(page.getByRole("link", { name: "Booking details" })).toHaveAttribute("href", `/bookings/flights/${id}`);
-  await expect(page.getByRole("link", { name: "My bookings" })).toHaveAttribute("href", "/bookings");
+  await expect(page.getByRole("main").getByRole("link", { name: "My bookings" })).toHaveAttribute("href", "/bookings");
 
   // The e-ticket is a real PDF that the owner can download.
   const link = page.getByRole("link", { name: "Download e-ticket (PDF)" });
@@ -94,7 +94,7 @@ test("the hotel confirmation shows the reference, the hotel, the stay and the ro
   for (const r of booking.rooms) await expect(page.getByText(`Room ${r.roomNumber} · ${r.type}`)).toBeVisible();
   await expect(page.getByText("Total paid")).toBeVisible();
   await expect(page.getByRole("link", { name: "Booking details" })).toHaveAttribute("href", `/bookings/hotels/${id}`);
-  await expect(page.getByRole("link", { name: "My bookings" })).toHaveAttribute("href", "/bookings");
+  await expect(page.getByRole("main").getByRole("link", { name: "My bookings" })).toHaveAttribute("href", "/bookings");
   await expect(page.getByRole("link", { name: /e-ticket/i })).toHaveCount(0);
 });
 

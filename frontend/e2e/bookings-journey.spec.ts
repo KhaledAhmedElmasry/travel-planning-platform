@@ -102,7 +102,7 @@ test("flight: hold, accept, pay, confirmation, My bookings, cancel", async ({ pa
   expect(paid.payment?.status).toBe("succeeded");
 
   // My bookings -> Upcoming lists it with its reference and status
-  await page.getByRole("link", { name: "My bookings" }).click();
+  await page.getByRole("main").getByRole("link", { name: "My bookings" }).click();
   await expect(page).toHaveURL(/\/bookings$/);
   const upcomingPage = await listedOnPage(page.request, "flight", "upcoming", held.id);
   expect(upcomingPage, "the booking is in the Upcoming list").not.toBeNull();
@@ -154,7 +154,7 @@ test("hotel: hold, accept, pay, confirmation, My bookings, cancel and the room i
   expect(paid.payment?.status).toBe("succeeded");
 
   // My reservations -> Upcoming lists it
-  await page.getByRole("link", { name: "My bookings" }).click();
+  await page.getByRole("main").getByRole("link", { name: "My bookings" }).click();
   await expect(page).toHaveURL(/\/bookings$/);
   const upcomingPage = await listedOnPage(page.request, "hotel", "upcoming", held.id);
   expect(upcomingPage, "the reservation is in the Upcoming list").not.toBeNull();
