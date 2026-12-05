@@ -11,6 +11,7 @@
 // to /hotels/{id} with the searched dates, guests and rooms, so P-18 lists the free rooms.
 import Link from "next/link";
 import { BedDoubleIcon, StarIcon } from "lucide-react";
+import { LinkPendingStatus } from "@/components/app/link-pending-status";
 import { Price } from "@/components/app/price";
 import type { HotelSearchParams } from "./hotel-search-form";
 
@@ -58,10 +59,13 @@ export function HotelResultCard({ hotel, cityName, countryName, search }: Props)
         )}
       </div>
       <div className="grid gap-2 p-4 sm:p-6">
-        <h3 id={titleId} className="text-lg font-semibold">
+        <h3 className="text-lg font-semibold">
           {/* The link covers the whole card (after:absolute inset-0). */}
           <Link href={`/hotels/${hotel.id}?${query}`} className="after:absolute after:inset-0">
-            {hotel.name}
+            {/* The card is named by the hotel name only, not by the loading text. */}
+            <span id={titleId}>{hotel.name}</span>
+            {/* GEN-16: feedback while the hotel page loads after the click. */}
+            <LinkPendingStatus label="Loading hotel..." />
           </Link>
         </h3>
         <span aria-label={`${hotel.starRating} stars`} className="flex gap-0.5 text-accent-cyan">

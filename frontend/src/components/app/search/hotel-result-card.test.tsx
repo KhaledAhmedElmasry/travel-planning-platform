@@ -1,11 +1,19 @@
 // HotelResultCard (HTL-11, HTL-12). Spec P-15: photo, name, stars, city and country, price per night
 // (cheapest qualifying room), average rating. Team leader (23 Nov): place names from the city /
 // country lists, and the card links to /hotels/{id} with the searched dates and guests.
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+// Only the link's pending state is faked (Next.js useLinkStatus); the card itself is real.
+const linkStatus = vi.hoisted(() => ({ pending: false }));
+vi.mock("next/link", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/link")>()), useLinkStatus: () => linkStatus }));
+
 import { HotelResultCard, type HotelSearchResult } from "./hotel-result-card";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  linkStatus.pending = false;
+});
 
 // source: openapi HotelSearchResult; Mock Data cities/countries (cairo, EG)
 const hotel: HotelSearchResult = {
@@ -60,4 +68,23 @@ test("a hotel without a photo shows no broken image", () => {
   render(<HotelResultCard hotel={{ ...hotel, photo: null }} {...places} search={search} />);
 
   expect(screen.queryByRole("img", { name: "Nile View Hotel" })).toBeNull();
+});
+
+// source: Excel GEN-16 "clear feedback for user actions, including loading ... states" (team leader, 5 Dec:
+// F-fe-hotels-8 is a bug). While the click on a result waits for the hotel page, the card says it is loading.
+// Not in source (Q0): the text "Loading hotel...".
+test("while the hotel page opens after a click the card shows a loading status", () => {
+  linkStatus.pending = true;
+  render(<HotelResultCard hotel={hotel} {...places} search={search} />);
+
+  const card = screen.getByRole("article", { name: "Nile View Hotel" });
+  expect(within(card).getByRole("status").textContent).toBe("Loading hotel...");
+});
+
+// source: Excel GEN-16 (same row): the loading state shows only while the page is loading
+test("before a click the card shows no loading status", () => {
+  render(<HotelResultCard hotel={hotel} {...places} search={search} />);
+
+  const card = screen.getByRole("article", { name: "Nile View Hotel" });
+  expect(within(card).queryByRole("status")?.textContent ?? "").toBe("");
 });
