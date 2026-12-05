@@ -1,5 +1,5 @@
 // P-25/P-26 itinerary editor (/my/itineraries/[id]) against the real backend (ITN-01, ITN-05, ITN-10, ITN-12).
-// Each test creates its own private itinerary as demo.user through the API and deletes it afterwards, so the shared
+// Each test creates its own private itinerary as demo.traveler2 through the API and deletes it afterwards, so the shared
 // demo data is untouched. Needs the demo data (npm run seed:demo).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAsDemo } from "./support/login";
@@ -8,7 +8,8 @@ import { loginAsDemo } from "./support/login";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 async function makeItinerary(page: Page) {
-  await loginAsDemo(page, "demo.user@yallaway.local");
+  // demo.traveler2, not demo.user: my-itineraries.spec.ts counts demo.user's list while these tests run in parallel.
+  await loginAsDemo(page, "demo.traveler2@yallaway.local");
   const title = `E2E editor ${Date.now()}`;
   const created = await page.request.post("/api/itineraries", { data: { title, countryCodes: ["EG"], startDate: "2027-06-01" } });
   expect(created.status()).toBe(201);
@@ -61,7 +62,8 @@ test("a photo attached to an activity is stored, then removed after confirming",
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove photo" }).click();
 
     await expect(page.getByRole("button", { name: "Remove photo 1" })).toHaveCount(0);
-    expect(await photoCount()).toBe(0);
+    // the page hides the photo before DELETE answers: wait for the stored list to change
+    await expect.poll(photoCount).toBe(0);
     expect(activityId).toBeTruthy();
   } finally {
     await remove(page.request, id);
