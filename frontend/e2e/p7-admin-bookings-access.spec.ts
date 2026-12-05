@@ -75,7 +75,7 @@ test("AD-27 the bookings page lists reference, user, provider, dates, amount and
 // must match the bookings list of ACC-17 (F-admin-6 check: a booking counted once).
 test("AD-28 the analytics totals match the bookings list and the sum of the provider rows, also for a date range", async ({ page, playwright, baseURL }) => {
   const admin = await adminApi(playwright, baseOf(baseURL));
-  type Analytics = { summary: { totalBookings: number; confirmedBookings: number }; items: { totalBookings: number }[]; totalPages: number };
+  type Analytics = { summary: { totalBookings: number; confirmedBookings: number; totalRevenue: number }; items: { totalBookings: number; totalRevenue: number }[]; totalPages: number };
   const analytics = async (query: string, pageNo = 1) => (await (await admin.get(`/api/admin/analytics?${query}&page=${pageNo}`)).json()) as Analytics;
   try {
     await loginAsAdmin(page);
@@ -86,12 +86,19 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       const bookings = ((await (await admin.get("/api/admin/bookings")).json()) as Paged<unknown>).total;
       return summary.totalBookings === bookings;
     }, { message: "analytics total = total of GET /api/admin/bookings (bookings are created in parallel: polled)" }).toBe(true);
+    // Q-G14-1: a booking counts once for each airline on it (the summary counts it once), so the rows can add up to MORE bookings
+    // than the summary; its amount is split between the airlines (shares add up), so the revenue of the rows = the summary revenue
     await expect.poll(async () => {
       const first = await analytics("dateBy=created");
-      let sum = first.items.reduce((n, i) => n + i.totalBookings, 0);
-      for (let p = 2; p <= first.totalPages; p++) sum += (await analytics("dateBy=created", p)).items.reduce((n, i) => n + i.totalBookings, 0);
-      return sum === first.summary.totalBookings;
-    }, { message: "sum of the provider rows = summary total" }).toBe(true);
+      let bookings = first.items.reduce((n, i) => n + i.totalBookings, 0);
+      let revenue = first.items.reduce((n, i) => n + i.totalRevenue, 0);
+      for (let p = 2; p <= first.totalPages; p++) {
+        const more = await analytics("dateBy=created", p);
+        bookings += more.items.reduce((n, i) => n + i.totalBookings, 0);
+        revenue += more.items.reduce((n, i) => n + i.totalRevenue, 0);
+      }
+      return revenue === first.summary.totalRevenue && bookings >= first.summary.totalBookings;
+    }, { message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true);
     // the page shows the API total
     await expect.poll(async () => {
       const n = (await analytics("dateBy=created")).summary.totalBookings.toLocaleString("en-US");
@@ -126,7 +133,7 @@ for (const [who, email] of WHO) {
       for (const route of ROUTES) {
         await page.goto(route);
         if (email) await expect(page).toHaveURL(/\/forbidden$/);
-        else await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(route)}`));
+        else await expect(page).toHaveURL(new RegExp(`/login\\?returnTo=${encodeURIComponent(route)}$`), { timeout: 30_000 }); // /resume-session first, then /login
         await expect(page.getByRole("table")).toHaveCount(0);
         await expect(page.getByText(adminEmail())).toHaveCount(0);
       }

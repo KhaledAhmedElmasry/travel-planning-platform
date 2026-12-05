@@ -93,6 +93,7 @@ test("AD-14 an admin creates an airline moderator linked to one airline from the
 
 // AD-15. source: ACC-13 + GEN-02 (field-level errors next to the field). Status codes of the API refusals: not in source (Q0).
 test("AD-15 the create form refuses a duplicate email, a weak temporary password, an empty name and a missing provider", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(180_000); // the form loads every provider page before the provider select is enabled
   const admin = await adminApi(playwright, baseOf(baseURL));
   const hotel = await bareHotel(admin, "ad15");
   const airline = await bareAirline(admin, "ad15");

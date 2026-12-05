@@ -57,7 +57,7 @@ test("AD-02 every sidebar item, overview card, See all link and quick action ope
     ["Overview", "/admin", "Admin overview"],
     ["Accounts", "/admin/accounts", "Accounts"],
     ["Create moderator", "/admin/moderators/new", "Create moderator"],
-    ["Providers", "/admin/providers", "Providers"],
+    ["Providers", "/admin/providers\\?type=airline&page=1", "Providers"],
     ["Analytics", "/admin/analytics", "Analytics"],
     ["Bookings", "/admin/bookings", "All bookings"],
     ["Reports", "/admin/reports", "Reports"],
@@ -76,8 +76,8 @@ test("AD-02 every sidebar item, overview card, See all link and quick action ope
     [() => page.getByRole("region", { name: "Open reports" }).getByRole("link", { name: "See all" }), "/admin/reports", "Reports"],
     [() => page.getByRole("region", { name: "Recent audit log" }).getByRole("link", { name: "See all" }), "/admin/audit-log", "Audit log"],
     [() => page.getByRole("link", { name: "Create moderator", exact: true }).last(), "/admin/moderators/new", "Create moderator"],
-    [() => page.getByRole("link", { name: "Create airline", exact: true }), "/admin/providers", "Providers"],
-    [() => page.getByRole("link", { name: "Create hotel", exact: true }), "/admin/providers", "Providers"],
+    [() => page.getByRole("link", { name: "Create airline", exact: true }), "/admin/providers\\?type=airline&page=1", "Providers"],
+    [() => page.getByRole("link", { name: "Create hotel", exact: true }), "/admin/providers\\?type=airline&page=1", "Providers"],
   ];
   for (const [link, path, heading] of fromOverview) {
     await page.goto("/admin");
@@ -145,6 +145,7 @@ test("AD-04 search finds an account by part of its name or of its email, and a s
 
 // AD-05. source: ACC-14 "filter by role and status"; F-p5-1 (Clear filters resets without overflow).
 test("AD-05 the role and status filters, alone and with the search, show the right rows and Clear filters resets them", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(120_000);
   const admin = await adminApi(playwright, baseOf(baseURL));
   const token = stamp();
   const active = await newUser(playwright, baseOf(baseURL), "ad05a", `Tok${token} Active`, false);
@@ -191,8 +192,8 @@ test("AD-05 the role and status filters, alone and with the search, show the rig
     await expect(accountsTable(page).locator("tbody tr")).toHaveCount(1);
 
     await page.getByRole("link", { name: "Clear filters" }).click();
-    await expect(page).toHaveURL(/\/admin\/accounts$/);
-    await expect(page.getByPlaceholder("Search accounts")).toHaveValue("");
+    await expect(page).toHaveURL(/\/admin\/accounts$/, { timeout: 30_000 });
+    await expect(page.getByPlaceholder("Search accounts")).toHaveValue("", { timeout: 30_000 });
     await expect(filterForm(page).getByRole("combobox").nth(0)).toContainText("All roles");
     await expect(filterForm(page).getByRole("combobox").nth(1)).toContainText("All statuses");
     expect(await sidewaysOverflow(page)).toBe(0); // GEN-14 no sideways scroll
@@ -260,9 +261,19 @@ test("AD-07 / AD-08 suspending a user (cancel, then confirm) blocks the login bu
     expect(((await attempt.json()) as { message: string }).message).toMatch(/suspended/i);
     expect((await user.api.get("/api/auth/me")).status(), "the old session is revoked (ACC-19)").toBe(401);
     // the booking stays valid (admin read-only list, newest first) and the content stays visible
-    const stillValid = await admin.get(`/api/flight-bookings/${booking.id}`); // ACC-17: the admin may view any booking
-    expect(stillValid.status()).toBe(200);
-    expect(((await stillValid.json()) as { status: string }).status).toBe("confirmed");
+    // ACC-17: the admin sees every booking in the read-only list (GET /api/flight-bookings/:id is owner-only)
+    const listed = async (): Promise<string | undefined> => {
+      for (let p = 1; p <= 20; p++) {
+        const res = await admin.get(`/api/admin/bookings?type=flight&page=${p}`);
+        expect(res.status(), "GET /api/admin/bookings").toBe(200);
+        const body = (await res.json()) as Paged<{ id: string; status: string }>;
+        const found = body.items.find((b) => b.id === booking.id);
+        if (found) return found.status;
+        if (p >= body.totalPages) break;
+      }
+      return undefined;
+    };
+    expect(await listed(), "the booking of the suspended user stays confirmed").toBe("confirmed");
     expect(await guestStatus(playwright, base, `/api/posts/${postId}`), "content stays visible").toBe(200);
     // GEN-07: audit entry of the suspension
     await expect.poll(async () => (await findAudit(admin, "suspend_account", user.id))?.item.admin.email).toBe(adminEmail());

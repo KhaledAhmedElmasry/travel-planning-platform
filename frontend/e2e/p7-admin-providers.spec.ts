@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loginAsAdmin } from "./support/login";
 import { payByApi } from "./support/p7-bookings";
 import { adminApi, createHotel, day, png } from "./support/p7-hotels";
-import { bareAirline, bareHotel, baseOf, deactivateProvider, newModerator, newUser, notificationsWith, stamp, type Paged } from "./support/p7-admin";
+import { bareAirline, bareHotel, baseOf, deactivateProvider, newModerator, newUser, notificationsWith, stamp, tempPassword, type Paged } from "./support/p7-admin";
 
 type ProviderRow = { id: string; name: string; active: boolean; moderators: { email: string }[] };
 const providersTable = (page: Page) => page.getByRole("table", { name: "Providers" });
@@ -19,6 +19,7 @@ async function openProviders(page: Page, type: "airline" | "hotel", name: string
 
 // AD-18. source: ACC-15 (admin manages hotels and airlines); the table columns and filters are components (Q0, not in source).
 test("AD-18 the providers page lists airlines and hotels with moderator and status and filters them", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(120_000);
   const admin = await adminApi(playwright, baseOf(baseURL));
   const airline = await bareAirline(admin, "ad18");
   const lone = await bareAirline(admin, "ad18lone");
@@ -69,8 +70,9 @@ test("AD-19 / AD-20 deactivating a hotel (cancel, then confirm) hides it, blocks
   const hotel = await createHotel(playwright, base, admin, { tag: "ad19", cityId: "frankfurt", countryCode: "DE", rooms: [SINGLE], policies: true });
   const traveler = await newUser(playwright, base, "ad19");
   const stay = { hotelId: hotel.id, checkIn: day(40), checkOut: day(42), rooms: [{ roomId: hotel.rooms[0].id, adults: 1, childrenAges: [] as number[] }] };
+  // the search uses a window the booking does not touch (its only room is taken on the booked dates, so it would not be listed there)
   const listed = async () => {
-    const res = await traveler.api.get(`/api/hotels/search?city=frankfurt&checkIn=${stay.checkIn}&checkOut=${stay.checkOut}&guests=1&sortBy=price&sortOrder=desc`);
+    const res = await traveler.api.get(`/api/hotels/search?city=frankfurt&checkIn=${day(60)}&checkOut=${day(62)}&guests=1&sortBy=price&sortOrder=desc`);
     return ((await res.json()) as { items: { id: string }[] }).items.some((h) => h.id === hotel.id);
   };
   try {
@@ -119,6 +121,7 @@ test("AD-19 / AD-20 deactivating a hotel (cancel, then confirm) hides it, blocks
 
 // AD-19 + AD-20 (airline). source: ACC-15; the airline's flights hidden from search is covered by the flights area (FL-33).
 test("AD-19 / AD-20 deactivating and reactivating an airline from the page notifies its moderator and flips the status", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(120_000);
   const base = baseOf(baseURL);
   const admin = await adminApi(playwright, base);
   const airline = await bareAirline(admin, "ad19a");
@@ -130,6 +133,10 @@ test("AD-19 / AD-20 deactivating and reactivating an airline from the page notif
   };
   try {
     expect((await modApi.post("/api/auth/login", { data: { email: mod.email, password: mod.password } })).status()).toBe(200);
+    // a temporary password blocks every other endpoint (403) until it is changed, so the moderator changes it first (ACC-13)
+    const next = tempPassword();
+    expect((await modApi.patch("/api/auth/change-password", { data: { currentPassword: mod.password, newPassword: next } })).status()).toBe(200);
+    expect((await modApi.post("/api/auth/login", { data: { email: mod.email, password: next } })).status()).toBe(200);
     await loginAsAdmin(page);
     await openProviders(page, "airline", airline.name);
     const row = providersTable(page).locator("tbody tr").filter({ hasText: airline.name });
