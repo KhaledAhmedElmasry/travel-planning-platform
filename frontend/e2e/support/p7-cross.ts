@@ -33,6 +33,7 @@ export async function apiAs(pw: Playwright, baseURL: string, role: Role): Promis
 export type Ids = {
   flightId: string | null;
   hotelId: string | null;
+  hotelRoomId: string | null;
   postId: string | null;
   authorId: string | null;
   publicItineraryId: string | null;
@@ -69,9 +70,11 @@ export function sampleIds(pw: Playwright, baseURL: string): Promise<Ids> {
       } catch {
         flightId = null;
       }
+      const hotelId = await firstId(guest, `/api/hotels/search?city=cairo&checkIn=${day(10)}&checkOut=${day(12)}&guests=1`);
       return {
         flightId,
-        hotelId: await firstId(guest, `/api/hotels/search?city=cairo&checkIn=${day(10)}&checkOut=${day(12)}&guests=1`),
+        hotelId,
+        hotelRoomId: hotelId ? await firstId(guest, `/api/hotels/${hotelId}/rooms/available?checkIn=${day(10)}&checkOut=${day(12)}&page=1`) : null,
         postId: posts.items[0]?.id ?? null,
         authorId: posts.items[0]?.author.id ?? null,
         publicItineraryId: await firstId(guest, "/api/itineraries/public/search"),
@@ -130,7 +133,7 @@ export const ROUTES: RouteDef[] = [
   { path: (i) => i.hotelBookingId && `/checkout/hotel/${i.hotelBookingId}/done`, access: "user" },
   { path: "/favourites", access: "user" },
   { path: (i) => i.flightId && `/flights/${i.flightId}/book?cabinClass=economy&adults=1`, access: "user" },
-  { path: (i) => i.hotelId && `/hotels/${i.hotelId}/book?checkIn=${day(10)}&checkOut=${day(12)}&guests=1`, access: "user" },
+  { path: (i) => i.hotelId && i.hotelRoomId && `/hotels/${i.hotelId}/book?checkIn=${day(10)}&checkOut=${day(12)}&roomIds=${i.hotelRoomId}&guests=1`, access: "user" },
   { path: "/my/itineraries", access: "user" },
   { path: "/my/itineraries/new", access: "user" },
   { path: (i) => i.myItineraryId && `/my/itineraries/${i.myItineraryId}`, access: "user" },
@@ -176,10 +179,19 @@ export function expected(role: Role, access: Access): Outcome | null {
   return owner[access] === role ? "OPEN" : "FORBIDDEN";
 }
 
-/** Opens a path and classifies the answer: the final URL decides LOGIN / FORBIDDEN, else the status of the page. */
+/**
+ * Opens a path and classifies the answer once the page has settled: a protected page may send the browser on after the first
+ * answer (the guest through /resume-session to /login, the wrong role to /forbidden, some pages by a client-side redirect).
+ */
 export async function visit(page: Page, path: string): Promise<{ outcome: Outcome; status: number; finalPath: string }> {
   const response = await page.goto(path, { waitUntil: "domcontentloaded" });
   const status = response?.status() ?? 0;
+  await page.waitForLoadState("networkidle");
+  if (new URL(page.url()).pathname === "/resume-session") {
+    // /resume-session tries one refresh and then sends a guest to /login (resume-session.tsx)
+    await page.waitForURL((u) => u.pathname !== "/resume-session", { timeout: 20_000 });
+    await page.waitForLoadState("networkidle");
+  }
   const url = new URL(page.url());
   const finalPath = url.pathname + url.search;
   if (url.pathname === "/login") return { outcome: "LOGIN", status, finalPath };

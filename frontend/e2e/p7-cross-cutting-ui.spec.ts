@@ -6,7 +6,7 @@
 // audit.* account (and posts / itineraries) and the data is not shared with another spec.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dateWithFlight, resultsOf } from "./support/p7-flights";
 import { day } from "./support/p7-hotels";
 import { NEW_PASSWORD, loginApi, registerAccount } from "./support/p7-shell-auth";
@@ -118,8 +118,8 @@ test("XC-07 Save on the profile shows loading, then success; a refused save show
   await expect(save).toBeEnabled(); // recovery: the form can be sent again
   await page.unroute(writes, refuse);
   await save.click();
-  await expect(page.getByText("Profile saved").first()).toBeVisible();
-  expect(((await (await page.request.get("/api/auth/me")).json()) as { name: string; email: string }).name).toBe("Audit Refused Name");
+  // the first save's toast may still be on screen: the proof of the retry is the saved name
+  await expect.poll(async () => ((await (await page.request.get("/api/auth/me")).json()) as { name: string }).name).toBe("Audit Refused Name");
   expect(account.email).toMatch(/^audit\.xc07\./);
 });
 
@@ -162,17 +162,14 @@ test("XC-09 page titles and primary buttons share one style on pages of every ro
       await page.context().clearCookies();
       await loginAs(page, p.as);
       await page.goto(p.path);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      const styles = await page.evaluate((buttonName) => {
-        const pick = (el: Element, keys: string[]) => keys.map((k) => `${k}=${getComputedStyle(el).getPropertyValue(k)}`).join(";");
-        const h1 = document.querySelector("main h1") as Element;
-        const button = [...document.querySelectorAll("main button")].find((b) => (b.textContent ?? "").trim() === buttonName) as Element;
-        return {
-          h1: pick(h1, ["font-family", "font-size", "font-weight", "color", "line-height"]),
-          button: pick(button, ["background-color", "color", "font-family", "font-size", "font-weight", "border-radius", "height"]),
-          body: pick(document.body, ["font-family", "background-color"]),
-        };
-      }, p.button);
+      const title = page.getByRole("heading", { level: 1 }).first();
+      const button = page.getByRole("button", { name: p.button, exact: true }).first();
+      await expect(title).toBeVisible();
+      await expect(button).toBeVisible();
+      const h1 = await title.evaluate((el) => ["font-family", "font-size", "font-weight", "color", "line-height"].map((k) => `${k}=${getComputedStyle(el).getPropertyValue(k)}`).join(";"));
+      const btn = await button.evaluate((el) => ["background-color", "color", "font-family", "font-size", "font-weight", "border-radius", "height"].map((k) => `${k}=${getComputedStyle(el).getPropertyValue(k)}`).join(";"));
+      const body = await page.evaluate(() => ["font-family", "background-color"].map((k) => `${k}=${getComputedStyle(document.body).getPropertyValue(k)}`).join(";"));
+      const styles = { h1, button: btn, body };
       seen.push({ ...styles, where: `${p.as} ${p.path}` });
     }
     for (const key of ["h1", "button", "body"] as const) {
@@ -188,7 +185,8 @@ test("XC-10 the login, forgot-password, new-itinerary and new-post forms show a 
   test.setTimeout(90_000);
   await page.goto("/login");
   await page.getByRole("button", { name: "Log in" }).click();
-  expect(await expectFieldErrors(page, 2)).toHaveLength(2);
+  // an empty email is not a field error on login: the backend answers it with the generic 401 (Q31, login.dto.ts), only the password is required
+  expect(await expectFieldErrors(page, 1)).toEqual(["Password is required"]);
 
   await page.goto("/forgot-password");
   await page.getByRole("button", { name: /^Send/ }).click();
@@ -310,26 +308,33 @@ test("XC-21 prices on flights, hotels and bookings all carry the platform curren
   test.setTimeout(90_000);
   const env = readFileSync(join(__dirname, "..", "..", "backend", ".env"), "utf8");
   const currency = env.split(/\r?\n/).find((l) => l.startsWith("PLATFORM_CURRENCY="))?.slice("PLATFORM_CURRENCY=".length).trim();
-  const codesOnPage = async () => {
+  // Prices are written "$120.00" (symbol of the platform currency), some with the code after them ("$120.00 USD")
+  const symbol = new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(0).replace(/[\d.,\s]/g, "");
+  const pricesOnPage = async () => {
     const text = await page.getByRole("main").innerText();
-    return [...text.matchAll(/[\d,]+\.\d{2}\s+([A-Z]{3})\b/g)].map((m) => m[1]);
+    return {
+      symbols: [...text.matchAll(/([^\s\d.,A-Za-z]{1,3})\s?\d[\d,]*\.\d{2}/g)].map((m) => m[1]),
+      codes: [...text.matchAll(/\d\.\d{2}\s+([A-Z]{3})/g)].map((m) => m[1]),
+    };
   };
   const date = await dateWithFlight(page.request, "CAI", "DXB");
-  const pages: [Role, string, boolean][] = [
-    ["guest", `/flights?origin=CAI&destination=DXB&departureDate=${date}`, true],
-    ["guest", `/hotels?city=riyadh&checkIn=${day(10)}&checkOut=${day(12)}&guests=1&rooms=1`, true],
-    ["user", "/bookings", false],
-    ["admin", "/admin/bookings", false],
+  const pages: [Role, string, Locator | null][] = [
+    ["guest", `/flights?origin=CAI&destination=DXB&departureDate=${date}`, page.getByRole("region", { name: "Search results" }).getByRole("link", { name: "View details" }).first()],
+    ["guest", `/hotels?city=riyadh&checkIn=${day(10)}&checkOut=${day(12)}&guests=1&rooms=1`, page.getByRole("region", { name: "Hotel search results" }).getByRole("article").first()],
+    ["user", "/bookings", null],
+    ["admin", "/admin/bookings", null],
   ];
-  for (const [role, path, mustShowPrice] of pages) {
+  for (const [role, path, firstResult] of pages) {
     await page.context().clearCookies();
     await loginAs(page, role);
     await page.goto(path);
     await expect(page.getByRole("main")).toBeVisible();
+    if (firstResult) await expect(firstResult).toBeVisible();
     await page.waitForLoadState("networkidle");
-    const codes = await codesOnPage();
-    expect(codes.filter((c) => c !== currency), `${path}: price codes other than ${currency}`).toEqual([]);
-    // tdd-allow: how many prices a page shows depends on the demo data; only that the first two pages show some is required
-    if (mustShowPrice) expect(codes, `${path}: shows prices`).toContain(currency);
+    const { symbols, codes } = await pricesOnPage();
+    expect(symbols.filter((c) => c !== symbol), `${path}: currency symbols other than ${symbol}`).toEqual([]);
+    expect(codes.filter((c) => c !== currency), `${path}: currency codes other than ${currency}`).toEqual([]);
+    // tdd-allow: how many prices a page shows depends on the demo data; only that the result pages show some is required
+    if (firstResult) expect(symbols, `${path}: shows prices`).toContain(symbol);
   }
 });

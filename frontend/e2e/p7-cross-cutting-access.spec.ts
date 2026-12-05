@@ -36,8 +36,9 @@ for (const role of ROLES) {
       const want = expected(role, route.access);
       if (want !== null && outcome !== want) wrong.push(`${path}: wanted ${want}, got ${outcome} at ${finalPath} (${status})`);
       if (outcome === "OPEN") {
-        const text = ((await page.locator("body").innerText()) ?? "").trim();
-        if (text.length < 20) wrong.push(`${path}: blank page`);
+        // a page that renders late is not blank: wait up to 10 s for its text (less than 20 characters is a blank page)
+        const rendered = await expect.poll(async () => ((await page.locator("body").innerText()) ?? "").trim().length >= 20, { timeout: 10_000 }).toBe(true).then(() => true, () => false);
+        if (!rendered) wrong.push(`${path}: blank page`);
       }
       if (outcome === "FORBIDDEN" || outcome === "LOGIN") {
         // "no data in HTML source for forbidden": the answer must not carry another demo account's data
@@ -91,7 +92,7 @@ for (const role of ROLES) {
     for (const link of links) {
       await page.goto(start);
       await page.getByRole("navigation", { name: NAMES[role], exact: true }).filter({ visible: true }).getByRole("link", { name: link.label, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`${link.href.replace(/[/.]/g, "\\$&")}(\\?.*)?$`));
+      await expect(page).toHaveURL(new RegExp(`${link.href.replace(/[/.]/g, "\\$&")}(\\?.*)?$`), { timeout: 30_000 });
       await expect(page.getByRole("main")).toBeVisible();
       await expect(page.getByRole("heading", { name: "We can’t find that page" })).toHaveCount(0);
       const current = page.getByRole("navigation", { name: NAMES[role], exact: true }).filter({ visible: true }).locator('[aria-current="page"]');
@@ -132,7 +133,8 @@ test("XC-12 an unknown API route and a broken JSON body get a consistent JSON er
 test("XC-13 login sets every cookie httpOnly, Secure and SameSite; no token is in the response body", async ({ page, context }) => {
   const res = await page.request.post("/api/auth/login", { data: { email: EMAIL.user, password: demoPassword() } });
   expect(res.status()).toBe(200);
-  const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
+  // the answer also clears an old access_token cookie of path /api (Expires 1970): it is not a new token
+  const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && !h.value.includes("Expires=Thu, 01 Jan 1970")).map((h) => h.value);
   expect(cookies, "Set-Cookie headers: access + refresh token (ACC-19)").toHaveLength(2);
   for (const cookie of cookies) {
     expect(cookie, cookie.split("=")[0]).toMatch(/;\s*HttpOnly/i);

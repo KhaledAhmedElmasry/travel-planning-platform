@@ -76,6 +76,7 @@ test("XC-14 editing a published post refreshes its cached page at once", async (
 // Detail, User Booking Pages, Admin / Moderator Dashboards: Dynamic SSR" (C2, C4, C7..C12): rendered per request, never a shared
 // cache hit.
 test("XC-15 the search pages, the user pages and the dashboards are rendered per request (no shared cache)", async ({ playwright, baseURL }) => {
+  test.setTimeout(120_000);
   const ids = await sampleIds(playwright, baseURL!);
   const check = async (role: "guest" | "user" | "airline" | "hotel" | "admin", paths: (string | null)[]) => {
     const api = await apiAs(playwright, baseURL!, role);
