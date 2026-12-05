@@ -1,7 +1,9 @@
-// P-18 Hotel details (/hotels/[id]) against the real backend, read-only (nothing is held or written).
+// P-18 Hotel details (/hotels/[id]) against the real backend, read-only (nothing is held or written) except the photo and amenity test, which
+// sets a photo and amenities on Demo Hotel New York and removes the photo again.
 // Needs the demo data (npm run seed:demo). Dates are looked up first: the demo rooms are open only in their
 // availability ranges and other runs may hold rooms, so the dates are scanned instead of fixed.
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAsDemo } from "./support/login";
 
 type Room = { id: string; roomNumber: string; type: string; beds: number; maxOccupancy: number; pricePerNight: number; nights: number; totalPrice: number; currency: string };
 
@@ -122,8 +124,60 @@ test("the reviews section shows the rating summary and the reviews in API order,
   await page.goto(`/hotels/${hotelId}`);
   const section = page.locator('section[aria-labelledby="hotel-reviews"]');
   await expect(section).toContainText(`${reviews.averageRating.toFixed(1)} average from ${reviews.ratingCount} ratings.`);
-  if (reviews.items.length === 0) await expect(section.getByText("No reviews yet")).toBeVisible();
-  else await expect(section.locator("article")).toContainText(reviews.items.map((r) => r.author.name));
+  // Demo Hotel Cairo has the seeded demo reviews, so the list is always shown here (the empty list is the next test).
+  expect(reviews.items.length, "Demo Hotel Cairo needs its demo reviews (npm run seed:demo)").toBeGreaterThan(0);
+  await expect(section.getByText("No reviews yet")).toHaveCount(0);
+  await expect(section.locator("article")).toContainText(reviews.items.map((r) => r.author.name));
+});
+
+/** Demo Hotel New York: no other spec uses it and it has no demo reviews, photos or amenities (seed-demo.ts). */
+async function newYorkHotel(page: Page): Promise<{ id: string; name: string }> {
+  await loginAsDemo(page, "demo.hotel.new_york@yallaway.local");
+  const me = (await (await page.request.get("/api/auth/me")).json()) as { hotelId: string };
+  return (await (await page.request.get(`/api/hotels/${me.hotelId}`)).json()) as { id: string; name: string };
+}
+
+// source: Excel GEN-04 + team leader 26 Nov - an empty list says "No reviews yet" (HTL-24: the reviews of the hotel);
+// the empty state of the P-18 reviews section is checked on a hotel that has no reviews, not inside an `if`
+test("a hotel without reviews says No reviews yet in the reviews section", async ({ page }) => {
+  const hotel = await newYorkHotel(page);
+  const reviews = (await (await page.request.get(`/api/hotels/${hotel.id}/reviews?page=1`)).json()) as { items: unknown[] };
+  expect(reviews.items, "Demo Hotel New York must have no reviews").toHaveLength(0);
+  await page.goto(`/hotels/${hotel.id}`);
+  const section = page.locator('section[aria-labelledby="hotel-reviews"]');
+  await expect(section.getByText("No reviews yet")).toBeVisible();
+  await expect(section.locator("article")).toHaveCount(0);
+});
+
+// source: Excel HTL-02 "a hotel details page showing the hotel profile, photos, amenities, ..."; HTL-01 photos and
+// amenities are part of the profile. The photos (a 1x1 PNG, GEN-08: JPG or PNG) and the amenities are set through the
+// moderator's API first; the photos are removed again, the amenity list cannot be emptied (the backend reads an empty
+// list as "not changed"), so the same two amenities are set on every run.
+test("shows the hotel's photos and amenities", async ({ page, isMobile }) => {
+  test.skip(isMobile, "adds and removes a photo of one shared demo hotel: runs in the desktop project only");
+  const hotel = await newYorkHotel(page);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const photo = (n: number) => ({ name: `e2e-${n}.png`, mimeType: "image/png", buffer: png });
+  const update = await page.request.patch(`/api/hotels/${hotel.id}`, {
+    multipart: { amenities: "Free Wi-Fi,Rooftop pool", photos: photo(1) },
+  });
+  expect(update.status(), "set photo and amenities").toBe(200);
+  const added = (await (await page.request.get(`/api/hotels/${hotel.id}`)).json()) as { photos: { id: string; url: string }[] };
+  try {
+    expect(added.photos).toHaveLength(1);
+    await page.goto(`/hotels/${hotel.id}`);
+    const image = page.getByRole("img", { name: `${hotel.name} photo 1` });
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute("src", added.photos[0].url);
+    const amenities = page.getByRole("list", { name: "Amenities", exact: true });
+    await expect(amenities.getByRole("listitem")).toHaveText(["Free Wi-Fi", "Rooftop pool"]);
+  } finally {
+    await page.request.patch(`/api/hotels/${hotel.id}`, { multipart: { removePhotoIds: added.photos.map((p) => p.id).join(",") } });
+  }
+  const after = (await (await page.request.get(`/api/hotels/${hotel.id}`)).json()) as { photos: unknown[] };
+  expect(after.photos).toHaveLength(0);
+  await page.goto(`/hotels/${hotel.id}`);
+  await expect(page.getByText(`No photos available for ${hotel.name}`)).toBeAttached();
 });
 
 // source: Excel HTL-24 - reviews newest first, each with its rating (HTL-23: 1-5) and text; team leader 1 Dec - demo
