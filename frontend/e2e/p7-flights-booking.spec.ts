@@ -136,7 +136,7 @@ test("FL-20 one adult with one extra bag: summary lists everything, the hold is 
     const quote = (await (await quoted).json()) as { totalAmount: number };
     expect(quote.totalAmount).toBe(20000 + bag.extraBagPrice);
     const main = page.getByRole("main");
-    await expect(main.getByText(`${before.airline.name} ${f.flightNumber}`)).toBeVisible();
+    await expect(main.getByText(`${before.airline.name} ${f.flightNumber}`).first()).toBeVisible();
     await expect(main.getByText("Mona Hassan")).toBeVisible();
     await expect(main.getByText(/1 extra bag/)).toBeVisible();
     await expect(main.getByText("Total · 1 seat")).toBeVisible();
@@ -263,7 +263,7 @@ test("FL-23 round trip: the bag fee preview equals the fee and the total on the 
     const main = page.getByRole("main");
     await expect(main.getByText(/Outbound ·/)).toBeVisible();
     await expect(main.getByText(/Return ·/)).toBeVisible();
-    await expect(main.getByText(`+ ${priceText(fee)}`)).toBeVisible();
+    await expect(main.getByText(`${priceText(fee)} bags`)).toBeVisible();
     await expect(main.getByText(priceText(quote.totalAmount)).last()).toBeVisible();
   } finally {
     await cancelFlights(am.request, [out, back]);
@@ -325,7 +325,7 @@ test("FL-25 two users take the last two seats at the same moment: exactly one su
     const winner = (await holds[0]).status() === 201 ? page : second;
     const loser = winner === page ? second : page;
     await expect(winner.getByRole("checkbox")).toBeVisible();
-    await expect(loser.getByRole("alert")).toContainText(/seats/i);
+    await expect(loser.getByRole("alert").and(loser.locator(":not(#__next-route-announcer__)"))).toContainText(/seats/i);
     await expect(loser.getByRole("link", { name: "Back to the search" })).toBeVisible();
     const d = await detailsApi(page.request, f.id);
     expect(d.cabins[0]).toMatchObject({ seatsRemaining: 0, soldOut: true });

@@ -89,7 +89,7 @@ test("FL-04 empty date, past date and passenger counts are prevented or answered
   await pickAirport(page, "From", "CAI");
   await pickAirport(page, "To", "DXB");
   await expect(page.getByRole("button", { name: "Search flights" })).toBeDisabled(); // no date yet
-  await page.getByRole("button", { name: "Pick a date" }).click();
+  await page.getByRole("button", { name: "Departure date" }).click();
   const today = new Date().getDate();
   if (today > 1) await expect(page.getByRole("grid").locator("button:disabled").first()).toBeVisible(); // days before today
   await page.keyboard.press("Escape");
@@ -449,7 +449,7 @@ test("FL-31 durations use one format on results and details (3h, 45m, 3h 35m)", 
 });
 
 // source: Excel PAY-04 (platform currency on every price) and GEN-15; the currency value comes from backend/.env
-test("FL-32 results, empty results and details show the platform currency the API returns", async ({ page }) => {
+test("FL-32 results, empty results and details show the platform currency the API returns", async ({ page, isMobile }) => {
   const env = readFileSync(join(__dirname, "..", "..", "backend", ".env"), "utf8");
   const currency = env.split(/\r?\n/).find((l) => l.startsWith("PLATFORM_CURRENCY="))?.slice("PLATFORM_CURRENCY=".length).trim();
   expect(currency, "PLATFORM_CURRENCY in backend/.env").toBeTruthy();
@@ -458,6 +458,7 @@ test("FL-32 results, empty results and details show the platform currency the AP
   expect(d.currency).toBe(currency);
   expect((await searchApi(page.request, `origin=CAI&destination=DXB&departureDate=${date}`)).currency).toBe(currency);
   await page.goto(`/flights?origin=CAI&destination=DXB&departureDate=${date}`);
+  if (isMobile) await page.getByRole("button", { name: "Filters" }).click();
   await expect(page.getByLabel(`Min price (${currency})`)).toBeVisible();
   await expect(resultsOf(page).getByText(currency!, { exact: true }).first()).toBeVisible();
   await page.goto(`/flights/${d.id}`);
