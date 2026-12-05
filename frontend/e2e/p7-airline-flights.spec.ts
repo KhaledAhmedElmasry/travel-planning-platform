@@ -234,7 +234,7 @@ test("AL-13 all four cabin categories can be added once each through the form; t
       if (i > 0) await choose(label);
       await fill("10", `${100 + i}.00`, "1", "23");
       await add.getByRole("button", { name: "Add cabin" }).click();
-      await expect(page.getByText("Cabin category added.")).toBeVisible();
+      await expect(page.getByText("Cabin category added.").first()).toBeVisible();
       await expect.poll(async () => (await detailsApi(page.request, flight.id)).cabins.map((c) => c.cabinClass)).toContain(key);
       if (i < 3) {
         await add.getByRole("combobox", { name: /Cabin category/ }).click();
@@ -337,6 +337,8 @@ test("AL-16 a flight with a booking has its airports locked (screen and API 409)
     await expect(page.getByRole("combobox", { name: "Arrival airport" })).toBeEnabled();
     await expect(lockedHint(page)).toHaveCount(0);
     await pickFormAirport(page, "Arrival airport", "HND");
+    // the local arrival clock is kept at the new airport: 13:30 at HND is before the 10:00 RUH departure in UTC, so set a later one
+    await page.getByLabel("Time", { exact: true }).nth(1).fill("20:00");
     await page.getByRole("button", { name: "Save flight changes" }).click();
     await expect(page.getByText("Flight updated.")).toBeVisible();
     await expect.poll(async () => ((await (await page.request.get(`/api/flights/${free.id}`)).json()) as { arrivalAirport: { iataCode: string } }).arrivalAirport.iataCode).toBe("HND");

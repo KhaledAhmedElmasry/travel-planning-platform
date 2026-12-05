@@ -24,6 +24,7 @@ const ECON = [{ cabinClass: "economy", seats: 5, price: 20000 }];
 // source: GEN-14 (navigation/IA: every page reachable, none a dead end); ACC-04 role home. Each link of the overview and of
 // the sidebar (the menu sheet on a phone) is clicked and must open the page it names (heading), never the not-found page.
 test("AL-02 every card, quick action and sidebar link of the airline overview opens its page", async ({ page, isMobile }) => {
+  test.setTimeout(180_000); // /airline streams every Scheduled flight of Demo Air: the load event can take over 30 s
   await loginAsDemo(page, DEMO_AIR_MOD);
   const sidebar = [
     ["Overview", "/airline", "Airline overview"],
@@ -33,7 +34,7 @@ test("AL-02 every card, quick action and sidebar link of the airline overview op
     ["Cancellation policy", "/airline/cancellation-policy", "Cancellation policy"],
   ] as const;
   for (const [label, href, title] of sidebar) {
-    await page.goto("/airline");
+    await page.goto("/airline", { waitUntil: "domcontentloaded" });
     if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
     const nav = page.getByRole("navigation", { name: isMobile ? "Main" : "Dashboard" });
     await nav.getByRole("link", { name: label, exact: true }).click();
@@ -83,7 +84,7 @@ test("AL-03 the moderator saves a new name, code and logo; a reload keeps them a
   await page.reload();
   await expect(page.getByLabel("Airline name")).toHaveValue(name);
   await expect(page.getByLabel("Airline code")).toHaveValue(code);
-  await expect(page.getByText("Current logo")).toBeVisible();
+  await expect(page.getByText("Current logo", { exact: true })).toBeVisible();
   a.name = name;
   a.code = code;
 });
@@ -132,7 +133,10 @@ test("AL-04 an empty name, a code another airline uses, a 6 MB logo and a GIF lo
   await expect(page.getByText("Airline profile saved")).toBeVisible();
   const first = (await airlineApi(page.request, a.airlineId)).logoUrl!;
   await page.reload();
-  await page.locator('input[type="file"]').setInputFiles({ name: "two.png", mimeType: "image/png", buffer: PNG_1X1 });
+  await expect(async () => {
+    await page.locator('input[type="file"]').setInputFiles({ name: "two.png", mimeType: "image/png", buffer: PNG_1X1 });
+    await expect(page.getByText("1 of 1 · JPG or PNG, up to 5 MB each")).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Airline profile saved")).toBeVisible();
   const second = (await airlineApi(page.request, a.airlineId)).logoUrl!;
@@ -291,23 +295,20 @@ test("AL-09 a removed tier is gone after Save policy and back after Discard chan
   expect((await airlineApi(page.request, a.airlineId)).cancellationTiers).toEqual([{ daysBefore: 2, refundPercentage: 50 }]);
 });
 
-// source: Excel GEN-03 "The system shall ask for confirmation before destructive actions (delete, cancel)." and the scenario
-// AL-09 of 07-browser/airline.md: removing a tier asks first; dismissing keeps it. Suspected bug: the Remove button deletes
-// the row at once (frontend/src/components/app/tiers-editor.tsx, the Trash2Icon button, onClick -> onChange(filter)).
-test("AL-09 removing a tier asks for confirmation first: dismissing keeps it, confirming removes it", async ({ page, browser, baseURL }) => {
+// source: Excel GEN-03 "ask for confirmation before destructive actions (delete, cancel)"; Khaled 2026-12-05 popup: removing an
+// unsaved tier row is not a destructive action (GEN-03): it is a draft edit, Save policy is the real change and Discard changes
+// undoes it. So: Remove asks nothing, Discard restores the tier, and nothing is saved until Save policy.
+test("AL-09 removing a tier is a draft edit: Discard changes restores it and nothing is saved until Save policy", async ({ page, browser, baseURL }) => {
   const a = await sharedAirline(browser, baseURL);
   await loginOwn(page.request, a);
-  expect((await page.request.put(`/api/airlines/${a.airlineId}/cancellation-policy`, { data: { tiers: [{ daysBefore: 7, refundPercentage: 100 }, { daysBefore: 2, refundPercentage: 50 }] } })).status()).toBe(200);
+  const tiers = [{ daysBefore: 7, refundPercentage: 100 }, { daysBefore: 2, refundPercentage: 50 }];
+  expect((await page.request.put(`/api/airlines/${a.airlineId}/cancellation-policy`, { data: { tiers } })).status()).toBe(200);
   await page.goto("/airline/cancellation-policy");
   await page.getByRole("button", { name: "Remove tier 7 days" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toBeVisible({ timeout: 3000 });
-  await dialog.getByRole("button", { name: /keep|cancel|no/i }).click();
-  await expect(page.locator('input[id$="-days"]')).toHaveCount(2);
-  await page.getByRole("button", { name: "Remove tier 7 days" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: /confirm|remove|delete|yes/i }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.locator('input[id$="-days"]')).toHaveCount(1);
-  await page.getByRole("button", { name: "Save policy" }).click();
-  await expect(page.getByText("Cancellation policy saved")).toBeVisible();
-  expect((await airlineApi(page.request, a.airlineId)).cancellationTiers).toEqual([{ daysBefore: 2, refundPercentage: 50 }]);
+  expect((await airlineApi(page.request, a.airlineId)).cancellationTiers, "nothing saved before Save policy").toEqual(tiers);
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.locator('input[id$="-days"]')).toHaveCount(2);
+  expect((await airlineApi(page.request, a.airlineId)).cancellationTiers).toEqual(tiers);
 });

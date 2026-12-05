@@ -3,7 +3,8 @@
 // Passwords are never written here: the moderator gets a random temporary password and a random new one.
 import { randomBytes } from "node:crypto";
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { newTraveler } from "./p7-bookings";
+import { demoPassword } from "./login";
+import { loginAs } from "./p7-bookings";
 import { sessionAs } from "./p7-flights";
 
 export const DEMO_AIR_MOD = "demo.airline@yallaway.local";
@@ -75,7 +76,11 @@ export async function loginOwn(request: APIRequestContext, a: OwnAirline): Promi
 /** A separate logged-in browser context of a NEW registered user (audit.<tag>.<time>@example.test). */
 export async function newTravelerSession(browser: Browser, baseURL: string | undefined, tag: string): Promise<{ context: BrowserContext; request: APIRequestContext; email: string }> {
   const context = await browser.newContext({ baseURL });
-  const email = await newTraveler(context.request, tag);
+  // own registration with a random suffix: newTraveler() names the account by the millisecond only and two runs can collide (409)
+  const email = `audit.${tag}.${Date.now()}.${rnd(3)}@example.test`;
+  const reg = await context.request.post("/api/auth/register", { data: { name: "Audit Traveler", email, password: demoPassword(), acceptTerms: true } });
+  expect(reg.status(), "register").toBe(201);
+  await loginAs(context.request, email);
   return { context, request: context.request, email };
 }
 
@@ -86,7 +91,8 @@ export async function pickDay(page: Page, label: string, date: string): Promise<
   for (let i = 0; i < 24 && (await cell.count()) === 0; i++) {
     await page.getByRole("button", { name: "Go to the Next Month" }).click();
   }
-  await cell.getByRole("button").click();
+  // dispatchEvent: the popover re-renders while it animates, so a normal click never finds the button "stable"
+  await cell.getByRole("button").dispatchEvent("click");
 }
 
 /** Picks a local "YYYY-MM-DDTHH:mm" in the flight form's picker `label` ("Departure date and time" / "Arrival date and time"). */
