@@ -48,6 +48,46 @@ describe('Hotels, reservations and reviews', () => {
   });
 
   describe('HTL-01 hotel profile (Mandatory row 36), GEN-08 photos', () => {
+    // source: GEN-08 (Mandatory row 92) uploads outside the limits are rejected. A photo over the
+    // 20 MB upload cap is cut off by multer with 413 before the 5 MB check (status: not in source,
+    // Q0, the same as post and activity images); Swagger did not list it (F-hotels-2).
+    it('GEN-08: a photo over the 20 MB upload cap answers the documented 413 on create and edit', async () => {
+      const huge = photo(
+        Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]),
+        'huge.png',
+        'image/png',
+      );
+      const created = await (
+        await t.admin()
+      ).post('/api/hotels', undefined, {
+        fields: {
+          name: `Hotel ${unique('h')}`,
+          address: '1 Nile Street',
+          cityId: 'cairo',
+          countryCode: 'EG',
+          description: 'A hotel for the system tests.',
+          starRating: '4',
+        },
+        files: [huge],
+      });
+      expect(created.status).toBe(413);
+      expect(created.body).toMatchObject({
+        statusCode: 413,
+        error: 'PAYLOAD_TOO_LARGE',
+      });
+      const hotel = await hotelWithModerator(t);
+      const edited = await hotel.moderator.client.patch(
+        `/api/hotels/${hotel.hotelId}`,
+        undefined,
+        { files: [huge] },
+      );
+      expect(edited.status).toBe(413);
+      expect(edited.body).toMatchObject({
+        statusCode: 413,
+        error: 'PAYLOAD_TOO_LARGE',
+      });
+    });
+
     it('an admin creates a hotel with name, address, city and country, description, photos, star class, amenities', async () => {
       const admin = await t.admin();
       const res = await admin.post('/api/hotels', undefined, {
