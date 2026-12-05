@@ -129,7 +129,7 @@ function VerifyEmailReminder({ email }: { email: string }) {
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-center text-sm">
-      <p role="status">Please verify your email address: open the link we sent to {email}.</p>
+      <p role="status" className="wrap-anywhere">Please verify your email address: open the link we sent to {email}.</p>
       <Button type="button" variant="link" size="sm" className="min-h-11" disabled={sending} onClick={resend}>
         {sending ? "Sending…" : "Resend link"}
       </Button>
