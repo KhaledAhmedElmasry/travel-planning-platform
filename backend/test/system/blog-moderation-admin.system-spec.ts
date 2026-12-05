@@ -1407,6 +1407,8 @@ describe('Blog, moderation and administration', () => {
         (await admin.get('/api/admin/accounts', { query: { role: 'king' } }))
           .status,
       ).toBe(400);
+      // Self-contained: guarantee more than one full page of accounts exist.
+      for (let i = 0; i < 10; i++) await t.user(`Page filler ${i} ${word}`);
       const everyone = await admin.get('/api/admin/accounts');
       expect(everyone.body.items).toHaveLength(10);
       expect(everyone.body.total).toBeGreaterThan(10);
