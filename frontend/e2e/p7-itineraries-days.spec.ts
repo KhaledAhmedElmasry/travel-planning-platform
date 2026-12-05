@@ -334,6 +334,7 @@ test("IT-16 a JPG and a PNG are stored and served; a 6th image, a 6 MB file and 
 // double-entry risk). EXPECTED FAILURE (suspected): day-card.tsx:32-33, activity-card.tsx:32-36, budget-row.tsx:27-30,
 // transport-row.tsx:24-29 keep the typed state of the Add instance.
 test("IT-17 the Add day / activity / budget entry / transport cost dialogs start empty again after saving and after cancelling", async ({ page }) => {
+  test.setTimeout(120_000); // four dialogs, each saved and cancelled: longer than the 30 s default on this build
   await makeTraveler(page.request, "it17");
   const made = await createItinerary(page.request, { startDate: START, cities: ["cairo"] });
   try {
