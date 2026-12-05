@@ -136,7 +136,7 @@ export async function pickNights(page: Page, from: string, to: string): Promise<
 /** Chooses what the "Change dates" form does (Add / Remove / Block / Unblock ... dates). */
 export async function chooseAction(page: Page, label: "Add bookable dates" | "Remove bookable dates" | "Block dates" | "Unblock dates"): Promise<void> {
   await page.getByLabel("What do you want to do?").click();
-  await page.getByRole("option", { name: label }).click();
+  await page.getByRole("option", { name: label, exact: true }).click();
 }
 
 /** The error text under the "Nights" field (GEN-02). */

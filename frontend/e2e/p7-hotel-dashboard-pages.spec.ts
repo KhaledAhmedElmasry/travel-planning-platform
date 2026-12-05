@@ -11,6 +11,9 @@ import { submitLogin } from "./support/p7-shell-auth";
 
 const CAIRO = "demo.hotel.cairo@yallaway.local";
 
+// Many page loads per test (production build, shared database): the default 30 s is too short.
+test.describe.configure({ timeout: 120_000 });
+
 // HD-01. source: Excel ACC-04 "land on their role's home page" (decision 23 Nov: HM -> /hotel); the hotel id of the account comes from
 // GET /api/auth/me (ACC-13). Role landing alone is also EXISTING (p7-shell-auth-access.spec.ts SA-13, hotel moderator).
 test("HD-01 the hotel moderator logs in through the form, lands on the hotel overview and /api/auth/me carries the hotel id", async ({ page }) => {
@@ -44,7 +47,7 @@ test("HD-02 every hotel dashboard navigation link opens its page", async ({ page
     } else {
       await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: link, exact: true }).click();
     }
-    await expect(page).toHaveURL(url);
+    await expect(page).toHaveURL(url, { timeout: 15_000 });
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
   await page.goto("/hotel");
@@ -161,6 +164,8 @@ test("HD-17 saved check-in and check-out times appear on the hotel page and on t
     // Booking summary: a Registered User opens the booking page of the hotel's room.
     await loginAsDemo(page, "demo.traveler1@yallaway.local");
     await page.goto(`/hotels/${hotel.id}/book?checkIn=${day(30)}&checkOut=${day(32)}&roomIds=${hotel.rooms[0].id}`);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.locator('li[aria-current="step"]')).toContainText("Summary");
     await expect(page.getByText("Check-in from 15:30; check-out by 11:15.")).toBeVisible();
   });
 });
