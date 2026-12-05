@@ -19,6 +19,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { IMAGE_UPLOAD_LIMITS } from '../uploads/image-rule';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { RevalidationService } from '../revalidation/revalidation.service';
@@ -32,7 +33,6 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import type { AuthUser } from '../common/interfaces';
 import { PaginatedList } from '../common/dto/pagination.dto';
 import { CreateDayDto } from './dto/create-day.dto';
-import { DeleteDayQueryDto } from './dto/delete-day-query.dto';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { ListItinerariesQueryDto } from './dto/list-itineraries-query.dto';
 import { SearchPublicItinerariesQueryDto } from './dto/search-public-itineraries-query.dto';
@@ -156,14 +156,14 @@ export class ItinerariesController {
   async getPublic(
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Req() request: Request,
-    @Query('currency') currency?: string,
+    @Query() query: BudgetSummaryQueryDto,
   ): Promise<PublicItineraryResponse> {
     // Public route; a logged-in viewer is identified so that the author and admins can still
     // open a hidden itinerary (GEN-10), and so that the budget is converted to the viewer's
     // preferred currency when no currency is given (ITN-18, Q33).
     return this.itinerariesService.getPublic(
       id,
-      currency,
+      query.currency,
       await optionalViewer(this.sessionsService, request),
     );
   }
@@ -348,13 +348,8 @@ export class ItinerariesController {
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Param('dayId', ParseObjectIdPipe) dayId: Types.ObjectId,
     @CurrentUser() user: AuthUser,
-    @Query() query: DeleteDayQueryDto,
   ): Promise<void> {
-    if (!query.confirm) {
-      throw new BadRequestException(
-        'Confirmation is required to delete an itinerary day.',
-      );
-    }
+    // The confirmation is the UI dialog (GEN-03), as for every other delete (Q0).
     await this.refresh(
       this.itinerariesService.deleteDay(id, dayId, user.id),
       id,
@@ -397,7 +392,7 @@ export class ItinerariesController {
   }
 
   @Post('activities/:id/images')
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', { limits: IMAGE_UPLOAD_LIMITS }))
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
   attachActivityImage(

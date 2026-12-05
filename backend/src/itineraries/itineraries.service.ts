@@ -1504,8 +1504,9 @@ export class ItinerariesService {
     itinerary: ItineraryDocument,
     dayId: string,
   ): void {
+    // 404 like every other "day not in this itinerary" (Q0).
     if (!isValidObjectId(dayId) || !itinerary.days.id(dayId)) {
-      throw new BadRequestException('The day must belong to this itinerary.');
+      throw dayNotFound();
     }
   }
 
@@ -1786,7 +1787,8 @@ function addAmount(
   currency: string,
   amount: number,
 ): void {
-  totals[currency] = (totals[currency] ?? 0) + amount;
+  // Rounded to 0.01 like the booking and converted totals (Q0): 0.1 + 0.2 = 0.3.
+  totals[currency] = Math.round(((totals[currency] ?? 0) + amount) * 100) / 100;
 }
 
 function roundTotals(totals: CurrencyTotals): CurrencyTotals {

@@ -2,7 +2,6 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsInt,
-  IsNumber,
   Matches,
   Max,
   Min,
@@ -19,8 +18,8 @@ export class CancellationTierDto {
   @Min(0)
   daysBefore: number;
 
-  // 0 to 100.
-  @IsNumber({ maxDecimalPlaces: 2 })
+  // Refund percentage, a whole number from 0 to 100 (Khaled 2026-12-04, as for the airline tiers).
+  @IsInt({ message: 'refundPercentage must be a whole number' })
   @Min(0)
   @Max(100)
   refundPercentage: number;

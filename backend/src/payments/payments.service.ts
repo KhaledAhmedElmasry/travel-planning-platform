@@ -403,7 +403,7 @@ export class PaymentsService {
     }
     if (!booking.policiesAcceptedAt) {
       throw new BadRequestException(
-        'Accept the provider policies before paying (PAY-02).',
+        'Accept the provider policies before paying.',
       );
     }
     if (booking.currency.toUpperCase() !== platformCurrency(this.config)) {

@@ -18,6 +18,10 @@ import type { AuthUser } from '../interfaces';
 //   @UseGuards(JwtAuthGuard, RolesGuard)
 //   @Roles(Role.Admin)
 // A logged-in account with another role gets 403. Routes without @Roles are not restricted.
+
+// The one 403 text for "this role may not do this" (Q0), also used by RegisteredUserGuard.
+export const NO_PERMISSION = 'You do not have permission to do this';
+
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -39,7 +43,7 @@ export class RolesGuard implements CanActivate {
       if (allowed.includes(Role.Admin)) {
         throw new ForbiddenException('Not an admin.');
       }
-      throw new ForbiddenException('You do not have permission to do this');
+      throw new ForbiddenException(NO_PERMISSION);
     }
     return true;
   }

@@ -3,7 +3,19 @@
 // GET /api/flights/search, so the test does not depend on fixed dates or ids.
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-type Details = { id: string; flightNumber: string; airline: { name: string }; cabins: { cabinClass: string; seatsRemaining: number; soldOut: boolean }[] };
+type Airport = { iataCode: string; name: string; timeZone: string };
+type Details = {
+  id: string;
+  flightNumber: string;
+  airline: { name: string };
+  departureAirport: Airport;
+  arrivalAirport: Airport;
+  departureAt: string;
+  arrivalAt: string;
+  durationMinutes: number;
+  cabins: { cabinClass: string; price: number; seatsRemaining: number; soldOut: boolean; freeBags: number; maxBagWeightKg: number }[];
+  cancellationPolicy: { tiers: { description: string }[] };
+};
 const LABEL: Record<string, string> = { economy: "Economy", premium_economy: "Premium Economy", business: "Business", first: "First" };
 
 /** A scheduled CAI -> DXB flight in the next 60 days, with its details. */
@@ -35,6 +47,30 @@ test("shows departure and arrival in local time", async ({ page }) => {
   const flight = await demoFlight(page.request);
   await page.goto(`/flights/${flight.id}`);
   await expect(page.getByText(/Local time/)).toHaveCount(2);
+});
+
+// source: Excel FLT-17 "airports, local departure and arrival times, duration, each cabin category with price, seats
+// remaining and baggage allowance, and the airline's cancellation policy". The expected values come from the API's
+// UTC instants and the airport time zones (Intl), not from the page.
+test("shows the airports, the local times in each zone, the duration, each cabin's price and baggage, and the policy", async ({ page }) => {
+  const flight = await demoFlight(page.request);
+  const local = (iso: string, timeZone: string) =>
+    new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
+  await page.goto(`/flights/${flight.id}`);
+  await expect(page.getByText(`${flight.departureAirport.name} to ${flight.arrivalAirport.name}`)).toBeVisible();
+  await expect(page.getByText(flight.departureAirport.iataCode, { exact: false }).first()).toBeVisible();
+  await expect(page.locator("time").nth(0)).toHaveText(local(flight.departureAt, flight.departureAirport.timeZone));
+  await expect(page.locator("time").nth(1)).toHaveText(local(flight.arrivalAt, flight.arrivalAirport.timeZone));
+  const h = Math.floor(flight.durationMinutes / 60);
+  const m = flight.durationMinutes % 60;
+  await expect(page.getByText(h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`, { exact: true })).toBeVisible();
+  const cabins = page.getByRole("region", { name: "Cabins and fares" }).getByRole("listitem");
+  for (const [i, cabin] of flight.cabins.entries()) {
+    await expect(cabins.nth(i)).toContainText((cabin.price / 100).toLocaleString("en-US", { minimumFractionDigits: 2 }));
+    await expect(cabins.nth(i)).toContainText(`${cabin.freeBags} free bag`);
+    await expect(cabins.nth(i)).toContainText(`up to ${cabin.maxBagWeightKg} kg`);
+  }
+  for (const tier of flight.cancellationPolicy.tiers) await expect(page.getByText(tier.description)).toBeVisible();
 });
 
 // source: spec P-13 "Book" button; team leader 26 Nov: P-13 sends cabinClass only

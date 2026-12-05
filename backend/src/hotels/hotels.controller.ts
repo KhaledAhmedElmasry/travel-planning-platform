@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { IMAGE_UPLOAD_LIMITS } from '../uploads/image-rule';
 import { CurrentUser, Roles } from '../common/decorators';
 import { Role } from '../common/enums';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
@@ -63,7 +64,8 @@ import { HotelsService, MAX_HOTEL_PHOTOS } from './hotels.service';
 // purpose, so the service answers with a clear "at most 5 photos" message instead of multer's
 // generic "Unexpected field".
 const photoUpload = FilesInterceptor('photos', MAX_HOTEL_PHOTOS + 1, {
-  limits: { fileSize: 20 * 1024 * 1024 }, // hard cap; the 5 MB rule is checked in storeHotelPhotos
+  // The shared hard cap (GEN-08); the 5 MB rule is checked in storeHotelPhotos.
+  limits: { fileSize: IMAGE_UPLOAD_LIMITS.fileSize },
 });
 
 @Controller('hotels')
