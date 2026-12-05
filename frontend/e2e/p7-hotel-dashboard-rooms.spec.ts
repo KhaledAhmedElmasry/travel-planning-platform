@@ -301,9 +301,14 @@ test("HD-14 a deactivated room is excluded from search and comes back when activ
     expect(await availableRoomIds(hotel.mod, hotel.id, day(30), day(32))).toEqual([]);
 
     // The PATCH must be sent and accepted; this shows whether the click reached the app or the server refused it.
-    const patched = page.waitForResponse((r) => r.url().includes(`/rooms/${roomId}`) && r.request().method() === "PATCH", { timeout: 30_000 });
-    await row.getByRole("button", { name: "Activate" }).click();
-    expect((await patched).status()).toBe(200);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message.slice(0, 200)));
+    const bodyStyle = await page.evaluate(() => document.body.getAttribute("style") ?? "");
+    const activate = row.getByRole("button", { name: "Activate" });
+    const patched = page.waitForResponse((r) => r.url().includes(`/rooms/${roomId}`) && r.request().method() === "PATCH", { timeout: 30_000 }).catch(() => null);
+    await activate.click();
+    const answer = await patched;
+    expect(answer?.status(), `PATCH after Activate; body style="${bodyStyle}"; pageerrors=${JSON.stringify(pageErrors)}`).toBe(200);
     // Reactivation is UNSPECIFIED in the sources, so the toast text is not asserted; the room state is (API and the row badge).
     await expect.poll(async () => (await roomOf(hotel, roomId)).active, { timeout: 30_000 }).toBe(true);
     await expect(row.getByText("Active", { exact: true })).toBeVisible({ timeout: 30_000 });
