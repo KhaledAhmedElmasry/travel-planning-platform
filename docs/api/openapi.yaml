@@ -1089,6 +1089,11 @@ paths:
 
         Returns an analytics dashboard showing bookings count and revenue aggregated per provider (airline or hotel)
         over an optional selected period, with an overall summary and paginated provider breakdown (GEN-05).
+
+        A flight booking with segments on several airlines counts once for EACH of those airlines; its revenue
+        is split between them by each segment's own fare (rounded to whole cents, the airline of the last
+        segment gets the rest), so the airline revenues add up to the booking total. With `providerId`, an
+        airline shows only its own share. The summary counts each booking once.
       security: *auth
       parameters:
         - name: type
@@ -9207,6 +9212,7 @@ components:
       properties:
         totalBookings:
           type: integer
+          description: Each booking counted once, also when it has segments on several airlines.
           example: 15
         confirmedBookings:
           type: integer
@@ -9267,7 +9273,9 @@ components:
           example: 0
         totalRevenue:
           type: integer
-          description: Provider revenue in platform currency integer cents (PAY-04).
+          description: >-
+            Provider revenue in platform currency integer cents (PAY-04). For a flight booking with segments
+            on several airlines, this airline's share of the total (split by segment fare).
           example: 180000
         currency:
           type: string
