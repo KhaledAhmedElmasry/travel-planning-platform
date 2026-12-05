@@ -2039,5 +2039,55 @@ describe('Flight booking, payment and refunds', () => {
         (await bookingDetails(booked.client, 'flight', first)).body.status,
       ).toBe('confirmed');
     });
+
+    // Khaled decision 2026-12-04 (STATE.md Decisions, "Block all pages, but keep reservations"): the moderator of a
+    // deactivated airline still views, exports, edits and cancels the existing bookings of its flights (FLT-29 row
+    // 35, Q21/Q24); everything else stays blocked (ACC-15 row 14).
+    it('the moderator of a deactivated airline still lists, exports, edits and cancels its bookings; managing the flight stays blocked', async () => {
+      const admin = await t.admin();
+      const own = await airlineWithModerator(t);
+      const flight = await bookableFlight(own, { inDays: 20 });
+      const traveller = await t.user('Kept Traveller');
+      const edited = (await hold(traveller, flight.id, [adult('Mona Adell')]))
+        .body.id as string;
+      const cancelled = (await hold(traveller, flight.id)).body.id as string;
+      await payAndConfirm(t, traveller.client, 'flight', edited);
+      await payAndConfirm(t, traveller.client, 'flight', cancelled);
+      expect(
+        (
+          await admin.patch(
+            `/api/admin/providers/airline/${own.airlineId}/deactivate`,
+            { reason: 'Audit' },
+          )
+        ).status,
+      ).toBe(200);
+      const mod = own.moderator.client;
+
+      const list = await mod.get(`/api/flights/${flight.id}/bookings`);
+      expect(list.status).toBe(200);
+      expect((list.body.items as any[]).map((b) => b.id).sort()).toEqual(
+        [edited, cancelled].sort(),
+      );
+      const csv = await mod.get(`/api/flights/${flight.id}/passengers/export`);
+      expect(csv.status).toBe(200);
+      expect(csv.text).toContain('Mona Adell');
+
+      const edit = await mod.patch(
+        `/api/flights/${flight.id}/bookings/${edited}`,
+        { passengers: [{ fullName: 'Mona Adel' }] },
+      );
+      expect(edit.status).toBe(200);
+      expect(edit.body.passengerNames).toEqual(['Mona Adel']);
+      const cancel = await mod.post(
+        `/api/flights/${flight.id}/bookings/${cancelled}/cancel`,
+      );
+      expect(cancel.status).toBe(200);
+      expect(cancel.body.status).toBe('cancelled');
+
+      // Managing the flight itself stays blocked (403 "This airline is deactivated.").
+      const cancelFlight = await mod.post(`/api/flights/${flight.id}/cancel`);
+      expect(cancelFlight.status).toBe(403);
+      expect(cancelFlight.body.message).toBe('This airline is deactivated.');
+    });
   });
 });

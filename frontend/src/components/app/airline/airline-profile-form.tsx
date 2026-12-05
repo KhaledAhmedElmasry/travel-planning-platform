@@ -155,7 +155,7 @@ export function AirlineProfileForm({ initial }: { initial: AirlineProfile }) {
         />
       </FormField>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" loading={submitting} disabled={!dirty}>
+        <Button type="submit" loading={submitting}>
           Save profile
         </Button>
         <Button type="button" variant="ghost" onClick={discard} disabled={!dirty || submitting}>

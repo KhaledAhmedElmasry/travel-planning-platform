@@ -110,7 +110,8 @@ test.each([
   ["1.15", 115],
 ])("the amount %j is sent as %i cents", async (text, cents) => {
   fetchMock.mockResolvedValue(saved());
-  renderForm();
+  // F-fe-airline-4: Save works only after a change, so start from no price ("30.00" would equal the saved price).
+  renderForm(UNSET);
   type(price(), text);
   save();
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -189,6 +190,8 @@ test("after a save the saved price and the fields show what the backend saved", 
 test("after a save the page data is refreshed", async () => {
   fetchMock.mockResolvedValue(saved());
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a field first.
+  type(price(), "40");
   save();
   await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
   expect(refresh).toHaveBeenCalledTimes(1);
@@ -228,6 +231,8 @@ test("a backend error on the maximum is shown under the maximum field", async ()
     ]),
   );
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a field first.
+  type(price(), "40");
   save();
   await waitFor(() => expect(max().getAttribute("aria-invalid")).toBe("true"));
   expect(messagesOf(max())).toContain("maxExtraBagsPerPassenger must not be negative");
@@ -240,6 +245,8 @@ test("a backend error on the price is shown under the price field", async () => 
     apiError(400, "Validation failed", [{ field: "extraBagPrice", messages: ["extraBagPrice must be greater than 0"] }]),
   );
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a field first.
+  type(max(), "3");
   save();
   await waitFor(() => expect(price().getAttribute("aria-invalid")).toBe("true"));
   expect(messagesOf(price())).toContain("extraBagPrice must be greater than 0");
@@ -261,23 +268,31 @@ test.each([
   expect(toast.success).not.toHaveBeenCalled();
 });
 
-// source: user decision 29 Nov (a network failure must be handled too); Excel GEN-16 error feedback
-test("a network failure shows a friendly message and keeps what was typed", async () => {
+// source: user decision 29 Nov (a network failure must be handled too); Excel GEN-16 error feedback; Excel GEN-17
+// REPLACED (F-fe-airline-4, Q0/GEN-17 one rule for the airline forms): a network failure is a toast, as on the
+// profile and cancellation forms; the typed values stay.
+test("a network failure shows a toast and keeps what was typed", async () => {
   fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
   renderForm();
   type(price(), "55.5");
   save();
-  expect((await screen.findByRole("alert")).textContent).toBe("We couldn't save your baggage policy. Try again.");
+  await waitFor(() =>
+    expect(toast.error.mock.calls).toEqual([["We couldn't save the baggage policy. Check your connection and try again."]]),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(price().value).toBe("55.5");
   expect(saveButton().disabled).toBe(false);
 });
 
 // source: Excel GEN-16 (recovery: the form can be sent again after a failure)
+// REPLACED (F-fe-airline-4): the network failure is now a toast, so the test waits for the toast instead of an alert.
 test("after a failed save the next save works and the error is gone", async () => {
   fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(saved());
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a field first.
+  type(price(), "40");
   save();
-  await screen.findByRole("alert");
+  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
   save();
   await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
   expect(screen.queryByRole("alert")).toBeNull();
@@ -308,7 +323,9 @@ test("while saving, the buttons and the fields are disabled", async () => {
   expect(discardButton().disabled).toBe(true);
   expect(price().disabled).toBe(true);
   expect(max().disabled).toBe(true);
-  answer(saved());
+  // F-fe-airline-4: a refused save keeps the change, so Save is enabled again when the request ends
+  // (after a successful save nothing is changed and Save stays disabled).
+  answer(apiError(409, "Conflict from the backend."));
   await waitFor(() => expect(saveButton().disabled).toBe(false));
 });
 
@@ -333,6 +350,16 @@ test("Discard changes goes back to the last saved values, not the first ones", a
   type(price(), "99");
   fireEvent.click(discardButton());
   expect(price().value).toBe("40.00");
+});
+
+// source: Excel GEN-17 "consistent ... buttons, forms"; Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)
+test("Save baggage policy is enabled on an unchanged form and saves the shown policy", async () => {
+  fetchMock.mockResolvedValue(saved());
+  renderForm();
+  expect(saveButton().disabled).toBe(false);
+  save();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(sentBody()).toEqual({ extraBagPrice: 3000, maxExtraBagsPerPassenger: 2 });
 });
 
 // source: Excel GEN-14; same as the hotel policies form (disabled when nothing changed)

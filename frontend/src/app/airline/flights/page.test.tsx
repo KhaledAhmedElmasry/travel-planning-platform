@@ -9,8 +9,11 @@ const requireUser = vi.hoisted(() => vi.fn());
 const getUnreadCount = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/backend", () => ({ backendJson }));
 vi.mock("@/lib/server/session", () => ({ requireUser, getUnreadCount }));
+const airlineIsActive = vi.hoisted(() => vi.fn<(airlineId: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/server/airline-status", () => ({ airlineIsActive }));
 vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
+import { PageHeader } from "@/components/app/page-header";
 import Page from "./page";
 
 afterEach(() => {
@@ -18,6 +21,7 @@ afterEach(() => {
   backendJson.mockReset();
   requireUser.mockReset();
   getUnreadCount.mockReset();
+  airlineIsActive.mockClear();
 });
 
 const MODERATOR = { id: "m1", name: "Air Mod", email: "mod@x.io", role: "airline_moderator", airlineId: "a1", mustChangePassword: false };
@@ -44,6 +48,18 @@ function suspenseChild(node: ReactNode): ReactElement | null {
   const kids = el.props.children;
   for (const kid of Array.isArray(kids) ? kids : [kids]) {
     const found = suspenseChild(kid);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The first element of this component type in the page tree. */
+function findElement(node: ReactNode, type: unknown): ReactElement | null {
+  if (!isValidElement(node)) return null;
+  if (node.type === type) return node;
+  const kids = (node as ReactElement<{ children?: ReactNode }>).props.children;
+  for (const kid of Array.isArray(kids) ? kids : [kids]) {
+    const found = findElement(kid, type);
     if (found) return found;
   }
   return null;
@@ -114,4 +130,27 @@ test("an unknown status filter loads nothing from the backend", async () => {
 
   expect(suspenseChild(tree)).toBeNull();
   expect(backendJson).not.toHaveBeenCalled();
+});
+
+// source: Excel GEN-15 "clearly visible actions ... efficient workflows that minimize unnecessary steps"
+// (F-fe-airline-7: creating a flight was reachable only from the overview); link text "Create flight" = the
+// overview's quick action (not in source, Q0)
+test("the Flights page header has a Create flight link to the new flight form", async () => {
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  const tree = await Page({ searchParams: Promise.resolve({}) });
+  const header = findElement(tree, PageHeader);
+  if (!header) throw new Error("no page header");
+  render(header);
+  expect(screen.getByRole("link", { name: "Create flight" }).getAttribute("href")).toBe("/airline/flights/new");
+});
+
+// source: Excel ACC-15 "deactivate ... an airline"; Q0 (one behavior on every airline page, F-fe-airline-2); Khaled
+// decision 2026-12-04 "Block all pages, but keep reservations" (only the bookings page P-39 stays open)
+test("a deactivated airline sees the deactivated message instead of its flights", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  await renderPage({}, { items: [flight("1", "scheduled")], page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
+  expect(screen.queryByRole("heading", { level: 2, name: "Your airline is deactivated" })).not.toBeNull();
+  expect(screen.queryByRole("table")).toBeNull();
 });

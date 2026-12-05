@@ -221,6 +221,8 @@ test("a backend error on the second tier is shown on that tier only", async () =
     ]),
   );
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   await waitFor(() => expect(describedText(refunds()[1])).toBe("refundPercentage must be between 0 and 100"));
   expect(describedText(refunds()[0])).toBeNull();
@@ -233,6 +235,8 @@ test("the backend's limit of 20 tiers is shown in the summary", async () => {
     failed(400, "Validation failed", [{ field: "tiers", messages: ["tiers must have at most 20 tiers"] }]),
   );
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Validation failedCancellation tiers: tiers must have at most 20 tiers",
@@ -245,6 +249,8 @@ test("the backend's limit of 20 tiers is also shown with the tiers", async () =>
     failed(400, "Validation failed", [{ field: "tiers", messages: ["tiers must have at most 20 tiers"] }]),
   );
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   await screen.findByRole("alert");
   expect(describedText(group())).toBe("tiers must have at most 20 tiers");
@@ -256,6 +262,8 @@ test("the summary's link to the tiers moves the focus to them", async () => {
     failed(400, "Validation failed", [{ field: "tiers", messages: ["tiers must have at most 20 tiers"] }]),
   );
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   fireEvent.click(await screen.findByRole("link", { name: "Cancellation tiers" }));
   expect(document.activeElement).toBe(group());
@@ -335,6 +343,8 @@ test("after saving, Discard changes is disabled", async () => {
 test("a successful save removes the errors of the attempt before it", async () => {
   fetchMock.mockResolvedValueOnce(failed(403, "This airline is deactivated.")).mockResolvedValueOnce(saved(initial));
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   await screen.findByRole("alert");
   save();
@@ -346,11 +356,14 @@ test("a successful save removes the errors of the attempt before it", async () =
 test("a second click on Save while saving sends nothing", async () => {
   const finish = pendingSave();
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   save();
   expect(button("Save policy").disabled).toBe(true);
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  finish(saved(initial));
+  // A refused save keeps the change, so Save is enabled again when the request ends.
+  finish(failed(409, "Conflict"));
   await waitFor(() => expect(button("Save policy").disabled).toBe(false));
 });
 
@@ -358,6 +371,8 @@ test("a second click on Save while saving sends nothing", async () => {
 test("the tiers cannot be changed while they are being saved", async () => {
   const finish = pendingSave();
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   expect(group().disabled).toBe(true);
   finish(saved(initial));
@@ -384,11 +399,23 @@ test("Discard changes puts back the loaded tiers and removes the errors without 
 test("after a save, Discard changes goes back to the saved tiers", async () => {
   fetchMock.mockResolvedValue(saved([{ daysBefore: 14, refundPercentage: 80 }]));
   renderForm();
+  // F-fe-airline-4: Save works only after a change, so the test changes a tier first.
+  set(refunds()[1], "60");
   save();
   await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
   set(refunds()[0], "20");
   discard();
   expect(values()).toEqual([["14", "80"]]);
+});
+
+// source: Excel GEN-17 "consistent ... buttons, forms"; Khaled decision 2026-12-04 (best practice: always-enabled submit; F-fe-airline-4, GEN-17)
+test("Save policy is enabled on an unchanged form and saves the shown tiers", async () => {
+  fetchMock.mockResolvedValue(saved(initial));
+  renderForm();
+  expect(button("Save policy").disabled).toBe(false);
+  save();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(sentBody()).toEqual({ tiers: initial });
 });
 
 // source: Excel GEN-14 (nothing to discard before a change)

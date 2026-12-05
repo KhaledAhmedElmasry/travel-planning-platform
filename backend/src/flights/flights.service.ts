@@ -201,7 +201,9 @@ export class FlightsService {
     flightId: Types.ObjectId,
     query: ListFlightManifestQueryDto,
   ): Promise<FlightManifestResponse> {
-    const flight = await this.findManagedFlight(user, flightId);
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
     const filter = {
       'segments.flightId': flight._id,
       status: query.status ? query.status : { $in: FLIGHT_MANIFEST_STATUSES },
@@ -258,7 +260,9 @@ export class FlightsService {
     flightId: Types.ObjectId,
     bookingId: Types.ObjectId,
   ): Promise<FlightManifestItem & { refund: RefundResponse | null }> {
-    const flight = await this.findManagedFlight(user, flightId);
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
     const { booking, refund } = await this.bookingLifecycle.cancelByAirline(
       flight._id.toString(),
       bookingId.toString(),
@@ -275,7 +279,9 @@ export class FlightsService {
     bookingId: Types.ObjectId,
     dto: UpdateFlightBookingPassengersDto,
   ): Promise<FlightManifestItem> {
-    const flight = await this.findManagedFlight(user, flightId);
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
     const booking = await this.bookingModel
       .findOne({ _id: bookingId, 'segments.flightId': flight._id })
       .exec();
@@ -324,7 +330,9 @@ export class FlightsService {
     user: AuthUser,
     flightId: Types.ObjectId,
   ): Promise<string> {
-    const flight = await this.findManagedFlight(user, flightId);
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
     const bookings = await this.bookingModel
       .find({
         'segments.flightId': flight._id,
@@ -808,9 +816,13 @@ export class FlightsService {
   // The flight that this moderator may change (FLT-04, FLT-05, FLT-06):
   //   404 if the flight does not exist, 403 if it belongs to another airline or the user is not
   //   an airline moderator, 403 if the airline was deactivated (ACC-15).
+  // keepBookings: the bookings of the flight (FLT-29 list and CSV, Q21/Q24 cancel and edit) stay open
+  //   to the moderator of a deactivated airline (Khaled decision 2026-12-04 "Block all pages, but keep
+  //   reservations").
   async findManagedFlight(
     user: AuthUser,
     flightId: Types.ObjectId | string,
+    { keepBookings = false }: { keepBookings?: boolean } = {},
   ): Promise<FlightDocument> {
     if (!Types.ObjectId.isValid(flightId)) {
       throw new NotFoundException('Flight not found.');
@@ -828,7 +840,9 @@ export class FlightsService {
       );
     }
     // 403 if the airline was deactivated (ACC-15).
-    await this.airlinesService.findManagedAirline(user, flight.airlineId);
+    if (!keepBookings) {
+      await this.airlinesService.findManagedAirline(user, flight.airlineId);
+    }
     return flight;
   }
 

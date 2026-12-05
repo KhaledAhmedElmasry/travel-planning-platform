@@ -1,7 +1,7 @@
 // P-39 Flight bookings: /airline/flights/[id]/bookings
 // Part: T5 Airline dashboard
-// Requirements: FLT-29; Q21/Q24 (moderator cancels a booking or edits its passenger names)
-// Endpoints: GET /api/flights/{id}/bookings; GET /api/flights/{id}/passengers/export;
+// Requirements: FLT-29; Q21/Q24 (moderator cancels a booking or edits its passenger names); ACC-15 (a deactivated airline keeps this page, with a notice)
+// Endpoints: GET /api/flights/{id}/bookings; GET /api/airlines/{id} (active check); GET /api/flights/{id}/passengers/export;
 //   POST /api/flights/{id}/bookings/{bookingId}/cancel; PATCH /api/flights/{id}/bookings/{bookingId}
 // Rendering: Dynamic SSR. Source: .md section 9 "Admin / Moderator Dashboards".
 // Spec: MILESTONE2_FRONTEND_SPEC.md (page P-39). Use a shell and kit components (frontend/README.md).
@@ -20,6 +20,7 @@ import { CABIN_LABEL_FALLBACK as CABIN_LABEL } from "@/components/app/checkout/c
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { airlineIsActive } from "@/lib/server/airline-status";
 import { backendJson } from "@/lib/server/backend";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
 
@@ -93,16 +94,16 @@ function BookingsError({ href, message }: { href: string; message: string }) {
   );
 }
 
-type ManifestProps = { flightId: string; page: number; manifest: ReturnType<typeof loadManifest> };
+type ManifestProps = { flightId: string; page: number; manifest: ReturnType<typeof loadManifest>; active: Promise<boolean> };
 
 /** The export button, only for a flight that loaded: the export refuses the same flights as the manifest. */
-async function ExportAction({ flightId, manifest }: Omit<ManifestProps, "page">) {
+async function ExportAction({ flightId, manifest }: Pick<ManifestProps, "flightId" | "manifest">) {
   const data = await manifest;
   return data && data !== "failed" ? <PassengerCsvButton flightId={flightId} /> : null;
 }
 
-async function Manifest({ flightId, page, manifest }: ManifestProps) {
-  const data = await manifest;
+async function Manifest({ flightId, page, manifest, active }: ManifestProps) {
+  const [data, airlineActive] = await Promise.all([manifest, active]);
   if (data === "failed") {
     return (
       <BookingsError
@@ -123,6 +124,14 @@ async function Manifest({ flightId, page, manifest }: ManifestProps) {
 
   return (
     <>
+      {/* A deactivated airline keeps this page (Khaled decisions 2026-12-04, F-fe-airline-2): its moderator can still
+          export, edit and cancel the existing bookings. The notice is above the list, its empty state and a page past
+          the end alike. */}
+      {!airlineActive && (
+        <p role="status" className="mb-4 rounded-lg border border-border bg-muted px-4 py-2 text-sm">
+          Your airline is deactivated. You can still manage its existing bookings.
+        </p>
+      )}
       <section aria-labelledby="seats-remaining-heading" className="mb-6 rounded-xl border border-border bg-card p-4 sm:p-5">
         <h2 id="seats-remaining-heading" className="text-lg font-semibold">Seats remaining</h2>
         {data.seatsRemaining.length ? (
@@ -219,7 +228,9 @@ export default async function Page({
   const pageError = query.page !== undefined && (
     rawPage === undefined || !/^\d+$/.test(rawPage) || !Number.isSafeInteger(page) || page < 1
   );
-  const manifest = user.airlineId && !pageError ? loadManifest(route.id, page) : undefined;
+  const airlineId = pageError ? undefined : user.airlineId;
+  const manifest = airlineId ? loadManifest(route.id, page) : undefined;
+  const active = airlineId ? airlineIsActive(airlineId) : undefined;
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
@@ -228,24 +239,29 @@ export default async function Page({
         description="Review the passengers, booking status, and remaining seats for this flight."
         back={{ href: "/airline/flights", label: "All flights" }}
         actions={
-          manifest && (
-            // The same key as the list: without it this boundary holds the page change until the bookings came.
-            <Suspense key={page} fallback={<Skeleton className="h-11 w-54" />}>
-              <ExportAction flightId={route.id} manifest={manifest} />
-            </Suspense>
-          )
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/airline/flights/${encodeURIComponent(route.id)}`}>Manage flight</Link>
+            </Button>
+            {manifest && (
+              // The same key as the list: without it this boundary holds the page change until the bookings came.
+              <Suspense key={page} fallback={<Skeleton className="h-11 w-54" />}>
+                <ExportAction flightId={route.id} manifest={manifest} />
+              </Suspense>
+            )}
+          </>
         }
       />
       {!user.airlineId ? (
         <ErrorState message="This airline moderator account is not linked to an airline. Contact your administrator to correct the account." />
-      ) : !manifest ? (
+      ) : !manifest || !active ? (
         <BookingsError
           href={bookingsHref(route.id)}
           message="Page must be a whole number greater than or equal to 1. Return to the first page and try again."
         />
       ) : (
         <Suspense key={page} fallback={<BookingsLoading />}>
-          <Manifest flightId={route.id} page={page} manifest={manifest} />
+          <Manifest flightId={route.id} page={page} manifest={manifest} active={active} />
         </Suspense>
       )}
     </DashboardShell>

@@ -184,7 +184,6 @@ export function FlightForm(props: FlightFormProps) {
           ...(departureLocal !== saved?.departureLocal ? { departureLocal } : {}),
           ...(arrivalLocal !== saved?.arrivalLocal ? { arrivalLocal } : {}),
         };
-        if (Object.keys(body).length === 0) return;
         const updated = await apiFetch<FlightResponse>(`/api/flights/${encodeURIComponent(props.flightId)}`, {
           method: "PATCH",
           json: body,
@@ -207,7 +206,8 @@ export function FlightForm(props: FlightFormProps) {
         setErrors(fields);
         setMessage(error.body?.message ?? "We couldn't save the flight. Check the details and try again.");
       } else {
-        setMessage("We couldn't reach the service to save the flight. Check your connection and try again.");
+        // A network failure is a toast, as on every dashboard form (GEN-17).
+        toast.error("We couldn't reach the service to save the flight. Check your connection and try again.");
       }
     } finally {
       if (!leaving) {
@@ -361,7 +361,7 @@ export function FlightForm(props: FlightFormProps) {
             Discard changes
           </Button>
         )}
-        <Button type="submit" loading={saving} disabled={saving || !hasEditChanges}>
+        <Button type="submit" loading={saving} disabled={saving}>
           {isCreate ? "Create flight" : "Save flight changes"}
         </Button>
       </div>
