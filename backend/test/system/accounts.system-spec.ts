@@ -2,6 +2,12 @@
 // Expected results come from the Excel sheet "Mandatory" (row in brackets) and the project
 // description section 8.1.
 import { Client, PASSWORD, TestApp, unique } from '../support/harness';
+import {
+  adult,
+  airlineWithModerator,
+  bookableFlight,
+  payAndConfirm,
+} from '../support/scenarios';
 
 describe('Accounts and sessions', () => {
   const t = new TestApp();
@@ -64,6 +70,18 @@ describe('Accounts and sessions', () => {
         .guest()
         .post('/api/auth/register', registration({ password: 'abcdefg1' }));
       expect(res.status).toBe(201);
+    });
+
+    // source: Mandatory row 2 (ACC-01) "at least 8" characters; boundary: 7 characters with a letter
+    // and a digit is one short (F-t-auth-1).
+    it('rejects a password of 7 characters that has a letter and a digit', async () => {
+      const res = await t
+        .guest()
+        .post('/api/auth/register', registration({ password: 'abcdef1' }));
+      expect(res.status).toBe(400);
+      expect(
+        res.body.fieldErrors.map((e: { field: string }) => e.field),
+      ).toContain('password');
     });
 
     it('rejects an email that is already registered, whatever its letter case', async () => {
@@ -372,6 +390,43 @@ describe('Accounts and sessions', () => {
       );
     });
 
+    // source: Mandatory row 8 (ACC-09) "edit name, phone number and preferred currency"; matrix
+    // scenario 4: email and role cannot be changed through this action (F-t-auth-11). The status
+    // code for the extra fields is not in source (Q0), so only the outcome is asserted.
+    it('cannot change the email or the role', async () => {
+      const user = await t.user('Fixed Identity');
+      const other = `${unique('new')}@example.com`;
+      for (const body of [
+        { email: other },
+        { role: 'admin' },
+        { name: 'Fixed Identity', email: other, role: 'admin' },
+      ]) {
+        await user.client.patch('/api/users/me', body);
+        const me = await user.client.get('/api/users/me');
+        expect(me.body.email).toBe(user.email);
+        expect((await user.client.get('/api/auth/me')).body.role).toBe('user');
+      }
+      expect((await login(other, PASSWORD)).status).toBe(401);
+      expect((await login(user.email, PASSWORD)).status).toBe(200);
+    });
+
+    // not in source (Q0): the name rules are unspecified ("name rules" UNSPECIFIED in the matrix);
+    // the message is the one the Swagger contract documents (F-t-auth-12, backend part).
+    it.each([[''], ['   ']])(
+      'rejects the name %j with "Name cannot be empty" and saves nothing',
+      async (name) => {
+        const user = await t.user('Keep This');
+        const res = await user.client.patch('/api/users/me', { name });
+        expect(res.status).toBe(400);
+        expect(res.body.fieldErrors).toEqual([
+          { field: 'name', messages: ['Name cannot be empty'] },
+        ]);
+        expect((await user.client.get('/api/users/me')).body.name).toBe(
+          'Keep This',
+        );
+      },
+    );
+
     // source: team leader in chat (23 Nov) - an empty phone number removes the phone (ACC-09);
     // the profile then reports phone null, like an account that never had one.
     it('an empty phone number removes the phone', async () => {
@@ -474,6 +529,107 @@ describe('Accounts and sessions', () => {
       const again = await login(user.email, PASSWORD);
       expect([401, 403]).toContain(again.status);
       expect((await t.guest().delete('/api/users/me')).status).toBe(401);
+    });
+
+    // source: Mandatory row 11 (ACC-12) "allow a registered user to deactivate their own account";
+    // matrix actors: Registered User only (F-t-auth-4). The 403 status is not in source (Q0).
+    it('an admin, an airline moderator and a hotel moderator cannot deactivate their account', async () => {
+      const admin = await t.admin();
+      const airline = await airlineWithModerator(t);
+      const hotel = await t.hotel();
+      const hotelModerator = await t.moderator('hotel_moderator', hotel.id);
+      const accounts = [
+        { client: admin, role: 'admin' },
+        { client: airline.moderator.client, role: 'airline_moderator' },
+        { client: hotelModerator.client, role: 'hotel_moderator' },
+      ];
+      for (const { client, role } of accounts) {
+        expect((await client.delete('/api/users/me')).status).toBe(403);
+        const me = await client.get('/api/auth/me');
+        expect(me.status).toBe(200);
+        expect(me.body.role).toBe(role);
+        expect(me.body.status).toBe('active');
+      }
+    });
+
+    // source: Mandatory row 11 (ACC-12) "Deactivation is blocked while the user has upcoming
+    // Confirmed bookings"; matrix scenario 4: only past or Cancelled bookings -> allowed (F-t-auth-5).
+    describe('past and Cancelled bookings do not block', () => {
+      const confirmedFlightBooking = async () => {
+        const airline = await airlineWithModerator(t);
+        const flight = await bookableFlight(airline, { inDays: 30 });
+        const user = await t.user();
+        const held = await user.client.post('/api/flight-bookings/hold', {
+          segments: [{ flightId: flight.id, cabinClass: 'economy' }],
+          passengers: [adult()],
+        });
+        expect(held.status).toBe(201);
+        await payAndConfirm(t, user.client, 'flight', held.body.id as string);
+        return { user, bookingId: held.body.id as string };
+      };
+
+      it('a Confirmed booking whose flight has already departed', async () => {
+        const { user, bookingId } = await confirmedFlightBooking();
+        expect((await user.client.delete('/api/users/me')).status).toBe(409);
+        await t
+          .collection('flightbookings')
+          .updateOne(
+            { _id: t.oid(bookingId) },
+            { $set: { 'segments.0.departureAt': new Date(Date.now() - 36e5) } },
+          );
+        expect((await user.client.delete('/api/users/me')).status).toBe(204);
+      });
+
+      it('a Cancelled booking', async () => {
+        const { user, bookingId } = await confirmedFlightBooking();
+        expect((await user.client.delete('/api/users/me')).status).toBe(409);
+        const cancelled = await user.client.post(
+          `/api/flight-bookings/${bookingId}/cancel`,
+        );
+        expect(cancelled.status).toBe(200);
+        expect(cancelled.body.status).toBe('cancelled');
+        expect((await user.client.delete('/api/users/me')).status).toBe(204);
+      });
+    });
+  });
+
+  // source: Mandatory row 85 (GEN-01) "notification list"; GEN-05 list page size 10; matrix GEN-01
+  // scenario 11 "List paginated, page size 10" (F-t-auth-15, backend part). The 11 rows are
+  // inserted directly, newest last, so the order of the pages is known.
+  describe('GEN-05 notification list pagination', () => {
+    it('lists 10 per page: 11 notifications give a full first page and one on the second', async () => {
+      const user = await t.user();
+      const start = Date.now() - 60_000;
+      await t.collection('notifications').insertMany(
+        Array.from({ length: 11 }, (_, i) => ({
+          userId: t.oid(user.id),
+          title: `Note ${i + 1}`,
+          message: `Message ${i + 1}`,
+          type: 'general',
+          read: false,
+          link: null,
+          createdAt: new Date(start + i * 1000),
+          updatedAt: new Date(start + i * 1000),
+        })),
+      );
+      const first = await user.client.get('/api/notifications');
+      expect(first.status).toBe(200);
+      expect(first.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 11,
+        totalPages: 2,
+      });
+      expect(first.body.items.map((n: { title: string }) => n.title)).toEqual(
+        Array.from({ length: 10 }, (_, i) => `Note ${11 - i}`),
+      );
+      const second = await user.client.get('/api/notifications', {
+        query: { page: 2 },
+      });
+      expect(second.body).toMatchObject({ page: 2, pageSize: 10, total: 11 });
+      expect(second.body.items.map((n: { title: string }) => n.title)).toEqual([
+        'Note 1',
+      ]);
     });
   });
 });
