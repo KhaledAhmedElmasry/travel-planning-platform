@@ -81,7 +81,8 @@ for (const k of [14, 13, 7, 6, 2, 1]) {
     if (pct > 0) await expect(dialog.getByText(`(${pct}%)`)).toBeVisible();
     else await expect(dialog.getByText("No refund (0%).")).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel booking", exact: true }).click();
-    await expect(page.getByText("Booking cancelled")).toBeVisible();
+    // the cancel waits for the Stripe refund call: the 13-day run needed more than the 5 s default
+    await expect(page.getByText("Booking cancelled")).toBeVisible({ timeout: 30_000 });
     const after = await details(page.request, "flight", paid.id);
     if (pct > 0) expect(after.refund?.amount).toBe(paid.cancellation.refundAmount);
     else expect(after.refund).toBeNull();

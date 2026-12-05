@@ -47,6 +47,7 @@ async function threeDs(page: Page, action: "Complete" | "Fail") {
 // source: Excel PAY-02 "show the provider's policies and require an acceptance checkbox ... the acceptance with a
 // timestamp is stored"; existing proof of the blocked Pay button: payment.spec.ts:44 (flight), :73 (hotel)
 test("BK-13 accepting the policies stores policiesAcceptedAt on the booking and shows cancellation + baggage / check-in times", async ({ page }) => {
+  test.setTimeout(120_000); // creates its own flight, room and availability through the moderators
   const held = await holdOne(page.request, await nextFlight(page));
   expect((await details(page.request, "flight", held.id)).policiesAcceptedAt).toBeNull();
   await page.goto(`/checkout/flight/${held.id}`);
