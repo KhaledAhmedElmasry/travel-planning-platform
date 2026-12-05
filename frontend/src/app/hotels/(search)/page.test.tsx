@@ -44,3 +44,26 @@ test("with no hotels found the price filter still names the platform currency fr
   expect(within(form).getByLabelText("Min price (JPY)")).toBeDefined();
   expect(within(form).getByLabelText("Max price (JPY)")).toBeDefined();
 });
+
+// source: Excel GEN-02 "validation feedback for invalid input" and GEN-16 "clear feedback ... error states" (team leader,
+// 5 Dec: F-fe-hotels-1 is a bug). A negative filter in the URL is not dropped silently: it goes to the search, whose 400
+// message is shown in the results, the same way the page already shows min price above max price from the URL.
+// Not in source (Q0): the backend message text below is a fake value, so it can only reach the page from the response.
+test.each([
+  ["minPrice", "-500"],
+  ["maxPrice", "-500"],
+  ["minRating", "-1"],
+])("a negative %s in the URL shows the search's error instead of an unfiltered list", async (key, raw) => {
+  backendFetch.mockImplementation((path: string) =>
+    Promise.resolve(
+      new URLSearchParams(path.split("?")[1]).get(key) === raw
+        ? Response.json({ statusCode: 400, message: [`${key} is invalid`] }, { status: 400 })
+        : Response.json({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 0, currency: "USD" }),
+    ),
+  );
+
+  render(await Page({ searchParams: Promise.resolve({ city: "cairo", checkIn: "2027-03-01", checkOut: "2027-03-03", guests: "1", [key]: raw }) }));
+
+  const results = screen.getByRole("region", { name: "Hotel search results" });
+  expect(within(results).getByRole("alert").textContent).toContain(`${key} is invalid`);
+});
