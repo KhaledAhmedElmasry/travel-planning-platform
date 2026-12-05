@@ -51,7 +51,9 @@ test("a guest who clicks Like is sent to login and back to the post", async ({ p
 });
 
 // source: Excel BLG-06 "like a post once and remove the like, showing the like count"
-test("a traveler likes a post (count +1) and removes the like (count back)", async ({ page }) => {
+test("a traveler likes a post (count +1) and removes the like (count back)", async ({ page, isMobile }) => {
+  // Changes shared data: desktop only, or both projects would like the same post as the same user at once.
+  test.skip(isMobile, "changes shared data; runs in the desktop project only");
   await loginAsDemo(page, USER);
   const me = (await (await page.request.get("/api/auth/me")).json()) as { id: string };
   let target: PostDetail | undefined;

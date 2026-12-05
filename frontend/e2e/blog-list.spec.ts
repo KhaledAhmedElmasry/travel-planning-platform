@@ -69,8 +69,8 @@ test("clicking a tag on a post opens the tag page listing the posts GET /api/tag
 
   await expect(page).toHaveURL(`/blog/tags/${encodeURIComponent(tag)}`);
   await expect(page.getByRole("heading", { level: 1, name: `#${tag}` })).toBeVisible();
-  const titles = await cards(page).getByRole("heading").allTextContents();
-  expect(titles).toEqual(expected.items.map((p) => p.title));
+  // toHaveText waits for the list to render (allTextContents would read it at once)
+  await expect(cards(page).getByRole("heading")).toHaveText(expected.items.map((p) => p.title));
 });
 
 // source: Excel GEN-05 pagination; Khaled's popup answers 26 Nov ("Empty-page text", "Go to page 1")
