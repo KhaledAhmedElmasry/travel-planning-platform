@@ -183,14 +183,16 @@ export function expected(role: Role, access: Access): Outcome | null {
  * Opens a path and classifies the answer once the page has settled: a protected page may send the browser on after the first
  * answer (the guest through /resume-session to /login, the wrong role to /forbidden, some pages by a client-side redirect).
  */
-export async function visit(page: Page, path: string): Promise<{ outcome: Outcome; status: number; finalPath: string }> {
-  const response = await page.goto(path, { waitUntil: "domcontentloaded" });
+export async function visit(page: Page, path: string, want?: Outcome | null): Promise<{ outcome: Outcome; status: number; finalPath: string }> {
+  const response = await page.goto(path, { waitUntil: "load" });
   const status = response?.status() ?? 0;
-  await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/resume-session") {
-    // /resume-session tries one refresh and then sends a guest to /login (resume-session.tsx)
+  // networkidle never settles on pages that keep polling, so wait for the redirect itself: a guest goes through /resume-session
+  // (one refresh, resume-session.tsx) to /login, a wrong role to /forbidden, some pages only after a client-side check.
+  if (want === "LOGIN" || want === "FORBIDDEN") {
+    const target = want === "LOGIN" ? "/login" : "/forbidden";
+    await page.waitForURL((u) => u.pathname === target, { timeout: 20_000 }).catch(() => undefined); // not reached = classified below
+  } else if (new URL(page.url()).pathname === "/resume-session") {
     await page.waitForURL((u) => u.pathname !== "/resume-session", { timeout: 20_000 });
-    await page.waitForLoadState("networkidle");
   }
   const url = new URL(page.url());
   const finalPath = url.pathname + url.search;

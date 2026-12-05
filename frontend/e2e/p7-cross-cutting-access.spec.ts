@@ -18,7 +18,7 @@ const HOME: Record<Exclude<Role, "guest">, string> = { user: "/home", airline: "
 // insufficient". A guest on a protected page is sent to /login, a wrong role to /forbidden; the forbidden page holds no data.
 for (const role of ROLES) {
   test(`XC-01 XC-02 ${role}: every page route answers as the role table says, with no 5xx, no page error and no blank page`, async ({ page, playwright, baseURL }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000); // about 45 routes, each may wait up to 20 s for its redirect
     const ids = await sampleIds(playwright, baseURL!);
     await loginAs(page, role);
     const seen = watchProblems(page);
@@ -31,9 +31,9 @@ for (const role of ROLES) {
         continue;
       }
       const before = seen.problems.length;
-      const { outcome, status, finalPath } = await visit(page, path);
-      matrix.push(`${path.split("?")[0]} -> ${outcome} (${status})`);
       const want = expected(role, route.access);
+      const { outcome, status, finalPath } = await visit(page, path, want);
+      matrix.push(`${path.split("?")[0]} -> ${outcome} (${status})`);
       if (want !== null && outcome !== want) wrong.push(`${path}: wanted ${want}, got ${outcome} at ${finalPath} (${status})`);
       if (outcome === "OPEN") {
         // a page that renders late is not blank: wait up to 10 s for its text (less than 20 characters is a blank page)
