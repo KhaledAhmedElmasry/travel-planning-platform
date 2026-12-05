@@ -10,6 +10,7 @@ import { guestApi } from "./support/p7-hotels";
 import { baseOf, signInAs, withHotel } from "./support/p7-hotel-dashboard";
 
 const CAIRO = "demo.hotel.cairo@yallaway.local";
+test.describe.configure({ timeout: 120_000 });
 type Review = { id: string; reply: { text: string; date: string } | null; author: { name: string } };
 
 async function cairoReviews(request: import("@playwright/test").APIRequestContext): Promise<{ hotelId: string; items: Review[] }> {

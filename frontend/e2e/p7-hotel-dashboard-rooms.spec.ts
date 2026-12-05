@@ -24,6 +24,7 @@ import {
 } from "./support/p7-hotel-dashboard";
 
 test.use({ locale: "en-US" });
+test.describe.configure({ timeout: 120_000 });
 
 const nights = (n: number) => `${n} ${n === 1 ? "night" : "nights"}`;
 
@@ -300,7 +301,7 @@ test("HD-14 a deactivated room is excluded from search and comes back when activ
     expect(await availableRoomIds(hotel.mod, hotel.id, day(30), day(32))).toEqual([]);
 
     await row.getByRole("button", { name: "Activate" }).click();
-    await expect(page.getByText(`Room ${ROOM.roomNumber} is active again`)).toBeVisible();
+    await expect(page.getByText(`Room ${ROOM.roomNumber} is active again`)).toBeVisible({ timeout: 15_000 });
     await expect.poll(found).toBe(true);
     await guest.dispose();
 

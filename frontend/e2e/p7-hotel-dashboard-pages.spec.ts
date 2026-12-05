@@ -276,10 +276,10 @@ test("HD-28 a guest is sent to log in and the user, admin and airline moderator 
     expect(decodeURIComponent(new URL(page.url()).searchParams.get("returnTo") ?? "")).toBe(path);
   }
   const guest = await guestApi(playwright, baseOf(info));
-  const cairoId = await (async () => {
-    const found = (await (await guest.get("/api/hotels/search?city=cairo&pageSize=50")).json()) as { items: { id: string }[] };
-    return found.items[0].id;
-  })();
+  const cairoApi = await guestApi(playwright, baseOf(info));
+  expect((await cairoApi.post("/api/auth/login", { data: { email: CAIRO, password: demoPassword() } })).status()).toBe(200);
+  const cairoId = ((await (await cairoApi.get("/api/auth/me")).json()) as { hotelId: string }).hotelId;
+  await cairoApi.dispose();
   expect((await guest.get(`/api/hotels/${cairoId}/reservations?page=1`)).status()).toBe(401);
   await guest.dispose();
 

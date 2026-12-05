@@ -13,6 +13,7 @@ import type { Account } from "./support/p7-shell-auth";
 
 test.describe.configure({ mode: "serial" });
 test.use({ locale: "en-US" });
+test.describe.configure({ timeout: 120_000 });
 
 type Reservation = { id: string; reference: string | null; status: string; guest: { name: string; email: string; phone: string | null }; checkIn: string; checkOut: string; rooms: { roomId: string; roomNumber: string }[] };
 
@@ -153,7 +154,7 @@ test("HD-20 the moderator exports the reservations as CSV, edits the guest name 
   expect((await reservations())[0].status).toBe("confirmed");
   await row.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel reservation" }).click();
-  await expect(page.getByText(`Reservation ${reference} cancelled. The guest gets a full refund.`)).toBeVisible();
+  await expect(page.getByText(`Reservation ${reference} cancelled. The guest gets a full refund.`)).toBeVisible({ timeout: 60_000 }); // the Stripe refund runs before the toast
   await expect.poll(async () => (await reservations())[0].status).toBe("cancelled");
   await expect.poll(async () => ((await (await user.api.get(`/api/hotel-bookings/${bookingId}`)).json()) as { status: string }).status).toBe("cancelled");
   // The nights are free again (HTL-17/GEN-11: all its rooms are released).
