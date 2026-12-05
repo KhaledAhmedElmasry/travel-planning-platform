@@ -459,7 +459,7 @@ test("FL-32 results, empty results and details show the platform currency the AP
   expect((await searchApi(page.request, `origin=CAI&destination=DXB&departureDate=${date}`)).currency).toBe(currency);
   await page.goto(`/flights?origin=CAI&destination=DXB&departureDate=${date}`);
   if (isMobile) await page.getByRole("button", { name: "Filters" }).click();
-  await expect(page.getByLabel(`Min price (${currency})`)).toBeVisible();
+  await expect(page.getByLabel(`Min price (${currency})`).filter({ visible: true })).toBeVisible();
   await expect(resultsOf(page).getByText(currency!, { exact: true }).first()).toBeVisible();
   await page.goto(`/flights/${d.id}`);
   await expect(page.getByRole("region", { name: "Cabins and fares" }).getByText(currency!, { exact: true }).first()).toBeVisible();
