@@ -3,6 +3,7 @@
 // P-27 (ITN-21): the filter panel (keyword, min/max days, country, city) and the results.
 // Apply / Reset put the criteria in the URL, so the server page searches again (Dynamic SSR).
 import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { EmptyState } from "@/components/app/empty-state";
 import { PaginationBar } from "@/components/app/pagination-bar";
 import { FilterPanel, type SearchFilters } from "@/components/app/search/filter-panel";
@@ -21,7 +22,16 @@ const href = (filters: SearchFilters, page: number) => {
 
 export function ItinerarySearchFilters(props: PanelProps) {
   const router = useRouter();
-  return <ItinerarySearchPanel {...props} navigate={(path) => router.push(path)} />;
+  // GEN-16: a search-param change on the same route does not show loading.tsx again, so the transition tells when results load.
+  const [pending, startTransition] = useTransition();
+  return (
+    <>
+      <p role="status" aria-label={pending ? "Loading itineraries" : undefined} className="text-sm text-muted-foreground empty:hidden">
+        {pending ? "Loading itineraries..." : ""}
+      </p>
+      <ItinerarySearchPanel {...props} navigate={(path) => startTransition(() => router.push(path))} />
+    </>
+  );
 }
 
 export function ItinerarySearchPanel({ initial, countries, cities, navigate }: PanelProps & { navigate: (path: string) => void }) {
