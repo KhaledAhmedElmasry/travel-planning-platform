@@ -37,6 +37,17 @@ test("a logged-in traveler whose email is not verified sees the reminder (Q32)",
   expect(screen.getByRole("status").textContent).toBe(REMINDER);
 });
 
+// source: Requirements UPDATED.xlsx Mandatory GEN-16 "The interface shall be responsive across desktop, tablet,
+// and mobile screen sizes"; Project description updated.md "responsive public and authenticated pages".
+// A long email (one unbroken word) must be able to break so the reminder fits a phone screen. jsdom has no
+// layout, so this checks the class that sets overflow-wrap: anywhere (Tailwind wrap-anywhere); the Playwright
+// check of the page width at 375 px is in the e2e suite.
+test("the reminder lets a long email address wrap so it fits a phone screen (GEN-16)", () => {
+  const longEmail = "audit.blogx.1796480596232@example.test";
+  render(<SiteHeader user={{ ...traveler, email: longEmail, emailVerified: false }} />);
+  expect(screen.getByRole("status").classList.contains("wrap-anywhere")).toBe(true);
+});
+
 test("a traveler whose email is verified sees no reminder (Q32)", () => {
   render(<SiteHeader user={{ ...traveler, emailVerified: true }} />);
   expect(screen.queryByRole("status")).toBeNull();
