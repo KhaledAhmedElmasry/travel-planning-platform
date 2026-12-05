@@ -301,7 +301,9 @@ test("HD-14 a deactivated room is excluded from search and comes back when activ
     expect(await availableRoomIds(hotel.mod, hotel.id, day(30), day(32))).toEqual([]);
 
     await row.getByRole("button", { name: "Activate" }).click();
-    await expect(page.getByText(`Room ${ROOM.roomNumber} is active again`)).toBeVisible({ timeout: 15_000 });
+    // Reactivation is UNSPECIFIED in the sources, so the toast text is not asserted; the room state is (API and the row badge).
+    await expect.poll(async () => (await roomOf(hotel, roomId)).active, { timeout: 30_000 }).toBe(true);
+    await expect(row.getByText("Active", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect.poll(found).toBe(true);
     await guest.dispose();
 
