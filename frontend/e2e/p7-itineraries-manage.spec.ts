@@ -254,6 +254,7 @@ test("IT-01 a guest on /my/itineraries/new is sent to login and back, and the AP
 // source: 01d section 4 role table: only a Registered User has itineraries (ACC-11 "rejected (403/404)"); the kit sends a wrong
 // role to /forbidden (p7-shell-auth-access.spec.ts SA-44). Q-p7-it-1: public itineraries stay open to every role (read only).
 test("IT-37 admin, airline and hotel moderators get /forbidden on the owner pages and 403 on the owner API, but can read public itineraries", async ({ page }) => {
+  test.setTimeout(120_000); // three roles, each logs in and checks pages + API: the 30 s default ran out
   // a demo itinerary that no other spec hides, deletes or deactivates (search results change while other specs run)
   await loginAsDemo(page, "demo.user@yallaway.local");
   const mine = (await (await page.request.get("/api/itineraries?page=1")).json()) as { items: { id: string; visibility: string }[] };
