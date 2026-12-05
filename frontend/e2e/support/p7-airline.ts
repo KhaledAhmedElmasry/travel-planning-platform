@@ -87,11 +87,14 @@ export async function newTravelerSession(browser: Browser, baseURL: string | und
 /** Picks a day in the date picker whose button is labelled `label` (the calendar opens at today's month). */
 export async function pickDay(page: Page, label: string, date: string): Promise<void> {
   await page.getByLabel(label).click({ timeout: 10_000 }); // the label text ends with the hidden "*" of a required field: no exact match
-  const cell = page.locator(`[role="gridcell"][data-day="${date}"]:not([data-outside])`);
+  // only the open popover: the previous picker's calendar can still be in the DOM while it closes
+  const open = page.locator('[data-slot="popover-content"][data-state="open"]');
+  await expect(open).toHaveCount(1);
+  const cell = open.locator(`[role="gridcell"][data-day="${date}"]:not([data-outside])`);
   // react-day-picker's single mode UNSELECTS a day that is already selected: leave that one alone
   const picked = page.getByLabel(label).locator("span", { hasText: formatDay(date) });
   for (let i = 0; i < 24 && (await cell.count()) === 0; i++) {
-    await page.getByRole("button", { name: "Go to the Next Month" }).click({ force: true, timeout: 10_000 });
+    await open.getByRole("button", { name: "Go to the Next Month" }).click({ force: true, timeout: 10_000 });
     await page.waitForTimeout(250);
   }
   if ((await picked.count()) > 0) {
