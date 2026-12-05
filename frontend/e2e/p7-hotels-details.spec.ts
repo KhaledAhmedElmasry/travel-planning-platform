@@ -158,10 +158,12 @@ test("HT-29 a deactivated room and blocked dates disappear from the hotel page a
 // source: Q26 (01-questions.md) "hidden reviews are excluded from the average"; HTL-24; openapi PATCH /api/admin/content/{type}/{id}/hide.
 // SHARED DATA: hides one demo review of Demo Hotel Cairo for a few seconds and unhides it; run this test alone
 // (--grep HT-30) if hotel-details.spec.ts shows the Cairo reviews in the same run.
-test("HT-30 a hidden review leaves the average and the count, and comes back when unhidden", async ({ page, isMobile }) => {
+test("HT-30 a hidden review leaves the average and the count, and comes back when unhidden", async ({ page, playwright, isMobile }, info) => {
   test.skip(isMobile, SKIP);
   const stay = await demoStay(page.request, "cairo", "Demo Hotel Cairo", 8);
-  const read = async () => (await (await page.request.get(`/api/hotels/${stay.hotelId}/reviews?page=1`)).json()) as { items: { id: string; rating: number }[]; averageRating: number; ratingCount: number };
+  // GEN-10: admins still see hidden reviews, so the list is read as a guest (own context, no cookies).
+  const guest = await playwright.request.newContext({ baseURL: base(info) });
+  const read = async () => (await (await guest.get(`/api/hotels/${stay.hotelId}/reviews?page=1`)).json()) as { items: { id: string; rating: number }[]; averageRating: number; ratingCount: number };
   const before = await read();
   expect(before.ratingCount).toBeGreaterThanOrEqual(2);
   const target = before.items[0];
@@ -183,6 +185,7 @@ test("HT-30 a hidden review leaves the average and the count, and comes back whe
   const after = await read();
   expect(after.ratingCount).toBe(before.ratingCount);
   expect(after.averageRating).toBeCloseTo(before.averageRating, 5);
+  await guest.dispose();
 });
 
 // source: HTL-02 "photos" (up to 5 per hotel, GEN-08): every photo of a hotel with 5 photos can be reached
