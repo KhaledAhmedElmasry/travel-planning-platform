@@ -6,7 +6,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, request as pwRequest, type APIRequestContext, type Page } from "@playwright/test";
 import { demoPassword } from "./login";
 import { type Stay, type Room } from "./bookings";
 
@@ -70,27 +70,83 @@ export async function flightsOn(request: APIRequestContext, origin: string, dest
   );
 }
 
-/** The first open flight on the route from `fromDay` to 60. `skip` lets a spec take the n-th one instead of the first. */
-export async function openFlight(request: APIRequestContext, origin: string, destination: string, fromDay: number, skip = 0, cabinClass?: string): Promise<OpenFlight> {
-  let seen = 0;
-  for (let day = fromDay; day <= 60; day++) {
-    for (const f of await flightsOn(request, origin, destination, day, cabinClass)) {
-      if (seen++ >= skip) return f;
-    }
+const BASE_URL = "http://localhost:3001";
+const AIRPORT_ZONE: Record<string, string> = { CAI: "Africa/Cairo", DXB: "Asia/Dubai", LHR: "Europe/London" };
+const CABINS = [
+  { cabinClass: "economy", seats: 60, price: 15000, freeBags: 1, maxBagWeightKg: 23 },
+  { cabinClass: "premium_economy", seats: 24, price: 30000, freeBags: 2, maxBagWeightKg: 23 },
+  { cabinClass: "business", seats: 12, price: 60000, freeBags: 2, maxBagWeightKg: 32 },
+  { cabinClass: "first", seats: 4, price: 120000, freeBags: 3, maxBagWeightKg: 32 },
+];
+const sessions = new Map<string, Promise<APIRequestContext>>();
+
+/** A separate API session of a demo moderator (the traveler's own cookies stay untouched); same seed accounts as seed-demo.ts. */
+function moderator(email: string): Promise<APIRequestContext> {
+  let session = sessions.get(email);
+  if (!session) {
+    session = (async () => {
+      const ctx = await pwRequest.newContext({ baseURL: BASE_URL });
+      await loginAs(ctx, email);
+      return ctx;
+    })();
+    sessions.set(email, session);
   }
-  throw new Error(`No open ${origin} -> ${destination} flight from day ${fromDay} to 60: run npm run seed:demo`);
+  return session;
+}
+
+/** Local time (YYYY-MM-DDTHH:mm) at `zone` of the instant `at`, the format of POST /api/flights. */
+const localIn = (at: number, zone: string) =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .format(at)
+    .replace(" ", "T");
+
+/** Creates an own flight of Demo Air (unique number, all 4 cabins as the seed) departing `day` whole days from now. */
+async function createFlight(origin: string, destination: string, day: number, cabinClass?: string): Promise<OpenFlight> {
+  const mod = await moderator("demo.airline@yallaway.local");
+  // Departure between 1 h and 23 h after `day` x 24 h (so whole days left = day, FLT-09), as close to the middle as the
+  // search day allows: GET /api/flights/search?departureDate= is the LOCAL date at the origin airport.
+  const base = Date.now() + day * DAY_MS;
+  const hours = Array.from({ length: 45 }, (_, i) => 1 + i * 0.5)
+    .filter((h) => localIn(base + h * 3_600_000, AIRPORT_ZONE[origin]).slice(0, 10) === dayAt(day))
+    .sort((a, b) => Math.abs(a - 12) - Math.abs(b - 12))[0];
+  expect(hours, `a departure time on ${dayAt(day)} at ${origin}`).toBeDefined();
+  const dep = base + hours * 3_600_000;
+  let flightNumber = "";
+  let flightId = "";
+  for (let attempt = 0; attempt < 10 && !flightId; attempt++) {
+    flightNumber = `XQ${1000 + Math.floor(Math.random() * 9000)}`;
+    const res = await mod.post("/api/flights", {
+      data: {
+        flightNumber,
+        departureAirport: origin,
+        arrivalAirport: destination,
+        departureLocal: localIn(dep, AIRPORT_ZONE[origin]),
+        arrivalLocal: localIn(dep + 3 * 3_600_000, AIRPORT_ZONE[destination]),
+      },
+    });
+    if (res.status() === 409) continue;
+    expect(res.status(), `create flight ${flightNumber}`).toBe(201);
+    flightId = ((await res.json()) as { id: string }).id;
+  }
+  expect(flightId, "own flight created").not.toBe("");
+  for (const cabin of CABINS) {
+    expect((await mod.post(`/api/flights/${flightId}/cabins`, { data: cabin })).status(), `add ${cabin.cabinClass}`).toBe(201);
+  }
+  const chosen = CABINS.find((c) => c.cabinClass === (cabinClass ?? "economy"))!;
+  return { id: flightId, flightNumber, cabinClass: chosen.cabinClass, day, departureAt: new Date(dep).toISOString(), fare: chosen.price, availableSeats: chosen.seats };
+}
+
+/** A new own open flight on the route departing `fromDay` days from now (every call is a new flight, so `skip` is not needed). */
+export async function openFlight(_request: APIRequestContext, origin: string, destination: string, fromDay: number, _skip?: number, cabinClass?: string): Promise<OpenFlight> {
+  return createFlight(origin, destination, fromDay, cabinClass);
 }
 
 /** Whole days between now and the departure, as the backend counts them (floor, FLT-09). */
 export const daysBefore = (departureAt: string) => Math.floor((new Date(departureAt).getTime() - Date.now()) / DAY_MS);
 
-/** A flight departing in exactly `k` whole days (the daily demo flights depart at a fixed time, so day k or k+1). */
-export async function flightInDays(request: APIRequestContext, origin: string, destination: string, k: number): Promise<OpenFlight> {
-  for (let day = k; day <= k + 2; day++) {
-    const found = (await flightsOn(request, origin, destination, day)).find((f) => daysBefore(f.departureAt) === k);
-    if (found) return found;
-  }
-  throw new Error(`No open ${origin} -> ${destination} flight with exactly ${k} days left: run npm run seed:demo`);
+/** An own flight departing in exactly `k` whole days (floor of the days left = k, FLT-09). */
+export async function flightInDays(_request: APIRequestContext, origin: string, destination: string, k: number): Promise<OpenFlight> {
+  return createFlight(origin, destination, k);
 }
 
 const PASSENGER = { type: "adult", fullName: "Mona Hassan", dateOfBirth: "1990-01-01", passportNumber: "A1234567" };
@@ -102,18 +158,29 @@ export async function holdOne(request: APIRequestContext, flight: { id: string; 
   return (await res.json()) as { id: string; totalAmount: number };
 }
 
-/** The first 2-night stay at `hotelName` from `startDay` (step 2, up to day 119) with a free room. */
+/** A new own room of `hotelName` (as its demo moderator, like the seed) bookable for a 2-night stay starting `startDay` days from now. */
 export async function stayFrom(request: APIRequestContext, hotelName: string, city: string, startDay: number): Promise<Stay> {
-  for (let start = startDay; start <= 117; start += 2) {
-    const [checkIn, checkOut] = [dayAt(start), dayAt(start + 2)];
-    const search = await request.get(`/api/hotels/search?city=${city}&checkIn=${checkIn}&checkOut=${checkOut}&guests=1`);
-    const hotel = ((await search.json()) as { items: { id: string; name: string }[] }).items.find((h) => h.name === hotelName);
-    if (!hotel) continue;
-    const details = await request.get(`/api/hotels/${hotel.id}?checkIn=${checkIn}&checkOut=${checkOut}`);
-    const rooms = ((await details.json()) as { availableRooms?: Room[] }).availableRooms ?? [];
-    if (rooms.length > 0) return { hotelId: hotel.id, checkIn, checkOut, rooms };
+  const [checkIn, checkOut] = [dayAt(startDay), dayAt(startDay + 2)];
+  // The search lists a hotel only when a room is free, so the id is looked up on any free night of the next 60 days.
+  let hotel: { id: string; name: string } | undefined;
+  for (let probe = 1; probe <= 59 && !hotel; probe += 2) {
+    const search = await request.get(`/api/hotels/search?city=${city}&checkIn=${dayAt(probe)}&checkOut=${dayAt(probe + 1)}&guests=1`);
+    hotel = ((await search.json()) as { items: { id: string; name: string }[] }).items.find((h) => h.name === hotelName);
   }
-  throw new Error(`${hotelName} has no free 2-night stay from day ${startDay}: run npm run seed:demo`);
+  if (!hotel) throw new Error(`${hotelName} not found in ${city}: run npm run seed:demo`);
+  const cityId = ((await (await request.get(`/api/hotels/${hotel.id}`)).json()) as { cityId: string }).cityId;
+  const mod = await moderator(`demo.hotel.${cityId}@yallaway.local`);
+  const roomNumber = `E${Date.now() % 1_000_000}${Math.floor(Math.random() * 100)}`;
+  const created = await mod.post(`/api/hotels/${hotel.id}/rooms`, {
+    data: { roomNumber, type: "Single", beds: 1, maxOccupancy: 1, pricePerNight: 8000, tags: [city], comments: [], likedBy: [] },
+  });
+  expect(created.status(), `create room ${roomNumber}`).toBe(201);
+  const avail = await mod.post(`/api/hotels/${hotel.id}/rooms/${((await created.json()) as { id: string }).id}/availability`, { data: { from: checkIn, to: dayAt(startDay + 3) } });
+  expect(avail.status(), "room availability").toBe(201);
+  const details = await request.get(`/api/hotels/${hotel.id}?checkIn=${checkIn}&checkOut=${checkOut}`);
+  const rooms = (((await details.json()) as { availableRooms?: (Room & { roomNumber: string })[] }).availableRooms ?? []).filter((r) => r.roomNumber === roomNumber);
+  expect(rooms.length, `own room ${roomNumber} bookable`).toBe(1);
+  return { hotelId: hotel.id, checkIn, checkOut, rooms };
 }
 
 export type Kind = "flight" | "hotel";

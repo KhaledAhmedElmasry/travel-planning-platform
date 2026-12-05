@@ -143,17 +143,14 @@ test("BK-26 change flight in the browser: fare difference shown, change saved, r
   test.setTimeout(240_000);
   const current = await openFlight(page.request, "DXB", "LHR", 33, 0, "economy");
   const paid = await paidFlight(page.request, current);
-  let target = null as Awaited<ReturnType<typeof openFlight>> | null;
-  for (let day = 34; day <= 40 && !target; day++) {
-    target = (await flightsOn(page.request, "DXB", "LHR", day, "economy"))[0] ?? null;
-  }
-  expect(target, "another DXB -> LHR economy flight in the next days").not.toBeNull();
-  const diff = target!.fare - current.fare;
+  // Another own DXB -> LHR economy flight (the demo data has no daily flights): the same fare, so the "Same fare" branch below runs.
+  const target = await openFlight(page.request, "DXB", "LHR", 34, 0, "economy");
+  const diff = target.fare - current.fare;
   await page.goto(`/bookings/flights/${paid.id}`);
   const panel = page.getByRole("region").filter({ has: page.getByRole("heading", { name: "Change flight" }) }).or(page.locator("section[aria-labelledby=change-heading]"));
-  await panel.getByLabel("New date").fill(dayAt(target!.day));
+  await panel.getByLabel("New date").fill(dayAt(target.day));
   await panel.getByRole("button", { name: "Search flights" }).click();
-  const card = panel.locator("article").filter({ hasText: target!.flightNumber }).first();
+  const card = panel.locator("article").filter({ hasText: target.flightNumber }).first();
   await card.getByRole("button", { name: "Select" }).first().click();
   const fare = page.getByRole("region", { name: "Fare difference" });
   if (diff > 0) {
@@ -165,7 +162,7 @@ test("BK-26 change flight in the browser: fare difference shown, change saved, r
     await fare.getByRole("button", { name: "Change flight" }).click();
   }
   await expect(page.getByText(/Flight changed/)).toBeVisible({ timeout: 60_000 });
-  await expect.poll(async () => ((await (await page.request.get(`/api/flight-bookings/${paid.id}`)).json()) as { segments: { flightNumber: string }[] }).segments[0].flightNumber).toBe(target!.flightNumber);
+  await expect.poll(async () => ((await (await page.request.get(`/api/flight-bookings/${paid.id}`)).json()) as { segments: { flightNumber: string }[] }).segments[0].flightNumber).toBe(target.flightNumber);
   if (diff !== 0) await expect(page.getByRole("region", { name: "Flight change refunds" })).toBeVisible();
 });
 
