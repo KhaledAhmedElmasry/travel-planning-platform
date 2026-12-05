@@ -142,7 +142,7 @@ export async function choose(scope: Page | Locator, combo: string | RegExp, opti
 }
 
 /** The card of "Day <n>" in the editor. */
-export const dayCard = (page: Page, n: number) => page.locator('[data-slot="card"]').filter({ has: page.getByText(`Day ${n}`, { exact: true }) });
+export const dayCard = (page: Page, n: number) => page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]').getByText(`Day ${n}`, { exact: true }) });
 
 /** The amounts cell of a budget summary row (`Food`, `Total`...) in the editor's budget aside; the first block is "as entered". */
 export const totalOf = (page: Page, name: string) =>

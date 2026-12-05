@@ -79,6 +79,7 @@ async function publicFixture(playwright: Parameters<typeof otherTraveler>[0], ba
   return { author, made };
 }
 
+// Budget: food 100 + accommodation 50 + activity cost 10 (counted under Activities, ITN-14) = 160.
 // source: ITN-21 "view a public itinerary read-only with author, days, activities and budget"; ITN-20 "read-only to other users"
 // (edit attempts by others refused; status not in source (Q0): 403 or 404 accepted, as ACC-11)
 test("IT-25 a guest and another user see author, days, activities and budget with no edit controls; edit calls of another user are refused", async ({ page, browser, playwright }, info) => {
@@ -92,7 +93,7 @@ test("IT-25 a guest and another user see author, days, activities and budget wit
       await expect(p.getByRole("heading", { name: "Day 1" })).toBeVisible();
       await expect(p.getByRole("heading", { name: "Day 2" })).toBeVisible();
       await expect(p.getByRole("heading", { name: "Public activity" })).toBeVisible();
-      await expect(p.getByRole("region", { name: "Budget" })).toContainText(money("USD", 150));
+      await expect(p.getByRole("region", { name: "Budget" })).toContainText(money("USD", 160));
       await expect(p.getByRole("button", { name: /^(Save itinerary|Delete itinerary|Add day|Add activity|Add budget entry|Edit day)$/ })).toHaveCount(0);
       await expect(p.getByRole("textbox")).toHaveCount(0);
     };
@@ -253,16 +254,23 @@ test("IT-35 the public itinerary page is served from the ISR cache; the private 
 // request is delayed in the browser (the RSC fetch of a client-side navigation) so the loading state can be seen.
 test("IT-36 /itineraries and /my/itineraries show a loading state while the page loads", async ({ page, isMobile }) => {
   await loginAsDemo(page, "demo.user@yallaway.local");
-  await page.route((url) => url.searchParams.has("_rsc"), async (route) => {
-    await new Promise((r) => setTimeout(r, 2_500));
-    await route.continue();
-  });
+  // The delay is installed only after the page's own link prefetches finished, so the loading state is already known when the click happens.
+  const slow = async () => {
+    await page.waitForLoadState("networkidle");
+    await page.route((url) => url.searchParams.has("_rsc"), async (route) => {
+      await new Promise((r) => setTimeout(r, 2_500));
+      await route.continue();
+    });
+  };
   await page.goto("/my/itineraries/new");
+  await slow();
   await page.getByRole("link", { name: "Cancel" }).click();
   await expect(page.getByRole("status", { name: "Loading itineraries" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "My itineraries" })).toBeVisible({ timeout: 15_000 });
 
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.goto("/itineraries");
+  await slow();
   if (isMobile) await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Keyword").filter({ visible: true }).fill("a");
   await page.getByRole("button", { name: "Apply" }).filter({ visible: true }).click();

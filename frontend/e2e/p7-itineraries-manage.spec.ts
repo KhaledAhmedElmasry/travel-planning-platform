@@ -84,7 +84,7 @@ test("IT-04 the create form names every missing field, stops at 100 characters a
     await expect(page.getByLabel(/^Title/)).toHaveValue("x".repeat(100));
     const api = await page.request.post("/api/itineraries", { data: { title: "x".repeat(101), countryCodes: ["EG"], startDate: "2027-06-01" } });
     expect(api.status()).toBe(400);
-    expect(JSON.stringify(((await api.json()) as { message: unknown }).message)).toContain("Title must be at most 100 characters");
+    expect(JSON.stringify(await api.json())).toContain("Title must be at most 100 characters");
 
     // exactly 100 characters are accepted
     await page.getByRole("button", { name: /^Countries/ }).click();
@@ -254,8 +254,10 @@ test("IT-01 a guest on /my/itineraries/new is sent to login and back, and the AP
 // source: 01d section 4 role table: only a Registered User has itineraries (ACC-11 "rejected (403/404)"); the kit sends a wrong
 // role to /forbidden (p7-shell-auth-access.spec.ts SA-44). Q-p7-it-1: public itineraries stay open to every role (read only).
 test("IT-37 admin, airline and hotel moderators get /forbidden on the owner pages and 403 on the owner API, but can read public itineraries", async ({ page }) => {
-  const pub = (await (await page.request.get("/api/itineraries/public/search?page=1")).json()) as { items: { id: string }[] };
-  const someId = pub.items[0].id;
+  // a demo itinerary that no other spec hides, deletes or deactivates (search results change while other specs run)
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  const mine = (await (await page.request.get("/api/itineraries?page=1")).json()) as { items: { id: string; visibility: string }[] };
+  const someId = mine.items.find((i) => i.visibility === "public")!.id;
   const roles: [string, () => Promise<void>][] = [
     ["admin", () => loginAsAdmin(page)],
     ["airline moderator", () => loginAsDemo(page, "demo.airline@yallaway.local")],

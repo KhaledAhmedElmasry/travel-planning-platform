@@ -194,8 +194,16 @@ test("IT-14 an activity can be added with and without time and cost, edited and 
   const made = await createItinerary(page.request, { startDate: START, cities: ["cairo"] });
   try {
     await page.goto(`/my/itineraries/${made.id}`);
+    // the activity without time and cost is added first: the Add dialog keeps typed values (IT-17, bug), which would fill them in
     await page.getByRole("button", { name: "Add activity", exact: true }).click();
     let dialog = page.getByRole("dialog");
+    await dialog.getByLabel(/^Name/).fill("Free walk");
+    await dialog.getByLabel(/^Description/).fill("Along the Nile.");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("heading", { level: 4, name: "Free walk" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Add activity", exact: true }).click();
+    dialog = page.getByRole("dialog");
     await dialog.getByLabel(/^Name/).fill("Khan el-Khalili");
     await dialog.getByLabel(/^Description/).fill("Walk the bazaar.");
     await dialog.getByLabel(/^Time/).fill("09:30");
@@ -206,17 +214,10 @@ test("IT-14 an activity can be added with and without time and cost, edited and 
     await expect(activityCard(page, "Khan el-Khalili")).toContainText("09:30");
     await expect(activityCard(page, "Khan el-Khalili")).toContainText(money("USD", 25));
 
-    await page.getByRole("button", { name: "Add activity", exact: true }).click();
-    dialog = page.getByRole("dialog");
-    await dialog.getByLabel(/^Name/).fill("Free walk");
-    await dialog.getByLabel(/^Description/).fill("Along the Nile.");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("heading", { level: 4, name: "Free walk" })).toBeVisible();
-
     let activities = (await getItinerary(page.request, made.id)).days[0].activities;
     expect(activities.map((a) => [a.name, a.description, a.time, a.cost, a.currency])).toEqual([
-      ["Khan el-Khalili", "Walk the bazaar.", "09:30", 25, "USD"],
       ["Free walk", "Along the Nile.", undefined, undefined, undefined],
+      ["Khan el-Khalili", "Walk the bazaar.", "09:30", 25, "USD"],
     ]);
 
     await activityCard(page, "Khan el-Khalili").getByRole("button", { name: "Edit activity" }).click();
@@ -226,7 +227,7 @@ test("IT-14 an activity can be added with and without time and cost, edited and 
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("heading", { level: 4, name: "Khan el-Khalili bazaar" })).toBeVisible();
     activities = (await getItinerary(page.request, made.id)).days[0].activities;
-    expect(activities.map((a) => a.name)).toEqual(["Khan el-Khalili bazaar", "Free walk"]);
+    expect(activities.map((a) => a.name)).toEqual(["Free walk", "Khan el-Khalili bazaar"]);
 
     await activityCard(page, "Free walk").getByRole("button", { name: "Delete activity" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Go back" }).click();

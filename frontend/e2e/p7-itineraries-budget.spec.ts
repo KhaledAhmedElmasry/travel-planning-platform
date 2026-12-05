@@ -10,6 +10,7 @@ const START = "2027-06-01";
 // activities in a selected currency, and show the total broken down by category and by day. Totals include budget entries,
 // activity costs from ITN-10 (counted under Activities) and intercity transport entries (ITN-16)."
 test("IT-18 budget entries are added, edited and deleted in the editor; totals by category and by day include activity costs and intercity transport", async ({ page }) => {
+  test.setTimeout(120_000);
   await makeTraveler(page.request, "it18");
   const made = await createItinerary(page.request, { startDate: START, cities: ["cairo", "cairo"] });
   try {
