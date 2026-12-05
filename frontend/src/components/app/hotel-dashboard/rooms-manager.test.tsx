@@ -51,7 +51,7 @@ const row = (roomNumber: string) => screen.getByText(roomNumber).closest("tr") a
 // source: Excel GEN-03 "ask for confirmation before destructive actions (delete, cancel)"; HTL-06 "delete a room"
 test("clicking Delete on a room sends nothing until the deletion is confirmed", async () => {
   const fetchMock = stubFetch(() => new Response(null, { status: 204 }));
-  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} />);
+  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} currency="USD" />);
 
   fireEvent.click(within(row("101")).getByRole("button", { name: /delete/i }));
 
@@ -62,7 +62,7 @@ test("clicking Delete on a room sends nothing until the deletion is confirmed", 
 // source: Excel HTL-06 "delete a room"; PDF .md 8.5 "DELETE /api/hotels/:id/rooms/:roomId HTL-06"; GEN-03 confirmation
 test("confirming the deletion sends DELETE /api/hotels/:id/rooms/:roomId", async () => {
   const fetchMock = stubFetch(() => new Response(null, { status: 204 }));
-  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} />);
+  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} currency="USD" />);
 
   fireEvent.click(within(row("101")).getByRole("button", { name: /delete/i }));
   const dialog = await screen.findByRole("alertdialog");
@@ -76,7 +76,7 @@ test("confirming the deletion sends DELETE /api/hotels/:id/rooms/:roomId", async
 // source: Excel GEN-03 confirmation before delete; GEN-14 "cancel actions where applicable"
 test("cancelling the delete confirmation sends nothing", async () => {
   const fetchMock = stubFetch(() => new Response(null, { status: 204 }));
-  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} />);
+  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} currency="USD" />);
 
   fireEvent.click(within(row("101")).getByRole("button", { name: /delete/i }));
   const dialog = await screen.findByRole("alertdialog");
@@ -92,7 +92,7 @@ test("cancelling the delete confirmation sends nothing", async () => {
 // source: Excel HTL-06 "deletion is allowed only for rooms that have never been reserved"
 test("a room that was reserved before cannot be deleted", () => {
   stubFetch(() => new Response(null, { status: 204 }));
-  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED, RESERVED_BEFORE]} />);
+  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED, RESERVED_BEFORE]} currency="USD" />);
 
   const enabledDelete = within(row("202"))
     .queryAllByRole("button", { name: /delete/i })
@@ -103,7 +103,7 @@ test("a room that was reserved before cannot be deleted", () => {
 // source: Excel HTL-06 "deactivate ... a room"; PDF .md 8.5 "PATCH /api/hotels/:id/rooms/:roomId HTL-05" (room edit route)
 test("deactivating a room sends active false to PATCH /api/hotels/:id/rooms/:roomId", async () => {
   const fetchMock = stubFetch(() => jsonResponse(200, { ...NEVER_RESERVED, active: false }));
-  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} />);
+  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} currency="USD" />);
 
   fireEvent.click(within(row("101")).getByRole("button", { name: /deactivate/i }));
   const dialog = await screen.findByRole("alertdialog");
@@ -120,7 +120,7 @@ test("deactivating a room sends active false to PATCH /api/hotels/:id/rooms/:roo
 test("a deletion refused by the backend shows the backend's message", async () => {
   const message = "This room has a Confirmed reservation";
   stubFetch(() => jsonResponse(409, { statusCode: 409, error: "Conflict", message }));
-  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} />);
+  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} currency="USD" />);
 
   fireEvent.click(within(row("101")).getByRole("button", { name: /delete/i }));
   const dialog = await screen.findByRole("alertdialog");
@@ -134,7 +134,7 @@ test("a deletion refused by the backend shows the backend's message", async () =
 test("a deactivation refused by the backend shows the backend's message", async () => {
   const message = "This room has a Pending Payment reservation";
   stubFetch(() => jsonResponse(409, { statusCode: 409, error: "Conflict", message }));
-  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} />);
+  render(<RoomsManager hotelId="h1" rooms={[NEVER_RESERVED]} currency="USD" />);
 
   fireEvent.click(within(row("101")).getByRole("button", { name: /deactivate/i }));
   const dialog = await screen.findByRole("alertdialog");
@@ -142,4 +142,15 @@ test("a deactivation refused by the backend shows the backend's message", async 
 
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
   expect(toast.success).not.toHaveBeenCalled();
+});
+
+// source: Excel PAY-04 (Mandatory row 98) "All flight and hotel prices ... shall use a single platform currency";
+// GEN-15 (row 103) "understandable labels"; Q-G19-1 answer (team leader, 4 Dec): the rooms list response carries
+// the platform currency, so the Add room price field names it before the first room exists (F-fe-hotel-dashboard-7).
+test("a hotel without rooms names the platform currency in the Add room price field", () => {
+  render(<RoomsManager hotelId="h1" rooms={[]} currency="EGP" />);
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Add room" })[0]);
+
+  expect(within(screen.getByRole("dialog")).getByLabelText(/^Price per night \(EGP\)/)).toBeDefined();
 });

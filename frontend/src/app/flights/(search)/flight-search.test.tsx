@@ -48,6 +48,8 @@ const page = (items: FlightSearchItem[], over: Partial<FlightPage> = {}): Flight
   pageSize: 10,
   total: items.length,
   totalPages: items.length ? 1 : 0,
+  // PAY-04 + Q-G19-1: every search page carries the platform currency.
+  currency: "USD",
   ...over,
 });
 

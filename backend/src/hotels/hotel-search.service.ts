@@ -91,9 +91,10 @@ export class HotelSearchService {
   // Active hotels in the city or country with at least `rooms` free rooms for the whole stay
   // whose combined maximum occupancy covers the guests (HTL-11), filtered by price and rating
   // and sorted (HTL-12). Cheapest first by default.
+  // PAY-04 + Q-G19-1: the page carries the platform currency, also when it is empty.
   async search(
     query: SearchHotelsQueryDto,
-  ): Promise<PaginatedList<HotelSearchResult>> {
+  ): Promise<PaginatedList<HotelSearchResult> & { currency: string }> {
     if (!query.city && !query.country) {
       throw new BadRequestException('Give a city or a country.');
     }
@@ -123,8 +124,9 @@ export class HotelSearchService {
       filter.ratingCount = { $gt: 0 };
       filter.averageRating = { $gte: query.minRating };
     }
+    const currency = platformCurrency(this.config);
     const hotels = await this.hotelModel.find(filter);
-    if (hotels.length === 0) return paginate([], 0, page);
+    if (hotels.length === 0) return { ...paginate([], 0, page), currency };
 
     const free = await this.findFreeRooms(
       hotels.map((h) => h._id),
@@ -136,7 +138,6 @@ export class HotelSearchService {
       byHotel.set(key, [...(byHotel.get(key) ?? []), room]);
     }
 
-    const currency = platformCurrency(this.config);
     const results: HotelSearchResult[] = [];
     for (const hotel of hotels) {
       const price = qualify(
@@ -158,7 +159,10 @@ export class HotelSearchService {
     results.sort(compareResults(query.sortBy, query.sortOrder));
 
     const { skip, limit } = getPaginationOffset(page);
-    return paginate(results.slice(skip, skip + limit), results.length, page);
+    return {
+      ...paginate(results.slice(skip, skip + limit), results.length, page),
+      currency,
+    };
   }
 
   private toResult(

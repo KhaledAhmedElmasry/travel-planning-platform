@@ -21,7 +21,8 @@ import { ApiError, apiFetch } from "@/lib/api";
 
 type DialogState = { room?: HotelRoom } | null;
 
-export function RoomsManager({ hotelId, rooms }: { hotelId: string; rooms: HotelRoom[] }) {
+/** `currency`: the platform currency from GET /api/hotels/:id/rooms (PAY-04), also when there are no rooms. */
+export function RoomsManager({ hotelId, rooms, currency }: { hotelId: string; rooms: HotelRoom[]; currency: string }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -167,7 +168,7 @@ export function RoomsManager({ hotelId, rooms }: { hotelId: string; rooms: Hotel
               key={dialog.room?.id ?? "new"}
               hotelId={hotelId}
               room={dialog.room}
-              currency={rooms[0]?.currency}
+              currency={currency}
               onCancel={() => setDialog(null)}
               onDone={() => {
                 setDialog(null);

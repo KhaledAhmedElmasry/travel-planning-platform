@@ -77,3 +77,27 @@ test("a round trip with both lists on the same page searches once", async () => 
 
   expect(searchCalls()).toEqual([null]);
 });
+
+// source: Excel PAY-04 (Mandatory row 98) "All flight and hotel prices ... shall use a single platform currency";
+// GEN-15 (row 103) "understandable labels"; Q-G19-1 answer (team leader, 4 Dec): the search response carries the
+// platform currency at the top, so the price filter names it even when no flight matches (F-fe-flights-4).
+// EGP here is a fake backend value, so the label can only come from the response's own `currency`.
+test("with no flights found the price filter still names the platform currency from the search response", async () => {
+  backendFetch.mockResolvedValue(Response.json(page([], { total: 0, totalPages: 0, currency: "EGP", message: "No flights found." })));
+
+  render(await Page({ searchParams: Promise.resolve({ origin: "CAI", destination: "DXB", departureDate: "2027-03-01" }) }));
+
+  const form = screen.getByRole("form", { name: "Filters" });
+  expect(within(form).getByLabelText("Min price (EGP)")).toBeDefined();
+  expect(within(form).getByLabelText("Max price (EGP)")).toBeDefined();
+});
+
+// source: as above (PAY-04, GEN-15, Q-G19-1); a round trip carries the currency on each list, here both empty.
+test("a round trip with no flights still names the platform currency in the price filter", async () => {
+  const empty = page([], { total: 0, totalPages: 0, currency: "EGP" });
+  backendFetch.mockResolvedValue(Response.json({ outbound: empty, return: empty }));
+
+  render(await Page({ searchParams: Promise.resolve(ROUND_TRIP) }));
+
+  expect(within(screen.getByRole("form", { name: "Filters" })).getByLabelText("Min price (EGP)")).toBeDefined();
+});
