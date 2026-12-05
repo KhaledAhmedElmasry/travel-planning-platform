@@ -182,6 +182,7 @@ test("BL-18 the editor takes 5 tags of 30 characters, blocks a 6th and a 31st ch
 // served by URL. Uploads outside these limits are rejected with an error"; "5 MB" read as 5*1024*1024 bytes: not in source (Q0).
 test("BL-19 the editor takes up to 5 JPG/PNG images, refuses a gif, a file over 5 MB and a 6th image, and removing an image deletes it", async ({ page, playwright, baseURL }) => {
   desktopOnly();
+  test.setTimeout(120_000); // 5 uploads + a 5 MB file: the 30 s default ran out
   const author = await newActor(playwright, baseURL!, token("bl19"));
   const post = await createPost(author.api, { title: `BL-19 ${token("p")}`, status: "draft" });
   const sizes = await createPost(author.api, { title: `BL-19 sizes ${token("s")}`, status: "draft" });
