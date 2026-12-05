@@ -1253,46 +1253,77 @@ export class AdminService {
         : Promise.resolve([]),
     ]);
 
+    // Counts a booking with its status; revenue only for Confirmed + Completed (BON-01).
+    type Counts = Omit<AnalyticsSummary, 'currency' | 'period'>;
+    const count = (c: Counts, status: BookingStatus, revenue: number) => {
+      c.totalBookings++;
+      if (status === BookingStatus.Confirmed) {
+        c.confirmedBookings++;
+        c.totalRevenue += revenue;
+      } else if (status === BookingStatus.Completed) {
+        c.completedBookings++;
+        c.totalRevenue += revenue;
+      } else if (status === BookingStatus.Cancelled) {
+        c.cancelledBookings++;
+      } else if (status === BookingStatus.PendingPayment) {
+        c.pendingBookings++;
+      }
+    };
+    // The summary counts each booking once, whatever the number of airlines on it.
+    const totals: Counts = {
+      totalBookings: 0,
+      confirmedBookings: 0,
+      completedBookings: 0,
+      cancelledBookings: 0,
+      pendingBookings: 0,
+      totalRevenue: 0,
+    };
+
     for (const f of flights) {
-      const firstSeg = f.segments?.[0];
-      const airlineId = firstSeg?.airlineId
-        ? firstSeg.airlineId.toString()
-        : '';
-      if (!airlineId) continue;
-      if (query.providerId && airlineId !== query.providerId) continue;
-
-      let provider = providerMap.get(airlineId);
-      if (!provider) {
-        const airlineName = firstSeg?.airlineName || 'Unknown Airline';
-        provider = {
-          providerId: airlineId,
-          providerName: airlineName,
-          providerType: ProviderType.Airline,
-          totalBookings: 0,
-          confirmedBookings: 0,
-          completedBookings: 0,
-          cancelledBookings: 0,
-          pendingBookings: 0,
-          totalRevenue: 0,
-          currency: f.currency || currency,
-        };
-        providerMap.set(airlineId, provider);
+      // Q-G14-1: a booking counts once for EACH airline it has a segment on; its total is split
+      // by each segment's own fare (rounded; the last airline gets the rest so the parts add up).
+      const fares = new Map<string, { name: string; fare: number }>();
+      for (const s of f.segments ?? []) {
+        if (!s.airlineId) continue;
+        const id = s.airlineId.toString();
+        const entry = fares.get(id) ?? { name: s.airlineName, fare: 0 };
+        entry.fare += s.fare;
+        fares.set(id, entry);
       }
-
-      provider.totalBookings++;
       const amount = f.totalAmount ?? 0;
+      const allFares = [...fares.values()].reduce((sum, e) => sum + e.fare, 0);
+      let left = amount;
+      let index = 0;
+      let counted: number | null = null;
+      for (const [airlineId, entry] of fares) {
+        index++;
+        const share =
+          index === fares.size
+            ? left
+            : Math.round((amount * entry.fare) / allFares);
+        left -= share;
+        if (query.providerId && airlineId !== query.providerId) continue;
 
-      if (f.status === BookingStatus.Confirmed) {
-        provider.confirmedBookings++;
-        provider.totalRevenue += amount;
-      } else if (f.status === BookingStatus.Completed) {
-        provider.completedBookings++;
-        provider.totalRevenue += amount;
-      } else if (f.status === BookingStatus.Cancelled) {
-        provider.cancelledBookings++;
-      } else if (f.status === BookingStatus.PendingPayment) {
-        provider.pendingBookings++;
+        let provider = providerMap.get(airlineId);
+        if (!provider) {
+          provider = {
+            providerId: airlineId,
+            providerName: entry.name || 'Unknown Airline',
+            providerType: ProviderType.Airline,
+            totalBookings: 0,
+            confirmedBookings: 0,
+            completedBookings: 0,
+            cancelledBookings: 0,
+            pendingBookings: 0,
+            totalRevenue: 0,
+            currency: f.currency || currency,
+          };
+          providerMap.set(airlineId, provider);
+        }
+        count(provider, f.status, share);
+        counted = (counted ?? 0) + share;
       }
+      if (counted !== null) count(totals, f.status, counted);
     }
 
     for (const h of hotels) {
@@ -1318,20 +1349,8 @@ export class AdminService {
         providerMap.set(hotelId, provider);
       }
 
-      provider.totalBookings++;
-      const amount = h.totalAmount ?? 0;
-
-      if (h.status === BookingStatus.Confirmed) {
-        provider.confirmedBookings++;
-        provider.totalRevenue += amount;
-      } else if (h.status === BookingStatus.Completed) {
-        provider.completedBookings++;
-        provider.totalRevenue += amount;
-      } else if (h.status === BookingStatus.Cancelled) {
-        provider.cancelledBookings++;
-      } else if (h.status === BookingStatus.PendingPayment) {
-        provider.pendingBookings++;
-      }
+      count(provider, h.status, h.totalAmount ?? 0);
+      count(totals, h.status, h.totalAmount ?? 0);
     }
 
     let providersList = Array.from(providerMap.values());
@@ -1346,29 +1365,8 @@ export class AdminService {
       );
     }
 
-    let totalBookings = 0;
-    let confirmedBookings = 0;
-    let completedBookings = 0;
-    let cancelledBookings = 0;
-    let pendingBookings = 0;
-    let totalRevenue = 0;
-
-    for (const p of providersList) {
-      totalBookings += p.totalBookings;
-      confirmedBookings += p.confirmedBookings;
-      completedBookings += p.completedBookings;
-      cancelledBookings += p.cancelledBookings;
-      pendingBookings += p.pendingBookings;
-      totalRevenue += p.totalRevenue;
-    }
-
     const summary: AnalyticsSummary = {
-      totalBookings,
-      confirmedBookings,
-      completedBookings,
-      cancelledBookings,
-      pendingBookings,
-      totalRevenue,
+      ...totals,
       currency,
       period: {
         from: query.from,
