@@ -300,7 +300,10 @@ test("HD-14 a deactivated room is excluded from search and comes back when activ
     expect(await found()).toBe(false);
     expect(await availableRoomIds(hotel.mod, hotel.id, day(30), day(32))).toEqual([]);
 
+    // The PATCH must be sent and accepted; this shows whether the click reached the app or the server refused it.
+    const patched = page.waitForResponse((r) => r.url().includes(`/rooms/${roomId}`) && r.request().method() === "PATCH", { timeout: 30_000 });
     await row.getByRole("button", { name: "Activate" }).click();
+    expect((await patched).status()).toBe(200);
     // Reactivation is UNSPECIFIED in the sources, so the toast text is not asserted; the room state is (API and the row badge).
     await expect.poll(async () => (await roomOf(hotel, roomId)).active, { timeout: 30_000 }).toBe(true);
     await expect(row.getByText("Active", { exact: true })).toBeVisible({ timeout: 30_000 });
