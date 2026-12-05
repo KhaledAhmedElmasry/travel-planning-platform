@@ -113,3 +113,31 @@ test("the post list still answers 200 with its heading", async ({ page }) => {
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "My posts" })).toBeVisible();
 });
+
+// F-t-blog-data-7: the first test above takes its expectation from the API itself. This one creates its own draft
+// (known title, status and counts) and checks what the page shows for it. Cleans up: the draft is deleted at the end.
+// source: Excel BLG-03 "list their own posts, including drafts, with title, status, date, like count and comment count";
+// BLG-01 "save it as Draft"
+test("a draft the traveler just saved is listed with its title, the Draft status, today's date and 0 likes and comments", async ({ page }) => {
+  await loginAsDemo(page, "demo.user@yallaway.local");
+  const title = `E2E draft ${Date.now()}`;
+  const created = await page.request.post("/api/posts", { data: { title, body: "Draft body for the My posts e2e.", status: "draft" } });
+  expect(created.status()).toBe(201);
+  const post = (await created.json()) as { id: string; createdAt: string };
+  try {
+    await page.goto("/my/posts");
+
+    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Draft", { exact: true })).toBeVisible();
+    await expect(card.getByText("Published", { exact: true })).toHaveCount(0);
+    const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(post.createdAt));
+    await expect(card.locator("time")).toHaveText(day);
+    await expect(card.locator("time")).toHaveAttribute("datetime", post.createdAt);
+    await expect(card.locator(".sr-only", { hasText: /^0 likes$/ })).toHaveCount(1);
+    await expect(card.locator(".sr-only", { hasText: /^0 comments$/ })).toHaveCount(1);
+    await expect(card.locator(`a[href="/my/posts/${post.id}/edit"]`)).toHaveCount(1);
+  } finally {
+    await page.request.delete(`/api/posts/${post.id}`);
+  }
+});
