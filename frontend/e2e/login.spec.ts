@@ -62,9 +62,14 @@ test("after login no token or password is in localStorage, sessionStorage or doc
 // cannot know the user on the server, so its header must ask GET /api/auth/me in the browser.
 test("a public page's header asks GET /api/auth/me and shows the logged-in account", async ({ page }) => {
   await loginAsDemo(page, "demo.user@yallaway.local");
+  // A published post page is cached (ISR) and gives its header no user; /blog itself is rendered per visitor.
+  const list = await page.request.get("/api/posts?page=1");
+  expect(list.ok()).toBe(true);
+  const { items } = (await list.json()) as { items: { id: string }[] };
+  expect(items.length).toBeGreaterThan(0);
   const me = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/me" && r.request().method() === "GET");
 
-  await page.goto("/blog");
+  await page.goto(`/blog/${items[0].id}`);
 
   expect((await me).status()).toBe(200);
   await expect(page.getByRole("button", { name: /^Account menu for / })).toBeVisible();
