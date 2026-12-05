@@ -143,8 +143,8 @@ test("BK-26 change flight in the browser: fare difference shown, change saved, r
   test.setTimeout(240_000);
   const current = await openFlight(page.request, "DXB", "LHR", 33, 0, "economy");
   const paid = await paidFlight(page.request, current);
-  // Another own DXB -> LHR economy flight (the demo data has no daily flights): the same fare, so the "Same fare" branch below runs.
-  const target = await openFlight(page.request, "DXB", "LHR", 34, 0, "economy");
+  // Another own DXB -> LHR economy flight (the demo data has no daily flights) with a HIGHER economy fare (20000 vs 15000): the pay-the-difference branch runs.
+  const target = await openFlight(page.request, "DXB", "LHR", 34, 0, "economy", 20000);
   const diff = target.fare - current.fare;
   await page.goto(`/bookings/flights/${paid.id}`);
   const panel = page.getByRole("region").filter({ has: page.getByRole("heading", { name: "Change flight" }) }).or(page.locator("section[aria-labelledby=change-heading]"));

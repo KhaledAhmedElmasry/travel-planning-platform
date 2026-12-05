@@ -101,7 +101,7 @@ const localIn = (at: number, zone: string) =>
     .replace(" ", "T");
 
 /** Creates an own flight of Demo Air (unique number, all 4 cabins as the seed) departing `day` whole days from now. */
-async function createFlight(origin: string, destination: string, day: number, cabinClass?: string): Promise<OpenFlight> {
+async function createFlight(origin: string, destination: string, day: number, cabinClass?: string, economyFare = 15000): Promise<OpenFlight> {
   const mod = await moderator("demo.airline@yallaway.local");
   // Departure between 1 h and 23 h after `day` x 24 h (so whole days left = day, FLT-09), as close to the middle as the
   // search day allows: GET /api/flights/search?departureDate= is the LOCAL date at the origin airport.
@@ -129,16 +129,16 @@ async function createFlight(origin: string, destination: string, day: number, ca
     flightId = ((await res.json()) as { id: string }).id;
   }
   expect(flightId, "own flight created").not.toBe("");
-  for (const cabin of CABINS) {
+  for (const cabin of CABINS.map((c) => (c.cabinClass === "economy" ? { ...c, price: economyFare } : c))) {
     expect((await mod.post(`/api/flights/${flightId}/cabins`, { data: cabin })).status(), `add ${cabin.cabinClass}`).toBe(201);
   }
-  const chosen = CABINS.find((c) => c.cabinClass === (cabinClass ?? "economy"))!;
+  const chosen = { ...CABINS.find((c) => c.cabinClass === (cabinClass ?? "economy"))!, ...(!cabinClass || cabinClass === "economy" ? { price: economyFare } : {}) };
   return { id: flightId, flightNumber, cabinClass: chosen.cabinClass, day, departureAt: new Date(dep).toISOString(), fare: chosen.price, availableSeats: chosen.seats };
 }
 
 /** A new own open flight on the route departing `fromDay` days from now (every call is a new flight, so `skip` is not needed). */
-export async function openFlight(_request: APIRequestContext, origin: string, destination: string, fromDay: number, _skip?: number, cabinClass?: string): Promise<OpenFlight> {
-  return createFlight(origin, destination, fromDay, cabinClass);
+export async function openFlight(_request: APIRequestContext, origin: string, destination: string, fromDay: number, _skip?: number, cabinClass?: string, economyFare?: number): Promise<OpenFlight> {
+  return createFlight(origin, destination, fromDay, cabinClass, economyFare);
 }
 
 /** Whole days between now and the departure, as the backend counts them (floor, FLT-09). */
