@@ -103,7 +103,7 @@ test("P-38 adds a cabin to a flight and then changes its price", async ({ page }
     await page.goto(`/airline/flights/${flight.id}`);
     const add = page.getByRole("form", { name: "Add a cabin category" });
     await add.getByRole("combobox", { name: /Cabin category/ }).click();
-    await page.getByRole("option", { name: "Economy" }).click();
+    await page.getByRole("option", { name: "Economy", exact: true }).click();
     await add.getByLabel("Total seats").fill("100");
     await add.getByLabel(/^Price \(/).fill("250.00");
     await add.getByLabel("Free baggage count").fill("1");
@@ -113,7 +113,7 @@ test("P-38 adds a cabin to a flight and then changes its price", async ({ page }
     const economy = (await details(page.request, flight.id)).cabins.find((c) => c.cabinClass === "economy");
     expect(economy).toMatchObject({ price: 25000, seatsRemaining: 100, freeBags: 1, maxBagWeightKg: 23 });
 
-    const card = page.getByRole("article", { name: "Economy" });
+    const card = page.getByRole("article", { name: "Economy", exact: true });
     await card.getByLabel(/^Price \(/).fill("300.00");
     await card.getByRole("button", { name: "Save cabin changes" }).click();
     await expect(page.getByText("Cabin details updated.")).toBeVisible();
