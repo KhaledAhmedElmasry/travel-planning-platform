@@ -460,6 +460,7 @@ test("FL-32 results, empty results and details show the platform currency the AP
   await page.goto(`/flights?origin=CAI&destination=DXB&departureDate=${date}`);
   if (isMobile) await page.getByRole("button", { name: "Filters" }).click();
   await expect(page.getByLabel(`Min price (${currency})`).filter({ visible: true })).toBeVisible();
+  if (isMobile) await page.keyboard.press("Escape"); // the open filter sheet hides the results from the page
   await expect(resultsOf(page).getByText(currency!, { exact: true }).first()).toBeVisible();
   await page.goto(`/flights/${d.id}`);
   await expect(page.getByRole("region", { name: "Cabins and fares" }).getByText(currency!, { exact: true }).first()).toBeVisible();
@@ -469,5 +470,6 @@ test("FL-32 results, empty results and details show the platform currency the AP
   expect(empty.currency).toBe(currency); // Q-G19-1: also when nothing matches
   await page.goto("/flights?origin=CAI&destination=DXB&departureDate=2020-01-01");
   await expect(resultsOf(page).getByText("No flights found")).toBeVisible();
-  await expect(page.getByLabel(`Min price (${currency})`)).toBeVisible();
+  if (isMobile) await page.getByRole("button", { name: "Filters" }).click();
+  await expect(page.getByLabel(`Min price (${currency})`).filter({ visible: true })).toBeVisible();
 });
