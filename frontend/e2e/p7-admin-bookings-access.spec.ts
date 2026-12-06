@@ -86,7 +86,7 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       const summary = (await analytics("dateBy=created")).summary;
       const bookings = ((await (await admin.get("/api/admin/bookings")).json()) as Paged<unknown>).total;
       return summary.totalBookings === bookings;
-    }, { message: "analytics total = total of GET /api/admin/bookings (bookings are created in parallel: polled)" }).toBe(true);
+    }, { timeout: 60_000, message: "analytics total = total of GET /api/admin/bookings (bookings are created in parallel: polled)" }).toBe(true);
     // Q-G14-1: a booking counts once for each airline on it (the summary counts it once), so the rows can add up to MORE bookings
     // than the summary; its amount is split between the airlines (shares add up), so the revenue of the rows = the summary revenue
     let seen = "";

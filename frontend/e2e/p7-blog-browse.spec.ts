@@ -30,11 +30,13 @@ test("BL-01 /blog shows the published posts of GET /api/posts, 10 per page, and 
 });
 
 // BL-02. source: WB BLG-02 "paginated list of published posts filterable by tag"
-test("BL-02 typing a tag in the Tag filter narrows /blog to the posts GET /api/posts?tag= returns", async ({ page }) => {
-  const all = await listPosts(page.request);
-  const tag = all.items.find((p) => p.tags.length > 0)?.tags[0];
-  expect(tag, "the demo data needs a published post with a tag (npm run seed:demo)").toBeDefined();
-  const expected = await listPosts(page.request, { tag: tag! });
+test("BL-02 typing a tag in the Tag filter narrows /blog to the posts GET /api/posts?tag= returns", async ({ page, playwright, baseURL }) => {
+  // own tagged post: the first page of /blog fills with other tests' untagged posts, so the demo tags are not always on it
+  const author = await newActor(playwright, baseURL!, token("bl02"));
+  const tag = token("bl02t");
+  const post = await createPost(author.api, { title: `BL-02 post ${token("p")}`, tags: [tag] });
+  const expected = await listPosts(page.request, { tag });
+  expect(expected.items.map((p) => p.id)).toEqual([post.id]);
 
   await page.goto("/blog");
   await page.getByRole("textbox", { name: "Tag" }).fill(tag!);
