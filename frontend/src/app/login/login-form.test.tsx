@@ -218,3 +218,23 @@ test("the login page reads ?reason=cookies from the URL", () => {
   render(<LoginFormFromUrl />);
   expect(screen.queryByRole("alert")?.textContent).toBe(COOKIES_MESSAGE);
 });
+
+// source: Excel GEN-02 - field-level validation messages next to each field; team leader decision (popup 6 Dec 2026):
+// "GEN-02 login: ADD a field message for an empty email on the login form. The generic login failure message (Q31)
+// stays for wrong email/password." An empty email is a missing field, not a failed login, so nothing is sent.
+// Texts "Email is required" / "Password is required": text not in source (Q0), same wording as the backend login DTO.
+test("an empty email shows 'Email is required' under the email field and sends nothing", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  render(<LoginForm navigate={vi.fn()} />);
+
+  logIn("", "");
+
+  const email = screen.getByLabelText(/email/i);
+  expect(email.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(email.getAttribute("aria-describedby")!)?.textContent).toBe("Email is required");
+  const password = screen.getByLabelText(/^password/i);
+  expect(password.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(password.getAttribute("aria-describedby")!)?.textContent).toBe("Password is required");
+  expect(fetchMock).not.toHaveBeenCalled();
+});
