@@ -22,7 +22,8 @@ export type FlightPage = { items: FlightSearchItem[]; page: number; pageSize: nu
 /** One-way: a page. Round trip: one page of outbound and one of return flights (openapi). */
 export type FlightSearchResult = FlightPage | { outbound: FlightPage; return: FlightPage };
 
-const DEFAULT_SORT: SortValue = { sortBy: "price", sortOrder: "asc" };
+/** What the API applies when no sort is sent (openapi GET /api/flights/search: departure_time, asc), so the box shows the real order. */
+const DEFAULT_SORT: SortValue = { sortBy: "departure_time", sortOrder: "asc" };
 
 const href = (criteria: Partial<FlightSearchParams>, filters: SearchFilters, sort: SortValue | undefined, page: number, returnPage = 1) => {
   const query = pageQuery(criteria, filters, sort, page, returnPage);

@@ -198,12 +198,12 @@ describe('HotelSearchService with mocked models (HTL-11, HTL-12, HTL-15)', () =>
       await expect(
         service.search(query({ checkIn: dayText(5), checkOut: dayText(5) })),
       ).rejects.toThrow(
-        new BadRequestException('checkOut must be after checkIn.'),
+        new BadRequestException('Check-out must be after check-in.'),
       );
       await expect(
         service.search(query({ checkIn: dayText(-1), checkOut: dayText(2) })),
       ).rejects.toThrow(
-        new BadRequestException('checkIn cannot be in the past.'),
+        new BadRequestException('Check-in cannot be in the past.'),
       );
       await expect(
         service.search(query({ checkIn: dayText(0), checkOut: dayText(1) })),

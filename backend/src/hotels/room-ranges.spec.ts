@@ -160,7 +160,7 @@ describe('parseNight / parseNightRange (Q0)', () => {
 
 // Source: Mandatory row 45 (HTL-11) "Check-out must be after check-in, and check-in cannot be in
 // the past." and row 50 (HTL-18) "check-out after check-in and check-in not in the past". The
-// messages are Q0.
+// messages use the plain words of HTL-11 (GEN-16 "understandable error messages"), not field names.
 describe('parseStay (HTL-11 / HTL-18 date rules)', () => {
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(new Date('2027-06-15T13:00:00.000Z'));
@@ -169,19 +169,19 @@ describe('parseStay (HTL-11 / HTL-18 date rules)', () => {
 
   it('rejects check-out equal to check-in', () => {
     expect(() => parseStay('2027-06-20', '2027-06-20')).toThrow(
-      new BadRequestException('checkOut must be after checkIn.'),
+      new BadRequestException('Check-out must be after check-in.'),
     );
   });
 
   it('rejects check-out before check-in', () => {
     expect(() => parseStay('2027-06-20', '2027-06-19')).toThrow(
-      new BadRequestException('checkOut must be after checkIn.'),
+      new BadRequestException('Check-out must be after check-in.'),
     );
   });
 
   it('rejects a check-in yesterday', () => {
     expect(() => parseStay('2027-06-14', '2027-06-16')).toThrow(
-      new BadRequestException('checkIn cannot be in the past.'),
+      new BadRequestException('Check-in cannot be in the past.'),
     );
   });
 
