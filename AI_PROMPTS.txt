@@ -2651,3 +2651,26 @@ I closed #377 as a duplicate of #379. I resolved the AI_PROMPTS.txt merge confli
 sides. 162 new Vitest tests; verified on the merged code: 1416/1416 Vitest, lint 0 errors.
 I answered the open review questions; they become follow-up PRs.
 ================================================
+
+================================================
+Date: 2026-12-06
+Student: Shafey (Tester B)
+Tool: Claude (Claude Code)
+Related Requirement: Testing Part B (Yallaway-Testing-Part-B.pdf, sections S, G, H, I, J, K, L)
+
+Prompt:
+Summary: "Do the same for Part B as for Part A: run every check of the Part B testing guide on the
+site, see what works and what doesn't, take a screenshot of every test, keep the env files in the
+right places; then write a report of what worked and what didn't and the fixes made, and open a PR
+on a new branch with the screenshots linked in the report."
+
+How the output was used:
+Claude wrote Playwright tests for the 140 checks (itineraries, blog, airline moderator, hotel
+moderator, admin, everywhere) and ran them in Microsoft Edge, one screenshot per check (reruns in
+visible windows). When a test failed, the screenshot was checked to tell an app problem from a test
+mistake; test mistakes were corrected in the test scripts and run again. Shared demo data changed by
+the checks was set back. No application code was changed. Result: 139 pass, 0 fail, 1 partial
+(B-K12, email to a test address), plus a few smaller findings. Report: docs/testing/part-b/REPORT.md.
+Note: the guide asks for testing by hand without AI tools; this run was automated and the report
+says so.
+================================================
