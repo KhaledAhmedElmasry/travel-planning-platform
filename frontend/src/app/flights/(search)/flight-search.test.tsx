@@ -181,6 +181,22 @@ test("changing the sort keeps the search and the filter and starts again on page
   });
 });
 
+// source: Excel FLT-15 "sort results by price, duration or departure time"; the Excel names no default, so the
+// API contract applies: openapi GET /api/flights/search sortBy "Defaults to `departure_time`", sortOrder "Defaults to `asc`".
+// With no sort in the URL nothing is sent, so the box must name the order the list really has (bug A-C06).
+test("with no sort chosen the sort box shows the API default order, departure earliest", () => {
+  render(<FlightResults criteria={oneWay} {...state(oneWay)} sort={undefined} result={page([flight("f1", "DA101")])} />);
+
+  expect(screen.getByRole("combobox").textContent).toBe("Departure: earliest");
+});
+
+// source: Excel FLT-15 "sort results by price, duration or departure time": a chosen sort is the one the box shows
+test("a chosen sort is the one the sort box shows", () => {
+  render(<FlightResults criteria={oneWay} {...state(oneWay)} sort={{ sortBy: "price", sortOrder: "desc" }} result={page([flight("f1", "DA101")])} />);
+
+  expect(screen.getByRole("combobox").textContent).toBe("Price: high to low");
+});
+
 // source: Excel FLT-15 "filter flight results by an inclusive minimum and maximum price while preserving the other search criteria"
 test("applying a price filter keeps every search criterion and the sort", () => {
   render(<FlightFilters {...state(roundTrip)} filters={{}} currency="USD" />);
