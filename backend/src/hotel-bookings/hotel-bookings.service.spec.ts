@@ -172,6 +172,8 @@ describe('HotelBookingsService.book: request rules (HTL-16, HTL-18)', () => {
   it('check-out must be after check-in; check-in cannot be in the past, today is allowed', async () => {
     // source: HTL-18 "check-out after check-in and check-in not in the past"; today allowed:
     // UNSPECIFIED, not in source (Q0). Nothing is created when it is rejected.
+    // Message wording: HTL-11 "Check-out must be after check-in, and check-in cannot be in the past"
+    // + GEN-16 "understandable error messages" (same wording as hotel search, PR #488).
     const s = setup();
     s.bookingModel.create.mockResolvedValue([bookingDoc()]);
     await expect(
@@ -180,7 +182,7 @@ describe('HotelBookingsService.book: request rules (HTL-16, HTL-18)', () => {
         request({ checkIn: '2027-03-01', checkOut: '2027-03-01' }),
       ),
     ).rejects.toThrow(
-      new BadRequestException('checkOut must be after checkIn.'),
+      new BadRequestException('Check-out must be after check-in.'),
     );
     await expect(
       s.service.book(
@@ -188,7 +190,7 @@ describe('HotelBookingsService.book: request rules (HTL-16, HTL-18)', () => {
         request({ checkIn: '2027-01-31', checkOut: '2027-02-02' }),
       ),
     ).rejects.toThrow(
-      new BadRequestException('checkIn cannot be in the past.'),
+      new BadRequestException('Check-in cannot be in the past.'),
     );
     expect(s.connection.transaction).not.toHaveBeenCalled();
     await expect(
