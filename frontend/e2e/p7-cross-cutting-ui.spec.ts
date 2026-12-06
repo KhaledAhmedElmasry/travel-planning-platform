@@ -185,8 +185,8 @@ test("XC-10 the login, forgot-password, new-itinerary and new-post forms show a 
   test.setTimeout(90_000);
   await page.goto("/login");
   await page.getByRole("button", { name: "Log in" }).click();
-  // an empty email is not a field error on login: the backend answers it with the generic 401 (Q31, login.dto.ts), only the password is required
-  expect(await expectFieldErrors(page, 1)).toEqual(["Password is required"]);
+  // GEN-02, team leader decision 6 Dec 2026: an empty email gets its own field message on login too (the generic 401 stays for wrong credentials, Q31)
+  expect(await expectFieldErrors(page, 2)).toEqual(["Email is required", "Password is required"]);
 
   await page.goto("/forgot-password");
   await page.getByRole("button", { name: /^Send/ }).click();
