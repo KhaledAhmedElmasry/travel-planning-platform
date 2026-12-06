@@ -19,11 +19,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// source: Mock Data Airports.csv (official ids) - CAI Cairo, DXB Dubai, LHR London
+// source: Mock Data Airports.csv (official ids) - CAI Cairo, DXB Dubai, LHR London; city names from Cities.csv
 const airports: Airport[] = [
-  { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", countryCode: "EG", timeZone: "Africa/Cairo" },
-  { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", countryCode: "AE", timeZone: "Asia/Dubai" },
-  { iataCode: "LHR", name: "Heathrow Airport", cityId: "london", countryCode: "GB", timeZone: "Europe/London" },
+  { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", cityName: "Cairo", countryCode: "EG", timeZone: "Africa/Cairo" },
+  { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", cityName: "Dubai", countryCode: "AE", timeZone: "Asia/Dubai" },
+  { iataCode: "LHR", name: "Heathrow Airport", cityId: "london", cityName: "London", countryCode: "GB", timeZone: "Europe/London" },
 ];
 
 async function choose(label: RegExp, option: RegExp) {
@@ -43,6 +43,22 @@ async function pickDay(label: RegExp, day: RegExp) {
   await waitFor(() => expect(screen.queryByRole("button", { name: day })).toBeNull());
 }
 const search = () => screen.getByRole("button", { name: "Search flights" });
+
+// source: Excel FLT-02 - airports are listed with IATA code, name, city, country (Mock Data Cities.csv: london,London,GB)
+test("each airport option names its city and country, so LHR reads as London", async () => {
+  render(<FlightSearchForm airports={airports} onSearch={vi.fn()} />);
+
+  fireEvent.keyDown(screen.getByRole("combobox", { name: /^from/i }), { key: "Enter" });
+  expect((await screen.findByRole("option", { name: /LHR/ })).textContent).toBe("LHR · Heathrow Airport — London, GB");
+});
+
+// source: Excel FLT-02 - same airport attributes in the arrival list (Mock Data Cities.csv: dubai,Dubai,AE)
+test("each arrival airport option names its city and country, so DXB reads as Dubai", async () => {
+  render(<FlightSearchForm airports={airports} onSearch={vi.fn()} />);
+
+  fireEvent.keyDown(screen.getByRole("combobox", { name: /^to/i }), { key: "Enter" });
+  expect((await screen.findByRole("option", { name: /DXB/ })).textContent).toBe("DXB · Dubai International Airport — Dubai, AE");
+});
 
 // source: Excel FLT-11 - departure airport, arrival airport, departure date and passengers
 test("a one-way search sends origin, destination, local departure date and 1 adult", async () => {
