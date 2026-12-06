@@ -184,7 +184,8 @@ async function sidewaysOverflow(page: Page) {
 
 for (const route of ROUTES) {
   test(`${route.name} (${route.as}) fits 375-1440px without sideways scrolling`, async ({ page }, testInfo) => {
-    test.setTimeout(60_000);
+    // 4 widths; the airline overview and admin analytics read every flight / booking, slow on a database grown by many runs
+    test.setTimeout(240_000);
     if (route.as !== "guest") await LOGIN[route.as](page);
     const path = typeof route.target === "string" ? route.target : await route.target(page);
     if (path === null && route.optional) {

@@ -18,7 +18,8 @@ test("the reservations page lists the hotel's reservations with reference, guest
   await page.goto("/hotel/reservations");
   await expect(page.getByRole("heading", { level: 1, name: "Reservations" })).toBeVisible();
   const table = page.getByRole("table", { name: "Reservations of your hotel" });
-  for (const reservation of reservations.slice(0, 10)) {
+  // a reservation still being paid has no reference yet; an empty hasText would match every row
+  for (const reservation of reservations.filter((r) => r.reference).slice(0, 10)) {
     const row = table.getByRole("row").filter({ hasText: reservation.reference! });
     await expect(row).toContainText(reservation.guest.name);
     await expect(row).toContainText(reservation.guest.email);
