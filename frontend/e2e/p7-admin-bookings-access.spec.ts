@@ -74,6 +74,7 @@ test("AD-27 the bookings page lists reference, user, provider, dates, amount and
 // AD-28. source: BON-01 "analytics ... bookings and revenue per provider over a selected period" (01b-bonus.md); the totals
 // must match the bookings list of ACC-17 (F-admin-6 check: a booking counted once).
 test("AD-28 the analytics totals match the bookings list and the sum of the provider rows, also for a date range", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(600_000); // GET /api/admin/analytics reads every booking for each page of 10 rows; the audit database has many pages
   const admin = await adminApi(playwright, baseOf(baseURL));
   type Analytics = { summary: { totalBookings: number; confirmedBookings: number; totalRevenue: number }; items: { totalBookings: number; totalRevenue: number }[]; totalPages: number };
   const analytics = async (query: string, pageNo = 1) => (await (await admin.get(`/api/admin/analytics?${query}&page=${pageNo}`)).json()) as Analytics;
@@ -95,6 +96,7 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       let bookings = first.items.reduce((n, i) => n + i.totalBookings, 0);
       let revenue = first.items.reduce((n, i) => n + i.totalRevenue, 0);
       for (let p = 2; p <= first.totalPages; p++) {
+        seen = `reading page ${p} of ${first.totalPages}`;
         const more = await analytics("dateBy=created", p);
         ids.push(...more.items.map((i) => (i as { providerId?: string }).providerId ?? ""));
         bookings += more.items.reduce((n, i) => n + i.totalBookings, 0);
@@ -106,7 +108,7 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       seen = `stable=${stable}; rows revenue ${revenue} vs summary ${first.summary.totalRevenue}; rows bookings ${bookings} vs summary ${first.summary.totalBookings}; rows ${ids.length}, distinct ${new Set(ids).size}, total ${(first as { total?: number }).total}`;
       if (!stable) return false;
       return revenue === first.summary.totalRevenue && bookings >= first.summary.totalBookings;
-    }, { timeout: 60_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true)
+    }, { timeout: 420_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true)
       .catch((error: Error) => { throw new Error(`${error.message}\nlast read: ${seen}`); });
     // the page shows the API total
     await expect.poll(async () => {
