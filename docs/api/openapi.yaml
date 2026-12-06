@@ -21,6 +21,11 @@ info:
       session itself ends only after 30 minutes without activity (ACC-06).
     - **Editing (PATCH forms):** the form starts empty; fill only the fields to change. An empty
       field means "not changed".
+    - **Two 403 answers on every protected endpoint:** besides `401`, any endpoint with a lock icon can
+      answer `403` "Account suspended" (the account is suspended, ACC-16), or `403` "You must change your
+      temporary password before continuing" (the account still has a temporary password, ACC-07a, ACC-13).
+      Only `GET /api/auth/me`, `PATCH /api/auth/change-password` and `POST /api/auth/logout` stay open
+      to an account with a temporary password. These two responses are not repeated on each operation.
     - **Errors:** every error uses the `Error` format (see Schemas at the bottom). Validation errors
       list each invalid field in `fieldErrors` (GEN-02). The example under each error code shows that
       code and a typical message; for implemented endpoints it is the real message.
@@ -79,6 +84,8 @@ tags:
     description: Content reporting by registered users (GEN-09)
   - name: Notifications
     description: In-app notifications for users (GEN-01)
+  - name: Favourites
+    description: '[Bonus] Private favourites of a registered user (BON-02)'
   - name: Reference Data
     description: Extra read-only endpoints, not in the PDF tables (GEN-12)
   - name: Health
@@ -201,6 +208,13 @@ paths:
                     example: A new verification link was sent to your email address.
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The account is suspended ("Account suspended"), or it still has a temporary password and must change it first (ACC-07a, ACC-13).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You must change your temporary password before continuing", "path": "/api/auth/resend-verification", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
           description: The email address is already verified.
           content:
@@ -572,7 +586,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserProfile'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Invalid fields (fieldErrors lists each one), or the body is empty ("Send at least one of name, phone or preferredCurrency").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Send at least one of name, phone or preferredCurrency", "path": "/api/users/me", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1068,7 +1087,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminBookingList'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Invalid filters (fieldErrors lists each one), or "from" is after "to" ("from date must not be after to date").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "from date must not be after to date", "path": "/api/admin/bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1194,14 +1218,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "post not found.", "path": "/api/reports", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "post not found", "path": "/api/reports", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
           description: The user has already reported this item.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 409, "error": "CONFLICT", "message": "You have already reported this item.", "path": "/api/reports", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "You have already reported this item", "path": "/api/reports", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/notifications:
     get:
@@ -1228,6 +1252,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationList'
+        '400':
+          description: Invalid query parameter (unreadOnly is not true or false, or page is invalid).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Validation failed", "fieldErrors": [{"field": "unreadOnly", "messages": ["unreadOnly must be a boolean"]}], "path": "/api/notifications", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1307,7 +1338,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Notification not found.", "path": "/api/notifications/665f1c2a9b1e8a00123400a1/read", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Notification not found", "path": "/api/notifications/665f1c2a9b1e8a00123400a1/read", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/admin/reports:
     get:
@@ -1359,8 +1390,8 @@ paths:
         **Access:** admin.
 
         Resolves the report by dismissing it, hiding the content, or deleting the content. Hidden
-        content is visible only to its author and admins. Other open reports about the same content
-        are resolved with it. The action is written to the audit log (GEN-07).
+        content is visible only to its author and admins. Dismissing resolves only this report; hiding or
+        deleting the content also resolves the other open reports about the same content. The action is written to the audit log (GEN-07).
       security: *auth
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -1440,14 +1471,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Not an admin.", "path": "/api/admin/content/flight/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Not an admin.", "path": "/api/admin/content/post/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Content not found.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Content not found.", "path": "/api/admin/content/flight/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Content not found.", "path": "/api/admin/content/post/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/admin/content/{type}/{id}/hide:
     patch:
@@ -1579,7 +1610,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditLogList'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Invalid filters (fieldErrors lists each one), or "from" is after "to" ("from date must not be after to date").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "from date must not be after to date", "path": "/api/admin/audit-logs", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1626,7 +1662,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields, or a logo that is not JPG/PNG or is larger than 5 MB.", "path": "/api/airlines", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Validation failed", "fieldErrors": [{"field": "name", "messages": ["name should not be empty"]}], "path": "/api/airlines", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1682,7 +1718,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Airline not found, or deactivated (ACC-15).", "path": "/api/airlines/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Airline not found.", "path": "/api/airlines/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
     patch:
       operationId: patchAirlinesById
       tags: ['Airlines, Flights, and Flight Inventory']
@@ -1715,7 +1751,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields, or a logo that is not JPG/PNG or is larger than 5 MB.", "path": "/api/airlines/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Send at least one field to change (name, code or logo).", "path": "/api/airlines/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1765,6 +1801,7 @@ paths:
           description: Part of the IATA code, airport name or city name (case-insensitive).
           schema:
             type: string
+            maxLength: 100
             example: cai
         - name: city
           in: query
@@ -1833,7 +1870,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields or one of the rules above is broken.", "path": "/api/flights", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Validation failed", "fieldErrors": [{"field": "flightNumber", "messages": ["flightNumber must look like MS911"]}], "path": "/api/flights", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1902,7 +1939,7 @@ paths:
             $ref: '#/components/schemas/TripType'
         - name: returnDate
           in: query
-          description: Required for `round_trip`. Not before departureDate.
+          description: Required for `round_trip`; refused on a one-way search. Not before departureDate.
           schema:
             type: string
             format: date
@@ -1949,6 +1986,7 @@ paths:
             example: 50000
         - name: sortBy
           in: query
+          description: Defaults to `departure_time`.
           schema:
             $ref: '#/components/schemas/FlightSortBy'
         - name: sortOrder
@@ -1976,12 +2014,12 @@ paths:
                 $ref: '#/components/schemas/FlightSearchResult'
               example: {"items": [{"id": "665f1c2a9b1e8a00123400b2", "flightNumber": "MS911", "airline": {"id": "665f1c2a9b1e8a00123400a1", "name": "EgyptAir", "code": "MS", "logoUrl": null}, "departureAirport": {"iataCode": "CAI", "name": "Cairo International Airport", "cityId": "cairo", "countryCode": "EG", "timeZone": "Africa/Cairo"}, "arrivalAirport": {"iataCode": "DXB", "name": "Dubai International Airport", "cityId": "dubai", "countryCode": "AE", "timeZone": "Asia/Dubai"}, "departureLocal": "2027-03-01T10:00", "arrivalLocal": "2027-03-01T15:35", "departureUtcOffset": "+02:00", "arrivalUtcOffset": "+04:00", "departureAt": "2027-03-01T08:00:00.000Z", "arrivalAt": "2027-03-01T11:35:00.000Z", "durationMinutes": 215, "cabins": [{"cabinId": "665f1c2a9b1e8a00123400c1", "cabinClass": "economy", "price": 25000, "availableSeats": 120, "freeBags": 1, "maxBagWeightKg": 23, "priceBreakdown": {"adultFare": 25000, "childFare": 25000, "infantFare": 2500, "adultsSubtotal": 25000, "childrenSubtotal": 0, "infantsSubtotal": 2500}, "totalPrice": 27500, "currency": "USD"}]}], "page": 1, "pageSize": 10, "total": 1, "totalPages": 1, "seatsRequired": 1, "currency": "USD"}
         '400':
-          description: Missing or invalid search fields, an airport not in the list, minPrice greater than maxPrice, more infants than adults, or round trip without returnDate.
+          description: Missing or invalid search fields, an airport not in the list, the same origin and destination ("origin and destination must be different airports."), a returnDate on a one-way search ("returnDate is only allowed for a round trip."), minPrice greater than maxPrice, more infants than adults, or round trip without returnDate.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Missing or invalid search fields, an airport not in the list, minPrice greater than maxPrice, more infants than adults, or round trip without returnDate.", "path": "/api/flights/search", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "origin and destination must be different airports.", "path": "/api/flights/search", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/flights/{id}:
     get:
@@ -2013,7 +2051,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/flights/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
-          description: Flight not found.
+          description: 'Flight not found, or its airline is deactivated (ACC-15). The message is the same: "Flight not found."'
           content:
             application/json:
               schema:
@@ -2056,7 +2094,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields or an FLT-03 rule is broken.", "path": "/api/flights/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Send at least one field to change (departureAirport, arrivalAirport, departureLocal or arrivalLocal).", "path": "/api/flights/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2188,7 +2226,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 409, "error": "CONFLICT", "message": "The flight already has this cabin class, or the flight is not scheduled.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/cabins", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "The flight already has the business cabin class.", "path": "/api/flights/665f1c2a9b1e8a00123400a1/cabins", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/flights/{id}/cabins/{cabinId}:
     patch:
@@ -2813,7 +2851,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid passengers or baggage, or one of the rules above is broken.", "path": "/api/flight-bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Passenger type adult does not match their age on the departure date.", "path": "/api/flight-bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2831,7 +2869,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Flight not found.", "path": "/api/flight-bookings", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
-          description: The flight is not scheduled, or not enough seats are left.
+          description: The flight is not scheduled, its airline is deactivated ("The flight belongs to an inactive airline."), or not enough seats are left.
           content:
             application/json:
               schema:
@@ -2918,7 +2956,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Booking not found, or it belongs to another user.", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Booking not found.", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/flight-bookings/{id}/cancel:
     post:
@@ -3035,7 +3073,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 402, "error": "Payment Required", "message": "Your card was declined: Your card was declined.", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/change-flight", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 402, "error": "PAYMENT_REQUIRED", "message": "Your card was declined: Your card was declined.", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/change-flight", "timestamp": "2026-11-01T10:00:00.000Z"}
         '400':
           description: The new flight is not on the same route, the new flight costs more and `paymentMethodId` is missing, a return flight that would not follow the outbound flight, the segment does not exist, or the baggage / passenger types do not fit the new flight. Also when the id is not a valid id.
           content:
@@ -3177,7 +3215,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Booking not found, or it belongs to another user.", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/seat", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Booking not found.", "path": "/api/flight-bookings/665f1c2a9b1e8a00123400a1/seat", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
           description: The seat is already taken, the booking is not Confirmed, or the flight has already departed.
           content:
@@ -3271,7 +3309,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields, an unknown city or country, a city outside the country, or photos that break the upload rule.", "path": "/api/hotels", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Validation failed", "fieldErrors": [{"field": "name", "messages": ["name should not be empty"]}], "path": "/api/hotels", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3436,6 +3474,7 @@ paths:
             format: date
             example: '2027-03-05'
         - name: guests
+          description: Only rooms that fit at least this many guests (maxOccupancy) are returned.
           in: query
           schema:
             type: integer
@@ -3547,19 +3586,19 @@ paths:
                 ratingCount: 12
                 availableRooms: [{id: 665f1c2a9b1e8a00123400e5, roomNumber: '101', type: Deluxe double, beds: 2, maxOccupancy: 3, pricePerNight: 12000, nights: 4, totalPrice: 48000, currency: USD, checkIn: '2027-03-01', checkOut: '2027-03-05'}]
         '400':
-          description: Invalid dates. Also when the id is not a valid id.
+          description: Invalid dates (only one of checkIn and checkOut given, check-out not after check-in, or check-in in the past). Also when the id is not a valid id.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid dates.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "checkIn and checkOut must be given together.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel not found, or deactivated (ACC-15).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel not found, or deactivated (ACC-15).", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
     patch:
       operationId: patchHotelsById
       tags: [Hotels and Rooms]
@@ -3591,11 +3630,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields, or photos that break the upload rule or exceed 5 in total.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Unknown photo id(s): 665f1c2a9b1e8a00123400a1.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -3657,7 +3696,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -3701,7 +3740,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -3763,7 +3802,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -3775,7 +3814,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel or room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
           description: The room cannot be deactivated because it has Confirmed or Pending Payment reservations from today on. The message lists the nights.
           content:
@@ -3811,7 +3850,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -3823,7 +3862,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel or room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
           description: The room has been reserved before and cannot be deleted.
           content:
@@ -3922,11 +3961,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid dates (to before from).", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid dates: \"to\" must not be before \"from\".", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -3938,7 +3977,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel or room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
           description: The range overlaps another bookable range of the room.
           content:
@@ -3991,7 +4030,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -4003,7 +4042,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Hotel or room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Room not found.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '409':
           description: The nights overlap reservations, as described above.
           content:
@@ -4111,11 +4150,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid dates (to before from).", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid dates: \"to\" must not be before \"from\".", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -4165,11 +4204,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid times or tiers, or the same threshold used twice.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/policies", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Each cancellation tier needs a unique daysBefore. Used more than once: 7.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/policies", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -4224,7 +4263,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -4269,7 +4308,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not a hotel moderator, or not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -4323,7 +4362,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not a hotel moderator, or not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -4375,7 +4414,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not a hotel moderator, or not the moderator of this hotel.
+          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
           content:
             application/json:
               schema:
@@ -4821,7 +4860,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the moderator of the reviewed hotel.
+          description: Not the moderator of the reviewed hotel ("Not the moderator of the reviewed hotel."), or the caller is not a hotel moderator ("You do not have permission to do this").
           content:
             application/json:
               schema:
@@ -5277,7 +5316,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields or a country not in the list.", "path": "/api/itineraries", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "One or more countryCodes are not in the list.", "path": "/api/itineraries", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5340,7 +5379,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Itinerary'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid ObjectId: 'abc' is not a valid MongoDB ObjectId", "path": "/api/itineraries/abc", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5478,7 +5522,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields or a city not in the list.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/days", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "cityId '665f1c2a9b1e8a00123400a1' is not in the list of cities.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/days", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5535,7 +5579,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields or a city not in the list.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/days/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "cityId '665f1c2a9b1e8a00123400a1' is not in the list of cities.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/days/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5863,7 +5907,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Activity or image not found, or the activity belongs to another user's itinerary.", "path": "/api/activities/665f1c2a9b1e8a00123400a1/images/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Activity not found, or it belongs to another user's itinerary.", "path": "/api/activities/665f1c2a9b1e8a00123400a1/images/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/itineraries/{id}/days/{dayId}/budgets:
     post:
@@ -6016,12 +6060,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/TransportCost'
         '400':
-          description: Invalid fields or a city not in the list.
+          description: Invalid fields, a city not in the list, or the same from-city and to-city ("Intercity transport needs two different cities.").
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid fields or a city not in the list.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/transport-costs", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Intercity transport needs two different cities.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/transport-costs", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -6063,7 +6107,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/TransportCost'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Invalid fields, a city not in the list, or the same from-city and to-city ("Intercity transport needs two different cities.").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Intercity transport needs two different cities.", "path": "/api/transport-costs/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -6383,7 +6432,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "Invalid parameters, or the group's check-in date is in the past.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/hotels", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "checkIn cannot be in the past.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/hotels", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -6394,12 +6443,12 @@ paths:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/hotels", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
-          description: Itinerary or day not found, or the itinerary belongs to another user.
+          description: Itinerary or day not found (the code sends the short text "Itinerary or day not found." here, also when the itinerary belongs to another user).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Itinerary or day not found, or the itinerary belongs to another user.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/hotels", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Itinerary or day not found.", "path": "/api/itineraries/665f1c2a9b1e8a00123400a1/hotels", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/itineraries/{id}/flights:
     get:
@@ -6805,11 +6854,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/CreatedPost'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Invalid fields (fieldErrors lists each one), or the body is empty ("At least one post field must be provided.").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 400, "error": "BAD_REQUEST", "message": "At least one post field must be provided.", "path": "/api/posts/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the author of this post.
+          description: Not the author of this post ("Not the author of this post."), or the caller is not a registered user ("You do not have permission to do this").
           content:
             application/json:
               schema:
@@ -6845,7 +6899,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the author of this post.
+          description: Not the author of this post ("Not the author of this post."), or the caller is not a registered user ("You do not have permission to do this").
           content:
             application/json:
               schema:
@@ -6972,7 +7026,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the author of this comment.
+          description: Not the author of this comment ("Not the author of this comment."), or the caller is not a registered user ("You do not have permission to do this").
           content:
             application/json:
               schema:
@@ -7006,7 +7060,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the author of this comment.
+          description: Not the author of this comment ("Not the author of this comment."), or the caller is not a registered user ("You do not have permission to do this").
           content:
             application/json:
               schema:
@@ -7162,7 +7216,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the author of this post.
+          description: Not the author of this post ("Not the author of this post."), or the caller is not a registered user ("You do not have permission to do this").
           content:
             application/json:
               schema:
@@ -7200,7 +7254,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the author of this post.
+          description: Not the author of this post ("Not the author of this post."), or the caller is not a registered user ("You do not have permission to do this").
           content:
             application/json:
               schema:
@@ -7342,19 +7396,19 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not the author of this post.
+          description: Not the author of this post ("Not the author of this post."), or the caller is not a registered user ("You do not have permission to do this").
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example: {"statusCode": 403, "error": "FORBIDDEN", "message": "Not the author of this post.", "path": "/api/posts/665f1c2a9b1e8a00123400a1/itinerary", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
-          description: Post or itinerary not found, or the itinerary belongs to another user.
+          description: Post not found ("Post not found."), or the itinerary does not exist or belongs to another user ("Itinerary not found, or it belongs to another user.").
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Post or itinerary not found, or the itinerary belongs to another user.", "path": "/api/posts/665f1c2a9b1e8a00123400a1/itinerary", "timestamp": "2026-11-01T10:00:00.000Z"}
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Itinerary not found, or it belongs to another user.", "path": "/api/posts/665f1c2a9b1e8a00123400a1/itinerary", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   # ---------------------------------------------------------------------------
   # Reference data (extra endpoints, not in the PDF tables)
@@ -7531,7 +7585,12 @@ paths:
     post:
       operationId: addFavourite
       tags: [Favourites]
-      summary: 'Save a hotel or public itinerary'
+      summary: '[Bonus] Save a hotel or public itinerary (BON-02)'
+      description: |
+        **Access:** registered user.
+
+        Saves an active hotel or a public itinerary to the user's private favourites. Saving the same
+        target twice returns the existing favourite.
       security:
         - cookieAuth: []
       requestBody:
@@ -7562,12 +7621,34 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: Only registered users can manage favourites.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/favourites", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
-          description: The hotel is inactive, or the itinerary is not public.
+          description: The hotel does not exist or is inactive ("Hotel not found."), or the itinerary does not exist, is private or is hidden ("Itinerary not found, private or hidden.").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Itinerary not found, private or hidden.", "path": "/api/favourites", "timestamp": "2026-11-01T10:00:00.000Z"}
+        '409':
+          description: The favourite could not be created because of a rare concurrent request. Try again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 409, "error": "CONFLICT", "message": "The favourite could not be created. Please try again.", "path": "/api/favourites", "timestamp": "2026-11-01T10:00:00.000Z"}
     get:
       operationId: listFavourites
       tags: [Favourites]
-      summary: 'List the current user’s private favourites'
+      summary: '[Bonus] List the current user’s private favourites (BON-02)'
+      description: |
+        **Access:** registered user.
+
+        Lists the user's private favourites, newest first. Favourites whose hotel is inactive or whose
+        itinerary is no longer public are omitted.
       security:
         - cookieAuth: []
       parameters:
@@ -7601,12 +7682,19 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: Only registered users can manage favourites.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/favourites", "timestamp": "2026-11-01T10:00:00.000Z"}
 
   /api/favourites/{id}:
     delete:
       operationId: removeFavourite
       tags: [Favourites]
-      summary: 'Remove one of the current user’s favourites'
+      summary: '[Bonus] Remove one of the current user’s favourites (BON-02)'
+      description: |
+        **Access:** registered user (the owner of the favourite).
       security:
         - cookieAuth: []
       parameters:
@@ -7625,8 +7713,18 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: Only registered users can manage favourites.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You do not have permission to do this", "path": "/api/favourites/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Favourite not found for the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {"statusCode": 404, "error": "NOT_FOUND", "message": "Favourite not found.", "path": "/api/favourites/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
 
 components:
 
