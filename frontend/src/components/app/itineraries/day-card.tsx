@@ -32,8 +32,13 @@ export function DayForm({ path, cities, day }: { path: string; cities: Option[];
   const [cityId, setCityId] = useState(day?.cityId ?? "");
   const [notes, setNotes] = useState(day?.notes ?? "");
 
+  function reset() {
+    setCityId(day?.cityId ?? "");
+    setNotes(day?.notes ?? "");
+  }
+
   return (
-    <EditorForm label={day ? "Edit day" : "Add day"} path={path} method={day ? "PATCH" : "POST"}
+    <EditorForm label={day ? "Edit day" : "Add day"} path={path} method={day ? "PATCH" : "POST"} onOpen={reset}
       payload={() => ({ cityId, notes: notes.trim() })}>
       {(errors) => (
         <>
