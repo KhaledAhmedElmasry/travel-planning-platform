@@ -63,7 +63,7 @@ function roomDoc(over: Record<string, unknown> = {}) {
 // A mongoose query: chainable, and awaited directly.
 function chain(result: unknown) {
   const q: Record<string, jest.Mock> = {};
-  for (const m of ['sort', 'skip', 'limit', 'session', 'exec']) {
+  for (const m of ['sort', 'skip', 'limit', 'session', 'exec', 'lean']) {
     q[m] = jest.fn(() => q);
   }
   (q as unknown as PromiseLike<unknown>).then = ((
@@ -74,7 +74,9 @@ function chain(result: unknown) {
 
 function setup() {
   const session = { id: 'session' };
-  const hotelModel = { exists: jest.fn().mockResolvedValue({ _id: hotelId }) };
+  const hotelModel = {
+    findById: jest.fn(() => chain({ _id: hotelId, active: true })),
+  };
   const roomModel = {
     find: jest.fn(),
     countDocuments: jest.fn(),
@@ -155,7 +157,7 @@ describe('RoomsService.listRooms (P-43 rooms list)', () => {
     await expect(service.listRooms('bad', moderator, {})).rejects.toThrow(
       new NotFoundException('Hotel not found.'),
     );
-    hotelModel.exists.mockResolvedValue(null);
+    hotelModel.findById.mockReturnValue(chain(null));
     await expect(
       service.listRooms(String(hotelId), moderator, {}),
     ).rejects.toBeInstanceOf(NotFoundException);

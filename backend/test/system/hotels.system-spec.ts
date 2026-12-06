@@ -2329,5 +2329,139 @@ describe('Hotels, reservations and reviews', () => {
           .status,
       ).toBe('confirmed');
     });
+
+    // source: Mandatory row 14 (ACC-15) "deactivate and reactivate a hotel or airline"; Mandatory
+    // row 100 (GEN-13) "All validation, business rules and authorisation shall be enforced by the
+    // backend regardless of frontend checks"; Khaled decision 2026-12-04 (STATE.md Decisions,
+    // "Block all pages, but keep reservations"): every moderator management action of a
+    // deactivated hotel is blocked, as for airlines (403 "This airline is deactivated."). Status
+    // 403 and the text "This hotel is deactivated." are Khaled's instruction (mirror the airline).
+    it('the moderator of a deactivated hotel gets 403 "This hotel is deactivated." on every management route', async () => {
+      const admin = await t.admin();
+      const own = await hotelWithModerator(t);
+      const room = await addRoom(own);
+      expect(
+        (
+          await admin.patch(
+            `/api/admin/providers/hotel/${own.hotelId}/deactivate`,
+            { reason: 'Audit' },
+          )
+        ).status,
+      ).toBe(200);
+      const mod = own.moderator.client;
+      const base = `/api/hotels/${own.hotelId}`;
+
+      const attempts = {
+        'PATCH hotel': await mod.patch(base, undefined, {
+          fields: { name: 'Blocked edit' },
+        }),
+        'GET rooms': await mod.get(`${base}/rooms`),
+        'POST room': await mod.post(`${base}/rooms`, {
+          roomNumber: unique('R').slice(-8),
+          type: 'Double',
+          beds: 2,
+          maxOccupancy: 2,
+          pricePerNight: 10000,
+        }),
+        'PATCH room': await mod.patch(`${base}/rooms/${room.id}`, {
+          pricePerNight: 20000,
+        }),
+        'POST availability': await mod.post(
+          `${base}/rooms/${room.id}/availability`,
+          { from: day(130), to: day(140) },
+        ),
+        'PATCH availability': await mod.patch(
+          `${base}/rooms/${room.id}/availability`,
+          { action: 'block', from: day(15), to: day(16) },
+        ),
+        'GET calendar': await mod.get(`${base}/availability`, {
+          query: { from: day(10), to: day(16) },
+        }),
+        'PUT policies': await mod.put(`${base}/policies`, {
+          checkInTime: '15:00',
+          checkOutTime: '11:00',
+          cancellationTiers: [],
+        }),
+        'DELETE room': await mod.delete(`${base}/rooms/${room.id}`),
+      };
+      const outcome = Object.fromEntries(
+        Object.entries(attempts).map(([name, res]) => [
+          name,
+          [res.status, res.body?.message],
+        ]),
+      );
+      const blocked = [403, 'This hotel is deactivated.'];
+      expect(outcome).toEqual({
+        'PATCH hotel': blocked,
+        'GET rooms': blocked,
+        'POST room': blocked,
+        'PATCH room': blocked,
+        'POST availability': blocked,
+        'PATCH availability': blocked,
+        'GET calendar': blocked,
+        'PUT policies': blocked,
+        'DELETE room': blocked,
+      });
+      // Another hotel's moderator still gets the not-your-hotel 403 first (ACC-13, as for airlines).
+      const other = await hotelWithModerator(t);
+      const foreign = await other.moderator.client.put(`${base}/policies`, {
+        checkInTime: '15:00',
+        checkOutTime: '11:00',
+        cancellationTiers: [],
+      });
+      expect(foreign.status).toBe(403);
+      expect(foreign.body.message).toBe(
+        'You can only manage the hotel you are assigned to.',
+      );
+    });
+
+    // source: Khaled decision 2026-12-04 (STATE.md Decisions, "Block all pages, but keep
+    // reservations"): the reservations list and the actions on existing reservations (view, export,
+    // edit, cancel) stay open; Mandatory row 14 (ACC-15) "existing Confirmed bookings remain
+    // valid"; HTL-22 (Mandatory row 53) and Q21/Q24 for the routes.
+    it('the moderator of a deactivated hotel still lists, exports, edits and cancels its reservations', async () => {
+      const admin = await t.admin();
+      const own = await hotelWithModerator(t);
+      const room = await addRoom(own);
+      const guest = await t.user('Kept Hotel Guest');
+      const stay = async (checkIn: number, checkOut: number) => {
+        const created = await book(guest, own.hotelId, checkIn, checkOut, [
+          { roomId: room.id, adults: 1 },
+        ]);
+        expect(created.status).toBe(201);
+        await payAndConfirm(t, guest.client, 'hotel', created.body.id);
+        return created.body.id as string;
+      };
+      const edited = await stay(30, 32);
+      const cancelled = await stay(40, 42);
+      expect(
+        (
+          await admin.patch(
+            `/api/admin/providers/hotel/${own.hotelId}/deactivate`,
+            { reason: 'Audit' },
+          )
+        ).status,
+      ).toBe(200);
+      const mod = own.moderator.client;
+      const base = `/api/hotels/${own.hotelId}/reservations`;
+
+      const list = await mod.get(base);
+      expect(list.status).toBe(200);
+      expect((list.body.items as any[]).map((r) => r.id).sort()).toEqual(
+        [edited, cancelled].sort(),
+      );
+      const csv = await mod.get(`${base}/export`);
+      expect(csv.status).toBe(200);
+      expect(csv.text).toContain('Kept Hotel Guest');
+
+      const edit = await mod.patch(`${base}/${edited}`, {
+        guestName: 'Mona Ali',
+      });
+      expect(edit.status).toBe(200);
+      expect(edit.body.guest.name).toBe('Mona Ali');
+      const cancel = await mod.post(`${base}/${cancelled}/cancel`);
+      expect(cancel.status).toBe(200);
+      expect(cancel.body.status).toBe('cancelled');
+    });
   });
 });

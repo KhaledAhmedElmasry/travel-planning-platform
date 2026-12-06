@@ -28,7 +28,7 @@ import { RoomAvailabilityDto } from './dto/room-availability.dto';
 import { UpdateHotelDto } from './dto/update-hotel.dto';
 import { ListReservationsQueryDto } from './dto/list-reservations-query.dto';
 import { BookingStatus } from '../common/enums';
-import { NOT_YOUR_HOTEL } from '../common/guards/ownership';
+import { HOTEL_DEACTIVATED, NOT_YOUR_HOTEL } from '../common/guards/ownership';
 import {
   DEFAULT_PAGE_SIZE,
   getPaginationOffset,
@@ -601,7 +601,7 @@ export class HotelsService {
     query: ListReservationsQueryDto,
   ): Promise<PaginatedList<HotelReservationListItem>> {
     const hotel = await this.findHotelOrThrow(hotelId);
-    this.assertModeratorOf(hotel, actor);
+    this.assertModeratorOf(hotel, actor, { keepReservations: true });
 
     const from = query.from ? this.parseDay(query.from, 'from') : undefined;
     const to = query.to ? this.parseDay(query.to, 'to') : undefined;
@@ -632,7 +632,7 @@ export class HotelsService {
   // by check-in date.
   async exportReservations(hotelId: string, actor: AuthUser): Promise<string> {
     const hotel = await this.findHotelOrThrow(hotelId);
-    this.assertModeratorOf(hotel, actor);
+    this.assertModeratorOf(hotel, actor, { keepReservations: true });
     const bookings = await this.hotelBookingModel
       .find({
         hotelId: hotel._id,
@@ -650,7 +650,7 @@ export class HotelsService {
     reservationId: string,
   ): Promise<HotelBookingDocument> {
     const hotel = await this.findHotelOrThrow(hotelId);
-    this.assertModeratorOf(hotel, actor);
+    this.assertModeratorOf(hotel, actor, { keepReservations: true });
     const booking = await this.hotelBookingModel.findOne({
       _id: reservationId,
       hotelId: hotel._id,
@@ -770,9 +770,18 @@ export class HotelsService {
   }
 
   // ACC-11, ACC-13: a moderator manages exactly one hotel, and only that one.
-  private assertModeratorOf(hotel: HotelDocument, actor: HotelActor) {
+  // ACC-15, GEN-13: 403 when an admin deactivated the hotel (as airlines). keepReservations: the
+  // reservations list, CSV, edit and cancel stay open (Khaled decision 2026-12-04).
+  private assertModeratorOf(
+    hotel: HotelDocument,
+    actor: HotelActor,
+    { keepReservations = false }: { keepReservations?: boolean } = {},
+  ) {
     if (!actor.hotelId || String(actor.hotelId) !== hotel.id) {
       throw new ForbiddenException(NOT_YOUR_HOTEL);
+    }
+    if (!keepReservations && !hotel.active) {
+      throw new ForbiddenException(HOTEL_DEACTIVATED);
     }
   }
 

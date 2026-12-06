@@ -3634,12 +3634,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel not found.
           content:
@@ -3696,12 +3700,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel not found.
           content:
@@ -3740,12 +3748,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel not found.
           content:
@@ -3802,12 +3814,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found.
           content:
@@ -3850,12 +3866,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found.
           content:
@@ -3965,12 +3985,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found.
           content:
@@ -4030,12 +4054,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/rooms/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel or room not found.
           content:
@@ -4154,12 +4182,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/availability", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel not found.
           content:
@@ -4208,12 +4240,16 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: 'Not a hotel moderator ("You do not have permission to do this"), or not the moderator of this hotel ("You can only manage the hotel you are assigned to.").'
+          description: 'Not a hotel moderator ("You do not have permission to do this"), not the moderator of this hotel ("You can only manage the hotel you are assigned to."), or an admin deactivated the hotel (ACC-15, GEN-13: "This hotel is deactivated."; the reservations routes stay open).'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/policies", "timestamp": "2026-11-01T10:00:00.000Z"}
+              examples:
+                notYourHotel:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "You can only manage the hotel you are assigned to.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/policies", "timestamp": "2026-11-01T10:00:00.000Z"}
+                deactivated:
+                  value: {"statusCode": 403, "error": "FORBIDDEN", "message": "This hotel is deactivated.", "path": "/api/hotels/665f1c2a9b1e8a00123400a1/policies", "timestamp": "2026-11-01T10:00:00.000Z"}
         '404':
           description: Hotel not found.
           content:

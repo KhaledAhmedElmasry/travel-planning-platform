@@ -61,6 +61,9 @@ export function assertManagesAirline(user: AuthUser, airlineId: IdLike): void {
 export const NOT_YOUR_HOTEL =
   'You can only manage the hotel you are assigned to.';
 
+// ACC-15, GEN-13: an admin deactivated the hotel, so its moderator may not manage it (as airlines).
+export const HOTEL_DEACTIVATED = 'This hotel is deactivated.';
+
 // Provider data (ACC-13): only the moderator assigned to this hotel, otherwise 403.
 export function assertManagesHotel(user: AuthUser, hotelId: IdLike): void {
   if (user.role !== Role.HotelModerator || !sameId(user.hotelId, hotelId)) {
