@@ -300,19 +300,12 @@ test("HD-14 a deactivated room is excluded from search and comes back when activ
     expect(await found()).toBe(false);
     expect(await availableRoomIds(hotel.mod, hotel.id, day(30), day(32))).toEqual([]);
 
-    // The PATCH must be sent and accepted; this shows whether the click reached the app or the server refused it.
-    const pageErrors: string[] = [];
-    page.on("pageerror", (e) => pageErrors.push(e.message.slice(0, 200)));
-    const bodyStyle = await page.evaluate(() => document.body.getAttribute("style") ?? "");
-    const activate = row.getByRole("button", { name: "Activate" });
-    const requests: string[] = [];
-    page.on("request", (r) => { if (!r.url().includes("/_next/static")) requests.push(`${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, "")}`); });
-    const buttonHtml = await activate.evaluate((b) => b.outerHTML.slice(0, 300));
-    const patched = page.waitForResponse((r) => r.url().includes(`/rooms/${roomId}`) && r.request().method() === "PATCH", { timeout: 30_000 }).catch(() => null);
+    // exact: "Activate" alone also matches "Deactivate", which stays until the page refresh has arrived
+    const activate = row.getByRole("button", { name: "Activate", exact: true });
+    await expect(activate).toBeVisible({ timeout: 30_000 });
+    const patched = page.waitForResponse((r) => r.url().includes(`/rooms/${roomId}`) && r.request().method() === "PATCH");
     await activate.click();
-    const answer = await patched;
-    const toasts = await page.locator("[data-sonner-toast]").allInnerTexts();
-    expect(answer?.status(), `PATCH after Activate; body style="${bodyStyle}"; pageerrors=${JSON.stringify(pageErrors)}; url=${page.url()}; toasts=${JSON.stringify(toasts)}; requests=${JSON.stringify(requests.slice(0, 15))}; button=${buttonHtml}`).toBe(200);
+    expect((await patched).status()).toBe(200);
     // Reactivation is UNSPECIFIED in the sources, so the toast text is not asserted; the room state is (API and the row badge).
     await expect.poll(async () => (await roomOf(hotel, roomId)).active, { timeout: 30_000 }).toBe(true);
     await expect(row.getByText("Active", { exact: true })).toBeVisible({ timeout: 30_000 });
