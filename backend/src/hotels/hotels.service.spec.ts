@@ -544,7 +544,7 @@ describe('HotelsService.getHotelDetails (HTL-02)', () => {
         checkOut: isoDay(10),
       }),
     ).rejects.toThrow(
-      new BadRequestException('checkOut must be after checkIn.'),
+      new BadRequestException('Check-out must be after check-in.'),
     );
     await expect(
       service.getHotelDetails(String(hotelId), {
@@ -552,7 +552,7 @@ describe('HotelsService.getHotelDetails (HTL-02)', () => {
         checkOut: isoDay(1),
       }),
     ).rejects.toThrow(
-      new BadRequestException('checkIn cannot be in the past.'),
+      new BadRequestException('Check-in cannot be in the past.'),
     );
   });
 });
