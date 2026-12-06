@@ -367,7 +367,8 @@ export class AdminService {
         moderators: moderators
           .filter((m) => String(m[link]) === id)
           .map((m) => ({ id: m._id.toString(), name: m.name, email: m.email })),
-        createdAt: p.createdAt as Date,
+        // A provider stored without createdAt gets the creation time kept in its id.
+        createdAt: (p.createdAt as Date | undefined) ?? p._id.getTimestamp(),
       };
     });
     return paginate(items, total, page, DEFAULT_PAGE_SIZE);

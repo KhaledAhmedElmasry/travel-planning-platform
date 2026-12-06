@@ -36,7 +36,8 @@ export function BookingStatusSection({
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
         <StatusBadge kind="booking" status={status as "confirmed"} />
-        {payment && <StatusBadge kind="payment" status={payment.status as "succeeded"} />}
+        {/* A pending payment says the same as "Pending payment" above, so it is not shown twice. */}
+        {payment && payment.status !== "pending" && <StatusBadge kind="payment" status={payment.status as "succeeded"} />}
       </div>
       {refund && (
         <section aria-label="Refund status" className="flex flex-wrap items-center gap-2">
