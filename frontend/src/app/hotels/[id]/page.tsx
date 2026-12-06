@@ -21,6 +21,7 @@ import { StarRating } from "@/components/app/shared/star-rating";
 import { Button } from "@/components/ui/button";
 import { PublicShell } from "@/components/layout/public-shell";
 import { allPages } from "@/lib/all-pages";
+import { noRefundBelowTiers } from "@/lib/format";
 import { backendFetch, backendJson } from "@/lib/server/backend";
 import { getSessionUser, getUnreadCount } from "@/lib/server/session";
 import { HotelGallery } from "@/components/app/hotels/hotel-gallery";
@@ -79,6 +80,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const reviewData = reviews ?? { items: [], averageRating: hotel.averageRating, ratingCount: hotel.ratingCount, page: 1, pageSize: 10, total: 0, totalPages: 1 };
   const city = cities.find((c) => c.cityId === hotel.cityId)?.name ?? hotel.cityId;
   const country = countries.find((c) => c.code === hotel.countryCode)?.name ?? hotel.countryCode;
+  const noRefund = noRefundBelowTiers(hotel.cancellationTiers, "check-in");
   // Review pages keep the dates and the rooms page.
   const reviewHref = (page: number) => {
     const query = new URLSearchParams();
@@ -129,9 +131,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <h3 className="font-semibold">Cancellation policy</h3>
             {/* HTL-10 + FLT-09: with no tier the refund is 0%. */}
             {hotel.cancellationTiers.length > 0 ? (
-              <ul className="grid gap-1 text-muted-foreground">
-                {hotel.cancellationTiers.map((tier) => <li key={tier.daysBefore}>{tier.daysBefore} days before check-in: {tier.refundPercentage}% refund</li>)}
-              </ul>
+              <>
+                <ul className="grid gap-1 text-muted-foreground">
+                  {hotel.cancellationTiers.map((tier) => <li key={tier.daysBefore}>{tier.daysBefore} days before check-in: {tier.refundPercentage}% refund</li>)}
+                </ul>
+                {noRefund && <p className="text-muted-foreground">{noRefund}</p>}
+              </>
             ) : (
               <p className="text-muted-foreground">No refund on cancellation.</p>
             )}
