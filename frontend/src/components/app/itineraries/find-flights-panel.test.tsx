@@ -83,6 +83,17 @@ test("searches towards the first day's city and offers other airports as the ori
   expect(options.some((text) => text.includes("CAI"))).toBe(true);
 });
 
+// source: FLT-02 "airports (IATA code, name, city, country, IANA time zone)"; ITN-26 "from a chosen origin airport";
+// Mock Data UPDATED Airports.csv (LHR, Heathrow Airport, london, GB) and Cities.csv (london, London)
+test("each origin option shows the airport code, name, city and country", async () => {
+  stubFetch();
+  renderPanel();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: /origin/i }), { key: "Enter" });
+  const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+  expect(options).toContain("LHR · Heathrow Airport — London, GB");
+  expect(options).toContain("CAI · Cairo International Airport — Cairo, EG");
+});
+
 // source: ITN-26 "one-way ... from a chosen origin airport"; "outbound date defaults to the start date";
 // openapi GET /api/itineraries/{id}/flights (origin, tripType, departureDate, adults, children, infants, page)
 test("a one-way search sends the chosen origin and the start date as the outbound date", async () => {
