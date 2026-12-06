@@ -8,6 +8,7 @@ import request from 'supertest';
 import Stripe from 'stripe';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
+import { ACCESS_TOKEN_TTL_SECONDS } from '../../src/auth/auth-cookies';
 import { randomUUID } from 'crypto';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
@@ -200,6 +201,7 @@ export class TestApp {
   /** Stripe test mode, to look at what the application really did at Stripe. */
   stripe!: Stripe;
   private adminClient?: Client;
+  private adminLoggedInAt = 0;
 
   async start(): Promise<this> {
     if (!process.env.SYSTEST_DATABASE) {
@@ -257,9 +259,11 @@ export class TestApp {
 
   /** The seeded administrator (ACC-18), logged in. */
   async admin(): Promise<Client> {
-    if (this.adminClient) {
-      const me = await this.adminClient.get('/api/auth/me');
-      if (me.status === 200) return this.adminClient;
+    // Reused only while the access token has at least 5 minutes left: a token that is almost
+    // 15 minutes old still answers /api/auth/me but can expire in the middle of the test.
+    const age = Date.now() - this.adminLoggedInAt;
+    if (this.adminClient && age < (ACCESS_TOKEN_TTL_SECONDS - 5 * 60) * 1000) {
+      return this.adminClient;
     }
     const client = this.guest();
     const login = await client.post('/api/auth/login', {
@@ -270,6 +274,7 @@ export class TestApp {
       throw new Error(`The seeded admin cannot log in: ${login.text}`);
     }
     this.adminClient = client;
+    this.adminLoggedInAt = Date.now();
     return client;
   }
 
