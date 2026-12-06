@@ -36,10 +36,18 @@ export function LoginForm({ returnTo, reason, navigate = (path) => window.locati
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const safe = safeReturnTo(returnTo);
-  const [error, setError] = useState<{ message: string; fields: Record<string, string> } | null>(null);
+  const [error, setError] = useState<{ message?: string; fields: Record<string, string> } | null>(null);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    // GEN-02 (team leader, 6 Dec 2026): an empty field gets its own message; nothing is sent. Wrong credentials stay generic (Q31).
+    const missing: Record<string, string> = {};
+    if (!email.trim()) missing.email = "Email is required";
+    if (!password) missing.password = "Password is required";
+    if (Object.keys(missing).length > 0) {
+      setError({ fields: missing });
+      return;
+    }
     setSubmitting(true);
     setError(null);
     let account: LoginResponse;
