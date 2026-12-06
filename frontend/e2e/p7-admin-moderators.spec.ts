@@ -31,6 +31,7 @@ async function providerOf(admin: Parameters<typeof accountsApi>[0], type: "airli
 
 // AD-13. source: ACC-13 (linked to exactly one hotel, temporary password set by the admin).
 test("AD-13 an admin creates a hotel moderator linked to one hotel from the form", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(180_000); // as AD-15: the form loads every provider page before the provider select is enabled
   const admin = await adminApi(playwright, baseOf(baseURL));
   const hotel = await bareHotel(admin, "ad13");
   const email = `audit.ad13.${stamp()}@example.test`;

@@ -10,6 +10,7 @@ import { demoPassword } from "./support/login";
 import { png } from "./support/p7-hotels";
 import { NEW_PASSWORD, registerAccount, loginApi } from "./support/p7-shell-auth";
 import { EMAIL, ROLES, ROUTES, apiAs, expected, loginAs, sampleIds, visit, watchProblems, type Role } from "./support/p7-cross";
+import { loginOwn, sharedAirline } from "./support/p7-airline";
 
 const HOME: Record<Exclude<Role, "guest">, string> = { user: "/home", airline: "/airline", hotel: "/hotel", admin: "/admin" };
 
@@ -75,9 +76,12 @@ const NAMES = { guest: "Main", user: "Main", airline: "Dashboard", hotel: "Dashb
 const MENU_SIZE = { guest: 4, user: 7, airline: 5, hotel: 7, admin: 8 } as const;
 const OTHER_AREA = /^\/(admin|airline|hotel)(\/|$)/;
 for (const role of ROLES) {
-  test(`XC-04 ${role}: the menu lists only that role's pages, every item opens, the current page is marked`, async ({ page }) => {
+  test(`XC-04 ${role}: the menu lists only that role's pages, every item opens, the current page is marked`, async ({ page, browser, baseURL }) => {
     test.setTimeout(120_000);
-    await loginAs(page, role);
+    // airline: the worker's own airline, not Demo Air. /airline loads every Scheduled flight of the airline and Demo Air keeps
+    // gaining flights from other specs, so its overview got slower on every run (full run 2: over 2 minutes).
+    if (role === "airline") await loginOwn(page.request, await sharedAirline(browser, baseURL));
+    else await loginAs(page, role);
     const start = role === "guest" ? "/" : HOME[role];
     await page.goto(start);
     const nav = page.getByRole("navigation", { name: NAMES[role], exact: true }).filter({ visible: true });
