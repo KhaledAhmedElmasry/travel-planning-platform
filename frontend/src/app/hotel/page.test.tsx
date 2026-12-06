@@ -54,3 +54,18 @@ test("a deactivated hotel shows the deactivated message instead of the overview"
   expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
   expect(screen.queryByText("Overview of 3 rooms")).toBeNull();
 });
+
+// source: MILESTONE2_FRONTEND_SPEC.md section 2, Hotel Moderator row "today's check-ins and check-outs" + Khaled decision
+// 6 Dec 2026 (F-B-13): the reservations `from` lists only stays with a night on or after it (checkOut > from), so the
+// check-outs card needs from = the day before today (a stay checking out today has its last night yesterday).
+test("the today list asks for stays from yesterday to today so check-outs today are returned", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 2, 1, 12));
+  try {
+    await renderOverview();
+  } finally {
+    vi.useRealTimers();
+  }
+  const urls = backendJson.mock.calls.map((call) => call[0] as string);
+  expect(urls).toContain("/api/hotels/h1/reservations?status=confirmed&from=2027-02-28&to=2027-03-01&page=1");
+});

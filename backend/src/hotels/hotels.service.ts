@@ -613,7 +613,8 @@ export class HotelsService {
     if (query.status) filter.status = query.status;
     // Only add the bounds that were sent: an `undefined` value in the filter is stored as null
     // and matches nothing, so "from" alone or "to" alone returned an empty list.
-    if (from) filter.checkOut = { $gte: from };
+    // checkOut is the departure day (no night on it), so "from" needs checkOut strictly after it.
+    if (from) filter.checkOut = { $gt: from };
     if (to) filter.checkIn = { $lte: to };
     const page = query.page ?? 1;
     const { skip, limit } = getPaginationOffset(page, DEFAULT_PAGE_SIZE);

@@ -1105,7 +1105,7 @@ describe('HotelsService reservations of the hotel (HTL-22, Q21, Q24)', () => {
   });
 
   it('filters by status and by the from/to window, sending only the bounds that were given', async () => {
-    // source: HTL-22 filters are UNSPECIFIED; the window semantics (stay overlaps the window) are
+    // source: Khaled decision 6 Dec 2026 (F-B-13): checkOut > from; HTL-22 filters are UNSPECIFIED; the rest of the window semantics are
     // not in source (Q0).
     const { service, bookingModel } = withBookings([]);
     await service.listReservations(String(hotelId), moderator, {
@@ -1116,7 +1116,7 @@ describe('HotelsService reservations of the hotel (HTL-22, Q21, Q24)', () => {
     expect(bookingModel.find).toHaveBeenLastCalledWith({
       hotelId,
       status: BookingStatus.Cancelled,
-      checkOut: { $gte: new Date('2027-03-01T00:00:00.000Z') },
+      checkOut: { $gt: new Date('2027-03-01T00:00:00.000Z') },
       checkIn: { $lte: new Date('2027-03-31T00:00:00.000Z') },
     });
     await service.listReservations(String(hotelId), moderator, {
@@ -1124,7 +1124,7 @@ describe('HotelsService reservations of the hotel (HTL-22, Q21, Q24)', () => {
     });
     expect(bookingModel.find).toHaveBeenLastCalledWith({
       hotelId,
-      checkOut: { $gte: new Date('2027-03-01T00:00:00.000Z') },
+      checkOut: { $gt: new Date('2027-03-01T00:00:00.000Z') },
     });
     await service.listReservations(String(hotelId), moderator, {
       to: '2027-03-31',

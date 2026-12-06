@@ -42,3 +42,11 @@ export function nightsBetween(from: string, to: string): number {
 export function todayString(): string {
   return toDateString(new Date());
 }
+
+/** "2027-03-01" -> "2027-02-28" (the calendar day before). */
+export function previousDay(value: string): string {
+  const day = fromDateString(value);
+  if (!day) return value;
+  day.setDate(day.getDate() - 1);
+  return toDateString(day);
+}
