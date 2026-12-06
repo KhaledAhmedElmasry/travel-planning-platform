@@ -206,20 +206,25 @@ test("AD-05 the role and status filters, alone and with the search, show the rig
 
 // AD-06. source: GEN-05 pagination (Desc 6.7 "filtering, sorting, and pagination"; the size 10 is Q0).
 test("AD-06 page 2 of the accounts page shows the next accounts and the pagination text", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(150_000); // the paired page reads may be retried (see below)
   const admin = await adminApi(playwright, baseOf(baseURL));
   const first = await accountsApi(admin, { page: 1 });
   expect(first.total, "needs more than 10 accounts (npm run seed:demo)").toBeGreaterThan(10); // tdd-allow: the shared database size is not fixed; only "more than one page" matters
   await loginAsAdmin(page);
-  await page.goto("/admin/accounts");
   const rows = accountsTable(page).locator("tbody tr");
-  await expect(rows).toHaveCount(10);
-  const pageOne = await rows.locator("td:nth-child(2)").allInnerTexts();
-  await page.getByRole("link", { name: "Next page" }).click();
-  await expect(page).toHaveURL(/page=2/);
-  const second = await accountsApi(admin, { page: 2 });
-  await expect(rows).toHaveCount(second.items.length);
-  const pageTwo = await rows.locator("td:nth-child(2)").allInnerTexts();
-  expect(pageTwo.filter((email) => pageOne.includes(email)), "page 2 repeats nothing of page 1 (accounts registered meanwhile can shift one)").toHaveLength(0);
+  // other tests register accounts in parallel and the newest come first, so one can slide from page 1 to page 2 between the two
+  // reads: the pair of reads is retried until no registration fell between them
+  await expect(async () => {
+    await page.goto("/admin/accounts");
+    await expect(rows).toHaveCount(10);
+    const pageOne = await rows.locator("td:nth-child(2)").allInnerTexts();
+    await page.getByRole("link", { name: "Next page" }).click();
+    await expect(page).toHaveURL(/page=2/);
+    const second = await accountsApi(admin, { page: 2 });
+    await expect(rows).toHaveCount(second.items.length);
+    const pageTwo = await rows.locator("td:nth-child(2)").allInnerTexts();
+    expect(pageTwo.filter((email) => pageOne.includes(email)), "page 2 repeats nothing of page 1").toHaveLength(0);
+  }).toPass({ timeout: 90_000 });
   await expect(page.getByText(/Showing 11–/)).toBeVisible();
   await admin.dispose();
 });
@@ -361,6 +366,7 @@ test("AD-11 admin rows have no suspend or reset action and the API refuses to su
 // AD-12. source: ACC-07a "reset a user's or moderator's password to a temporary password. The account must set a new
 // password that meets the password rules at its next login"; GEN-07 audit entry (Q9).
 test("AD-12 resetting a password from the accounts page (user and moderator): weak value refused, temporary password works, the old one does not", async ({ page, playwright, baseURL }) => {
+  test.setTimeout(120_000); // two accounts reset and logged in twice each on the production build
   const base = baseOf(baseURL);
   const admin = await adminApi(playwright, base);
   const user = await newUser(playwright, base, "ad12u", `Reset${stamp()} User`, false);

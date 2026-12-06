@@ -86,7 +86,7 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       const summary = (await analytics("dateBy=created")).summary;
       const bookings = ((await (await admin.get("/api/admin/bookings")).json()) as Paged<unknown>).total;
       return summary.totalBookings === bookings;
-    }, { message: "analytics total = total of GET /api/admin/bookings (bookings are created in parallel: polled)" }).toBe(true);
+    }, { timeout: 60_000, message: "analytics total = total of GET /api/admin/bookings (bookings are created in parallel: polled)" }).toBe(true);
     // Q-G14-1: a booking counts once for each airline on it (the summary counts it once), so the rows can add up to MORE bookings
     // than the summary; its amount is split between the airlines (shares add up), so the revenue of the rows = the summary revenue
     let seen = "";
@@ -110,12 +110,13 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       return revenue === first.summary.totalRevenue && bookings >= first.summary.totalBookings;
     }, { timeout: 420_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true)
       .catch((error: Error) => { throw new Error(`${error.message}\nlast read: ${seen}`); });
-    // the page shows the API total
+    // the page shows the API total (reloaded on each try: other tests keep booking while this one runs)
     await expect.poll(async () => {
+      await page.goto("/admin/analytics");
       const n = (await analytics("dateBy=created")).summary.totalBookings.toLocaleString("en-US");
       const text = (await page.getByLabel("Booking and revenue summary").innerText()).replace(/\s+/g, " ");
       return text.includes(`Total bookings ${n}`);
-    }).toBe(true);
+    }, { timeout: 120_000 }).toBe(true);
     // a far-future period has no bookings
     await page.goto("/admin/analytics?from=2099-01-01&to=2099-01-31&dateBy=created");
     await expect(page.getByLabel("Booking and revenue summary")).toContainText(/Total bookings\s*0/);
