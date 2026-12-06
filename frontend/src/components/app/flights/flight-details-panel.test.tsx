@@ -86,6 +86,20 @@ test("FLT-08, FLT-09: extra-baggage policy and cancellation tiers are shown", ()
   expect(screen.getByText(/per extra bag, up to 2 per passenger/)).toBeTruthy();
 });
 
+// source: Excel FLT-09 (Mandatory row 24) "if no tier applies, the refund is 0%". Wording: the checkout policy step
+// (policy-acceptance.tsx, PR #490).
+test("FLT-09: below the lowest tier the panel says there is no refund", () => {
+  render(<FlightDetailsPanel flight={flight()} />);
+  expect(screen.queryByText("Less than 14 days before departure: no refund")?.textContent).toBe("Less than 14 days before departure: no refund");
+});
+
+// source: Excel FLT-09 "threshold (integer >=0)": with a 0-day tier some tier always applies, so no 0% line
+test("FLT-09: a 0-day tier shows no 'no refund' line", () => {
+  const tiers = [{ daysBefore: 0, refundPercentage: 20, description: "Cancel 0 or more days before departure: 20% refund." }];
+  render(<FlightDetailsPanel flight={flight({ cancellationPolicy: { tiers, note: null } })} />);
+  expect(screen.queryByText(/^Less than/)).toBeNull();
+});
+
 test("Owner texts kept: no tiers and no extra bags", () => {
   // source: team leader 26 Nov "Keep both"
   render(<FlightDetailsPanel flight={flight({ extraBaggage: { extraBagPrice: 0, maxExtraBagsPerPassenger: 0 }, cancellationPolicy: { tiers: [], note: null } })} />);

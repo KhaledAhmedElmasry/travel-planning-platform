@@ -1,7 +1,7 @@
 // lib/format.ts: amountToCents, the amount a moderator types -> integer cents (PAY-04).
 // Shared by the room form (HTL-03, HTL-05), the cabins editor (FLT-04, FLT-05) and the baggage policy form (FLT-08).
 import { describe, expect, test } from "vitest";
-import { amountToCents, formatDuration } from "./format";
+import { amountToCents, formatDuration, noRefundBelowTiers } from "./format";
 
 describe("amountToCents", () => {
   // source: Khaled decision 29 Nov "No raw cents anywhere" (the moderator types the amount, it is sent as integer cents);
@@ -52,5 +52,13 @@ describe("formatDuration", () => {
     [1, "1m"],
   ])("%i minutes -> %s", (minutes, text) => {
     expect(formatDuration(minutes)).toBe(text);
+  });
+});
+
+describe("noRefundBelowTiers", () => {
+  // source: Excel FLT-09 "if no tier applies, the refund is 0%"; with no tiers the pages already say
+  // "No refund on cancellation.", so there is no lowest threshold to name
+  test("no tiers -> no 'less than' line", () => {
+    expect(noRefundBelowTiers([], "check-in")).toBeNull();
   });
 });

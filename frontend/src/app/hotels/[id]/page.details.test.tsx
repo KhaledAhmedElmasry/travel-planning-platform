@@ -80,6 +80,23 @@ test("a hotel with cancellation tiers lists each tier", async () => {
   expect(policy.textContent).not.toContain("No refund on cancellation.");
 });
 
+// source: Excel HTL-10 (Mandatory row 44) "applied with the same selection rule as FLT-09"; FLT-09 (row 24) "if no
+// tier applies, the refund is 0%". Wording: the checkout policy step (policy-acceptance.tsx, PR #490).
+test("a hotel whose lowest tier is above 0 days says there is no refund below it", async () => {
+  await show(hotel({ cancellationTiers: [{ daysBefore: 7, refundPercentage: 100 }, { daysBefore: 2, refundPercentage: 50 }] }));
+
+  const policy = within(overview()).getByRole("heading", { name: "Cancellation policy" }).parentElement!;
+  expect(within(policy).queryByText("Less than 2 days before check-in: no refund")?.textContent).toBe("Less than 2 days before check-in: no refund");
+});
+
+// source: Excel FLT-09 "threshold (integer >=0)": with a 0-day tier some tier always applies, so no 0% line
+test("a hotel with a 0-day tier shows no 'no refund' line", async () => {
+  await show(hotel({ cancellationTiers: [{ daysBefore: 0, refundPercentage: 20 }] }));
+
+  const policy = within(overview()).getByRole("heading", { name: "Cancellation policy" }).parentElement!;
+  expect(policy.textContent).not.toContain("Less than");
+});
+
 // source: Excel HTL-02 sc. 6 "Hotel with no reviews -> shows no rating"; HTL-24 average shown with no ratings is
 // UNSPECIFIED -> Q0 consistent: the same "No ratings yet" as the search result card (hotel-result-card.tsx)
 test("an unrated hotel shows 'No ratings yet' and no 0.0 average", async () => {

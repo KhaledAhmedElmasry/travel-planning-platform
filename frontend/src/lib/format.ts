@@ -85,3 +85,14 @@ export function formatCountdown(totalSeconds: number): string {
   const seconds = safe % 60;
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
+
+/**
+ * FLT-09 / HTL-10: below the lowest tier threshold no tier applies, so the refund is 0%.
+ * [{daysBefore: 7}, {daysBefore: 2}] + "check-in" -> "Less than 2 days before check-in: no refund";
+ * null with no tiers or a 0-day tier (some tier then always applies).
+ */
+export function noRefundBelowTiers(tiers: { daysBefore: number }[], until: string): string | null {
+  if (tiers.length === 0) return null;
+  const lowest = Math.min(...tiers.map((t) => t.daysBefore));
+  return lowest > 0 ? `Less than ${lowest} days before ${until}: no refund` : null;
+}

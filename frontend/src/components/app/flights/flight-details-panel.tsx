@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, noRefundBelowTiers } from "@/lib/format";
 
 type FlightAirport = { iataCode: string; name: string; cityId: string; countryCode: string; timeZone: string };
 
@@ -64,6 +64,7 @@ type FlightDetailsPanelProps = {
 export function FlightDetailsPanel({ flight, bookHref }: FlightDetailsPanelProps) {
   const { departureAirport: from, arrivalAirport: to, currency } = flight;
   const bags = flight.extraBaggage;
+  const noRefund = noRefundBelowTiers(flight.cancellationPolicy.tiers, "departure");
   return (
     <div className="grid gap-6">
       <Card>
@@ -168,6 +169,7 @@ export function FlightDetailsPanel({ flight, bookHref }: FlightDetailsPanelProps
                 {flight.cancellationPolicy.tiers.map((tier) => (
                   <li key={tier.daysBefore}>{tier.description}</li>
                 ))}
+                {noRefund && <li>{noRefund}</li>}
               </ul>
             ) : (
               <p>No refund on cancellation.</p>
