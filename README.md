@@ -76,6 +76,23 @@ npm run dev                  # or: npm run build && npm start
 | http://localhost:3000/api/docs | Swagger UI |
 | http://localhost:3000/api/health | Health check |
 
+## Large Seed Data (optional)
+
+For performance checks and rich demos, `npm run seed:large -- --yes` adds a large amount of data straight to MongoDB: about 30 airlines, 5,000 flights, 300 hotels, 3,000 rooms, 2,000 flight and hotel bookings (with payments, refunds, room nights and seat counts that add up), 500 itineraries, 1,000 blog posts, 3,000 comments, 6,000 likes, plus reviews, reports, audit logs, favourites and notifications.
+
+```bash
+cd backend
+npm run seed                             # first: reference data and the admin
+npm run seed:demo                        # first: the registered users and moderators to attach data to
+npm run seed:large -- --yes              # large (scale 1)
+npm run seed:large -- --yes --scale 10   # huge: 10 times the volume
+```
+
+- **Needs accounts that already exist.** It only reads the `users` collection and never creates an account. With no registered users, bookings, itineraries, blog, reviews, favourites and notifications are skipped with a message; with no admin, reports stay open and no audit log is added.
+- **Additive.** It never updates or deletes a document. Every id it creates starts with `4c47` ("LG"). A second run inserts only what is missing (ids come from fixed keys); a bigger `--scale` later adds only the new part.
+- **Safe by default.** Without `--yes` it connects to nothing and only prints the database name and the planned counts. With `--yes` it uses `MONGODB_URI` from `backend/.env`: check the printed database name first.
+- Seeded airlines and hotels have no moderator account (only the airlines and hotels of existing moderators receive a few extra flights and rooms). Payment ids are fake (`pi_seed...`), so a seeded confirmed booking cannot be refunded through Stripe.
+
 ## Demo Accounts
 
 `npm run seed` creates the admin; `npm run seed:demo` creates the rest. Every demo account uses the
@@ -154,6 +171,7 @@ Hotels follow the same steps: the moderator adds rooms (`POST /api/hotels/{id}/r
 | `npm run start:dev` | Runs the API with hot reload |
 | `npm run seed` | Loads the official reference data and the admin account (safe to run again) |
 | `npm run seed:demo` | Creates the demo accounts, flights and hotels through the API (safe to run again) |
+| `npm run seed:large -- --yes [--scale n]` | Adds a large amount of extra data (flights, hotels, bookings, blog ...) to existing accounts; additive, never creates accounts ([details](#large-seed-data-optional)) |
 | `npm run build`, `npm run start:prod` | Compiles to `dist/`, then runs it |
 | `npm run lint` | Lints and fixes `src/` |
 | `npm test` | Runs the unit tests |
