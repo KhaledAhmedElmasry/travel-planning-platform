@@ -21,6 +21,153 @@ How the output was used:
 ================================================
 
 ================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-03 / GEN-06 / FLT-02 / GEN-12 (P-37)
+
+Prompt:
+Implement P-37 Airline Create Flight at /airline/flights/new on
+feature/FLT-03-create-flight, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the complete P-37/P-38 specification and
+OpenAPI. Load paginated airports, create a flight using the documented
+flightNumber, departureAirport, arrivalAirport, departureLocal and arrivalLocal
+contract, and implement validation, loading, empty, success and error states.
+Build the reusable FlightForm for P-37 and future P-38 edit mode, using the
+authoritative airportsLocked prop from P-38's page; do not implement P-38.
+Make only the explicitly authorized P-38 Endpoints comment update. Do not add
+tests, dependencies, routes or unrelated changes. Run frontend lint, typecheck,
+build and git diff --check; commit and push if ready, without merging or opening
+a PR.
+
+How the output was used:
+Used Codex to implement the P-37 server-rendered page and reusable client-side
+FlightForm, including the clarified P-38 edit-mode interface, and to update the
+P-38 endpoint comment. Lint passed with four unrelated existing warnings;
+typecheck, build and git diff --check passed. Manual browser verification has
+not been performed.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-09 / P-41
+
+Prompt:
+Implement P-41 Cancellation Policy at /airline/cancellation-policy on
+feature/FLT-09-cancellation-policy, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the P-41 specification, and the OpenAPI/backend
+contract exactly. Reuse TiersEditor and the existing airline session/API helpers;
+load cancellationTiers for the authenticated moderator's airline, save the
+complete tier list with PUT /api/airlines/{id}/cancellation-policy using the
+documented { tiers } request, handle validation/loading/error/success states, and
+keep the change isolated to P-41 plus this log. Do not write tests or implement
+another page.
+
+How the output was used:
+Codex assembled the P-41 server page and its page-specific client form, reusing
+the existing DashboardShell, ErrorState, TiersEditor, and API/session utilities.
+The request and response shapes were checked against OpenAPI and the airline
+service. Lint, typecheck, and build results are recorded in the handoff; manual
+browser verification has not been performed.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-01 / GEN-08 / P-35
+
+Prompt:
+Implement P-35 My Airline at /airline/profile on
+feature/FLT-01-airline-profile, based on the latest origin/develop. Follow
+AGENTS.md, frontend/README.md, the P-35 specification, and the OpenAPI/backend
+contract exactly. Reuse the existing dashboard shell, form and image-upload kit,
+session helpers, and API utilities. Load the assigned moderator's airline profile;
+allow editing name, code, and the single logo through the documented multipart
+PATCH request; handle validation, unavailable/loading/error/success states, and
+discard behavior. Keep the change isolated to P-35 plus this log, do not add
+tests, and verify the issue numbers for FLT-01 and GEN-08 before the PR.
+
+How the output was used:
+Codex assembled the P-35 server page and its page-specific client form, using the
+existing DashboardShell, FormField, FormErrorSummary, ImageUploader, Avatar, and
+session/API utilities. The request fields and logo rules were checked against
+OpenAPI, the airline DTO/upload validator, and issues #14 and #87. Lint and
+typecheck passed (lint reported four warnings in existing hotel test files); the
+build was blocked by the Google Fonts network fetch in next/font. Manual browser
+verification has not been performed.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-29 / P-39
+
+Prompt:
+Implement P-39 Flight Bookings at /airline/flights/[id]/bookings on feature/FLT-29-flight-bookings. Follow AGENTS.md, frontend/README.md, the P-39 Milestone 2 specification, OpenAPI, backend implementation and existing kit/page patterns. Use the documented manifest and CSV export endpoints, render booking references, passenger names, cabin, seats, statuses and seats remaining, support documented pagination, handle authorization/unavailable IDs and empty/loading/error states, and implement the assigned PassengerCsvButton using the existing API/session utilities. Modify only the P-39 page, assigned CSV button and this log; run frontend lint, typecheck, build and git diff --check; commit and push without merging or creating a PR.
+
+How the output was used:
+Codex assistance was used to assemble the P-39 server page and CSV download button from the existing dashboard shell, UI kit and API helpers. Lint and typecheck passed; lint reported four pre-existing unused-variable warnings in hotel-dashboard test files. The first build attempt was blocked by sandbox network access to Google Fonts; the same build passed when rerun with network access. `git diff --check` passed. The browser `/kit` inspection and manual app verification could not be performed, and no automated tests were added per repository instructions.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-08 / P-40
+
+Prompt:
+Implement P-40 Airline Baggage Policy at /airline/baggage-policy on feature/FLT-08-baggage-policy. Follow AGENTS.md, frontend/README.md, the P-40 specification, page header and OpenAPI contract. Use the authenticated moderator's airlineId; fetch the airline's existing policy with GET /api/airlines/{id} and update it with PUT /api/airlines/{id}/baggage-policy using exactly {extraBagPrice, maxExtraBagsPerPassenger}. Reuse the existing DashboardShell, kit form components, session/API helpers and established frontend patterns. Validate a positive integer cents price and a nonnegative integer bag limit, show backend field errors, prevent duplicate saves, and provide loading, unconfigured, error and success states. Do not add tests, modify backend/shared files or implement other pages. Search for an approved platform-currency source; do not hardcode a currency or use preferredCurrency. If no P-40-accessible source exists, display raw integer cents with an explicit platform-currency cents label and report the limitation. Run frontend lint, typecheck and build; do not commit or push.
+
+How the output was used:
+Used Codex assistance to build the P-40 dynamic SSR page and its client form using the existing session, backend, API and UI kit components. The currency search found no platform currency code in the P-40 API response or an approved source available to this page, so the form preserves and displays the integer-cent value without conversion or an invented code. Lint passed with four warnings in existing hotel dashboard tests; typecheck passed. Build was blocked because Next.js could not fetch the existing Plus Jakarta Sans Google font; manual browser verification has not been performed.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-30 / P-36
+
+Prompt:
+Implement P-36 Airline Flights List at /airline/flights on feature/FLT-30-airline-flights. Follow the Milestone 2 frontend spec, repository instructions and OpenAPI contract; use the authenticated moderator's airlineId, existing dashboard shell and UI kit, API filters and pagination, airport-local flight times, and the specified links to P-38 and P-39. Do not implement flight management or booking management in this page or modify unrelated files.
+
+How the output was used:
+Used Codex assistance to assemble the P-36 server-rendered flights page using existing shared components and API/session utilities. Lint, typecheck and build could not run because frontend dependencies were not installed and the npm install attempt was interrupted; manual browser verification has not been performed.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Omar Ahmed Alaga
+Tool: Codex
+Related Requirement: HTL-16 / HTL-18 / HTL-09 / PAY-02
+
+Prompt:
+Implement P-19 Book a hotel on its dedicated feature branch. Use the existing hotel booking endpoints and kit components, following the page header, OpenAPI contract and AGENTS.md. Support room selection, guests per room, a 10-minute room hold, hotel policies, policy acceptance and the existing payment route. Do not create routes, custom CSS, tests or backend changes.
+
+How the output was used:
+Used AI assistance to assemble the existing SSR shell, wizard layout, room and guest controls, hotel-booking hold request, countdown, policy acceptance and payment redirect. Verified the implementation with frontend lint and typecheck. The production build was attempted but blocked by the existing next/font Google Fonts network fetch.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Hussien Shata
+Tool: Codex
+Related Requirement: ITN-01 / ITN-20 / GEN-12
+
+Prompt:
+Implement the assigned T3 itinerary pages in separate branches and keep
+components required by a page on the same branch.
+
+How the output was used:
+Codex implemented the P-25 create form using the existing app shell, form kit,
+country reference endpoint and create-itinerary endpoint.
+================================================
+
+================================================
 Date: 2026-11-06
 Student: Salaheldin Mahmoud
 Tool: Copilot
@@ -1862,4 +2009,645 @@ refresh (PR #251); vulnerable production dependencies updated (PR #252); weak te
 and missing system tests added (PR #253); hidden comments no longer counted, moderator currency
 and upload message fixed (PR #254). Verified on develop: lint, build, 171 unit tests, the full
 system suite and a full Swagger UI run in Chrome.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Ibrahim El Shafey
+Tool: Claude
+Related Requirement: FLT-11, FLT-12, FLT-15, GEN-06, FLT-02, GEN-12 (P-12 Flight search)
+
+Prompt:
+Build page P-12 Flight search (/flights) from my T1 handout and AGENTS.md. Replace the stub in
+frontend/src/app/flights/page.tsx, keep its header comment and its rendering (Dynamic SSR). Use
+PublicShell with the session, FlightSearchForm with the airports from GET /api/airports,
+FlightResultCard for one-way results, RoundTripSelector for round trips, FilterPanel
+(kind="flights") and SortSelect, and call only GET /api/flights/search with the parameters in
+docs/api/openapi.yaml. Keep the criteria in the URL, show 10 per page with PaginationBar, the
+handout's empty state (So3ad shrugging, "Nothing here… try other dates?") and SearchLoading while
+results load, show the backend's 400 message, put the filters in a Sheet on phones, and send the
+chosen flight, cabin and passengers to P-14. Don't style anything, don't touch shared files, and
+list anything the handout, spec or API do not answer as a question.
+
+How the output was used:
+Used as the base for page.tsx, flight-search.tsx, search-params.ts and loading.tsx in
+src/app/flights. I checked it against the handout, AGENTS.md and openapi.yaml: only kit
+components and layout classes, a new search keeps the price filter and sort, a filter keeps the
+search criteria, a round trip continues only when an outbound and a return cabin are picked, and
+the P-14 link carries the flights, cabins and passengers. Open points went to the team leader.
+Verified with npm run lint, npm run typecheck and npm run build, and in the browser as a guest
+and as demo.user, on desktop and at 375 px.
+
+================================================
+Date: 2026-11-26
+Student: Omar Ahmed Alaga
+Tool: Codex
+Related Requirement: BLG-03 (P-33 My posts)
+
+Prompt:
+Build page P-33 My posts (/my/posts) from my T2 handout and AGENTS.md. Keep the header comment and
+Dynamic SSR + Client Components rendering. Work only on the assigned P-33 files and this
+AI_PROMPTS.txt entry. Call only GET /api/posts/mine and DELETE /api/posts/{id} according to
+docs/api/openapi.yaml. Use requireUser(["user"]), AppShell, PageHeader, StatusBadge(kind="post"),
+PaginationBar, EmptyState, Skeleton, Button, Link and ConfirmDialog. Show the user's drafts and
+published posts with title, status, date, like count and comment count; use 10 per page, an empty
+state, loading state and an error state. Add edit/view links and confirm before delete. Do not add
+custom CSS, routes, tests, libraries, backend changes or edits to shared files. Run lint, typecheck
+and build, then test the endpoints and report the results.
+
+How the output was used:
+Implemented the P-33 server page, client list/delete interactions and loading state with the exact
+MyPostSummary fields and authenticated API contract. Verified lint and typecheck, and documented
+the build's external Google Fonts fetch blocker.
+================================================
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Omar Ahmed Alaga
+Tool: Codex
+Related Requirement: HTL-11, HTL-12, GEN-12 (P-15 Hotel search)
+
+Prompt:
+Build page P-15 Hotel search (/hotels) from my T2 handout and AGENTS.md. Keep the header comment and
+Dynamic SSR rendering. Work only on the assigned hotel-search page files and this AI_PROMPTS.txt entry.
+Call only GET /api/hotels/search, GET /api/countries and GET /api/cities according to
+docs/api/openapi.yaml. Use PublicShell, HotelSearchForm, FilterPanel(kind="hotels"), SortSelect,
+HotelResultCard, PaginationBar, EmptyState, ErrorState and the existing kit. Keep all search criteria,
+filters, sort and page in the URL; show destination data from countries and cities, hotel cards with
+city/country names, responsive filters, loading, empty and backend-error states. Do not add custom CSS,
+routes, tests, libraries, backend changes or unrelated edits. Run lint, typecheck and build, then test
+the endpoints and report the results.
+
+How the output was used:
+Implemented the P-15 hotel search page and client interactions using the exact OpenAPI query fields,
+existing search kit components and paginated result contract. Verified lint and typecheck, manually
+tested the reference-data and hotel-search endpoints, and documented the external font-fetch build
+blocker.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Omar Ahmed Alaga
+Tool: Codex
+Related Requirement: HTL-02, HTL-15, HTL-24, GEN-09 (P-18 Hotel details)
+
+Prompt:
+Build page P-18 Hotel details (/hotels/[id]) from my T2 handout and AGENTS.md. Work only on
+frontend/src/app/hotels/[id]/page.tsx, frontend/src/components/app/hotels/hotel-gallery.tsx,
+frontend/src/components/app/hotels/room-selection-list.tsx and this AI_PROMPTS.txt entry. Keep the
+header comment and dynamic SSR rendering. Call only GET /api/hotels/{id}, GET
+/api/hotels/{id}/rooms/available and GET /api/hotels/{id}/reviews according to docs/api/openapi.yaml.
+Use PublicShell, existing kit components, HotelGallery, RoomSelectionList, ReviewCard, StarRating,
+ReportButton and PaginationBar. Show the hotel profile, photos, policies, amenities, date-dependent
+available rooms, empty states and paginated reviews. Do not add custom CSS, routes, tests, libraries,
+backend changes or edits to shared files. Run lint and typecheck, then manually test the public
+endpoints and report the results.
+
+How the output was used:
+Implemented the assigned P-18 page and its two assigned presentational components using the exact
+OpenAPI response fields and the existing kit. Verified frontend lint and typecheck before manually
+testing the hotel details, available rooms and reviews endpoints.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Ibrahim El Shafey
+Tool: Claude
+Related Requirement: FLT-17, GEN-06 (P-13 Flight details)
+
+Prompt:
+Build page P-13 Flight details (/flights/[id]) and the FlightDetailsPanel component from my T1
+handout and AGENTS.md. Keep the stub's header comment and its rendering (Dynamic SSR, never cached,
+with SEO metadata). Call only GET /api/flights/{id} and show everything it returns: airline, flight
+number, status, both airports with the local times in each airport's own zone (LocalTime), the
+duration, each cabin with its fare (Price), seats remaining and free baggage, the extra-baggage
+policy and the cancellation tiers. Add a Book button per cabin that opens P-14, hidden for sold-out
+cabins and for flights that cannot be booked, show the backend's reason instead, and show the 404
+page for an unknown or invalid id. Use kit components only and don't touch shared files.
+
+How the output was used:
+Used as the base for flight-details-panel.tsx and app/flights/[id]/page.tsx. I checked it against
+the handout, AGENTS.md and the FlightDetails schema in openapi.yaml: the times show in Cairo and
+Dubai time with the zone, a sold-out cabin has no Book button, a cancelled flight shows the
+backend's reason and no Book buttons, and the page title and description come from the flight.
+Verified with npm run lint, npm run typecheck and npm run build, and in the browser as a guest and
+as demo.user, on desktop and at 375 px.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Hussien Shata
+Tool: Codex
+Related Requirement: ITN-01 / ITN-05 / ITN-07–10 / ITN-12 / ITN-14 / ITN-16 / ITN-18 / ITN-20 / ITN-27 / ITN-28
+
+Prompt:
+Implement the assigned T3 pages in separate branches, with each page's
+required components on its branch. Use the handout while the frontend spec
+is unavailable.
+
+How the output was used:
+Codex built the private itinerary editor and its day, activity, budget and
+transport controls from the existing UI kit and API contract. The editor
+also uses the lead's booking-link and PDF tools.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Ibrahim El Shafey
+Tool: Claude
+Related Requirement: FLT-19, FLT-21, FLT-22, FLT-08, FLT-12, PAY-02 (P-14 Book a flight)
+
+Prompt:
+Build page P-14 Book a flight (/flights/[id]/book) with the PassengerCard and FlightBookingSummary
+components from my T1 handout and AGENTS.md, following the same flow as the team leader's P-19
+hotel booking page. Keep the stub's header comment and its rendering (Dynamic SSR + Client
+Components, travellers only, a guest logs in and comes back). Read the flights and cabins from the
+P-12 / P-13 link (cabinClass, passenger counts, returnFlightId and returnCabinClass for a round
+trip). Step 1: passenger counts and one card per passenger with full name, date of birth, passport
+or ID number and extra bags with weights, checked like the backend (type by age on the departure
+date, no more infants than adults, bag weight limit). Step 2: the summary from POST
+/api/flight-bookings. Then POST /api/flight-bookings/hold with the hold countdown, the policies with
+PolicyAcceptance, and P-16 payment. Show the backend's field errors under each field, its other
+messages, and a page that explains why a departed, cancelled or sold-out flight can't be booked.
+
+How the output was used:
+Used as the base for passenger-card.tsx, flight-booking-summary.tsx and app/flights/[id]/book/
+page.tsx. I checked it against the handout, AGENTS.md, the P-19 pattern and the FlightBookingRequest,
+FlightBookingQuote and FlightBooking schemas in openapi.yaml: an empty form is stopped before any
+request, an 11-year-old cannot be an adult, a 24 kg bag is refused when the limit is 23 kg, the
+summary shows each passenger's fare and baggage fee, a refused hold shows the backend's message, and
+after the hold a refresh goes to payment instead of holding again. Verified with npm run lint, npm
+run typecheck and npm run build, and in the browser as demo.user (one-way and round trip) and as a
+guest, on desktop and at 375 px.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Hussien Shata
+Tool: Codex
+Related Requirement: ITN-25
+
+Prompt:
+Build the T3 hotel-search panel on its own branch using the handout and the
+existing hotel search API and UI kit.
+
+How the output was used:
+Codex added city-group selection, the derived stay dates, guest and room
+controls, and paginated hotel results linked to the hotel detail page.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Ibrahim El Shafey
+Tool: Claude
+Related Requirement: ITN-03 (P-24 My itineraries)
+
+Prompt:
+Build page P-24 My itineraries (/my/itineraries) from my T1 handout and AGENTS.md. Keep the stub's
+header comment and its rendering (Dynamic SSR, registered users only, a guest logs in and comes
+back). Call GET /api/itineraries with the page number and GET /api/countries for the full country
+names, and show each itinerary with the shared ItineraryCard (title, countries, start date, number
+of days, Private / Public) linking to /my/itineraries/{id}, 10 per page with PaginationBar, a "New
+itinerary" button to /my/itineraries/new, and the handout's empty state (So3ad, "So empty! Let's plan
+something."). Use AppShell and kit components only and don't touch shared files.
+
+How the output was used:
+Used as app/my/itineraries/page.tsx. I checked it against the handout, AGENTS.md and openapi.yaml:
+the list keeps the backend's order (most recently updated first), countries show their full names,
+each card shows Private or Public and opens the itinerary, page 2 shows the next 10, a page past the
+end offers page 1, a new user sees the empty state with the New itinerary button, and a guest is sent
+to log in. Verified with npm run lint, npm run typecheck and npm run build, and in the browser as
+demo.user and as a guest, on desktop and at 375 px.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Claude
+Related Requirement: HTL-22
+
+Prompt:
+Gave Claude AGENTS.md, my T6 handout, the Milestone 2 spec, the stub files, the kit component props and the openapi contract for GET /api/hotels/{id}/reservations, and asked for the P-47 Reservations page built from kit parts only.
+
+How the output was used:
+Used the generated server page (DashboardShell, PageHeader, DataTable, PaginationBar, StatusBadge, EmptyState, Suspense skeleton). Checked it against the openapi item shape, ran lint, typecheck and build, and tested as hotel, user and guest roles on desktop and phone width.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Abdallah Mahmoud Abou Hussein
+Tool: Codex
+Related Requirement: ACC-14, ACC-15, ACC-16, ACC-07a (P-48 Accounts)
+
+Prompt:
+Build P-48 Accounts (/admin/accounts) on its own branch from the T7 handout and
+AGENTS.md. Keep the header comment and Dynamic SSR + Client Components strategy.
+Work only on the assigned Accounts page and AccountsTable component. Use the
+documented admin accounts, suspend/reactivate, and temporary-password reset
+endpoints. Require the admin role, use DashboardShell and kit components, keep
+filters and pagination in the URL, show field-level errors for the password form,
+and confirm account suspension or reactivation. Do not add routes, custom CSS,
+tests, libraries, or backend changes.
+
+How the output was used:
+Used AI assistance to implement the admin Accounts page and its assigned table
+component: role/status/search filters, server-backed pagination, status badges,
+suspend/reactivate confirmations, and temporary-password reset with backend
+field errors and success/error feedback. Frontend lint passed. Typecheck remains
+blocked by the pre-existing undefined LayoutProps in src/app/layout.tsx; build is
+blocked in this environment by the unavailable Google Fonts request. Browser/API
+testing remains to be performed with the demo admin account.
+================================================
+
+================================================
+Date: 2026-11-26
+Student: Hussien Shata
+Tool: Codex
+Related Requirement: ITN-26 / FLT-02
+
+Prompt:
+Build the T3 flight-search panel on its own branch using the handout and the
+existing flight search API and UI kit.
+
+How the output was used:
+Codex added itinerary-based airport and date defaults, one-way and round-trip
+search, and booking links for selected flights and cabins.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Codex
+Related Requirement: HTL-09 / HTL-10
+
+Prompt:
+Provided Codex the P-46 Hotel policies page and form implementation, including the existing kit APIs and the GET /api/hotels/{id} and PUT /api/hotels/{id}/policies contract. Asked it to create the feature branch, apply the two supplied files, and run frontend lint, typecheck, and build.
+
+How the output was used:
+Used the generated server page and PoliciesForm to read the current hotel policy values and save check-in/check-out times and cancellation tiers. Lint, typecheck, and build passed. Browser/API testing remains to be performed.
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Claude
+Related Requirement: HTL-08
+
+Prompt:
+Gave Claude AGENTS.md, my T6 handout, the Milestone 2 spec, the stub files, the kit component props and the openapi contract for GET /api/hotels/{id}/availability, and asked for the P-45 Availability calendar page and the AvailabilityGrid component built from kit parts only.
+
+How the output was used:
+Used the generated server page, the AvailabilityGrid component and a small Client Component for the date-range picker. Checked the response shape against the openapi file, ran lint, typecheck and build, and tested with hotel, user and guest accounts on desktop and phone width.
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Codex
+Related Requirement: HTL-26 / HTL-24
+
+Prompt:
+Provided Codex the P-49 Hotel reviews page and reply form implementation, along with the review list and reply API contract and existing kit component props. Asked it to create the feature branch, apply the two supplied files, and run frontend lint, typecheck, and build.
+
+How the output was used:
+Used the generated server page to show paginated hotel reviews, average rating, and hidden/replied states, with a client form for replying to eligible reviews. Lint, typecheck, and build passed. Browser/API testing remains to be performed.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Codex
+Related Requirement: HTL-03 / HTL-05 / HTL-06 (P-43 Rooms)
+
+Prompt:
+Apply the supplied P-43 Rooms page, RoomForm and RoomsManager code on feature/HTL-03-hotel-rooms-page, based on the latest develop. Use the existing hotel rooms API and kit components. Replace the two assigned stubs and create rooms-manager.tsx in my hotel-dashboard folder only. Preserve the specified add, edit, deactivate and delete behavior, then run frontend lint, typecheck and build without committing.
+
+How the output was used:
+Applied the supplied RoomForm, RoomsManager and server rooms page. Verified with npm run lint, npm run typecheck and npm run build. Browser testing remains to be performed.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Claude
+Related Requirement: HTL-03 / HTL-05 / HTL-06
+
+Prompt:
+Gave Claude AGENTS.md, my T6 handout, the Milestone 2 spec, the stub files, the kit component props and the openapi contract for the hotel room endpoints, and asked for the P-43 Rooms page and the RoomForm component built from kit parts only.
+
+How the output was used:
+Used the generated rooms page, RoomForm and a RoomsManager Client Component (table, add/edit dialog, deactivate and delete with confirm dialogs). Checked the request and response shapes against the openapi file, ran lint, typecheck and build, and tested add, edit, duplicate room number, deactivate and delete with a hotel account on desktop and phone width.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Codex
+Related Requirement: HTL-01
+
+Prompt:
+Provided Codex the P-42 My hotel page and form implementation, including the existing kit APIs and the hotel profile, country, city, and multipart photo update contracts. Asked it to create the feature branch, apply the two supplied files, and run frontend lint, typecheck, and build.
+
+How the output was used:
+Used the generated server page and HotelProfileForm to load and update hotel details, amenities, photos, star class, country, and city. Lint, typecheck, and build passed. Browser/API testing remains to be performed.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Claude
+Related Requirement: HTL-01 / GEN-08 / GEN-12
+
+Prompt:
+Gave Claude AGENTS.md, my T6 handout, the Milestone 2 spec, the stub file, the kit props (ImageUploader, FormField, NumberStepper, Select) and the openapi contract for GET and PATCH /api/hotels/{id} and the countries and cities lists, and asked for the P-42 My hotel page built from kit parts only.
+
+How the output was used:
+Used the generated profile page and a HotelProfileForm Client Component (multipart PATCH with fields, amenities, new and removed photos; country and city selects). Checked the multipart field names against the openapi and the backend DTO, ran lint, typecheck and build, and tested validation errors, country change, amenities and photo limits with a hotel account, then restored the original data.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Abdallah Mahmoud Abou Hussein
+Tool: Codex
+Related Requirement: ACC-17 (P-51 All bookings)
+
+Prompt:
+Build a read-only admin bookings table with type, status, and date filters; use the specified API, kit components, pagination, and required states.
+
+How the output was used:
+Built frontend/src/app/admin/bookings/page.tsx. Frontend checks have not passed or been completed; browser testing was not performed.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Codex
+Related Requirement: HTL-04 / HTL-05 / HTL-06 (P-44 Room availability)
+
+Prompt:
+On feature/HTL-04-hotel-room-availability-page, apply the supplied P-44 room availability editor and [roomId] server page from the latest develop branch. Use the existing hotel rooms and availability API contracts and kit components. Change only those two assigned files, then run frontend lint, typecheck, and build. Do not commit until requested.
+
+How the output was used:
+Applied AvailabilityRangesEditor and the server room availability page. Added the supplied RoomWithRanges type locally because the room-form stub on develop did not yet export HotelRoom. Verified with npm run lint, npm run typecheck, and npm run build. Browser testing remains to be performed.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Salaheldin Mahmoud
+Tool: Claude
+Related Requirement: HTL-04 / HTL-05 / HTL-06
+
+Prompt:
+Gave Claude AGENTS.md, my T6 handout, the Milestone 2 spec, the stub files, the kit props and the openapi contract for the room availability endpoints, and asked for the P-44 Room availability page and the AvailabilityRangesEditor component built from kit parts only.
+
+How the output was used:
+Used the generated page (it finds the room in the rooms list) and the AvailabilityRangesEditor (bookable and blocked ranges, one form for add, remove, block and unblock). Fixed a type import that only existed on another branch, ran lint, typecheck and build, and tested overlaps and reservation conflicts with a hotel account.
+================================================
+
+================================================
+Date: 2026-11-27
+Student: Abdallah Mahmoud Abou Hussein
+Tool: Codex
+Related Requirement: GEN-07 (P-53 Audit log)
+
+Prompt:
+I gave Codex T7_CODEX_PROMPTS.md and asked it to follow the instructions.
+It worked on the first task: build P-53 Audit log (/admin/audit-log) on its
+own branch, following AGENTS.md. Use Dynamic SSR, the admin role, the UI kit
+and GET /api/admin/audit-logs. Show date, admin, action and target, with
+pagination, Action/From/To filters, loading, empty and error states, and
+invalid date range handling. Edit only the audit log page, its table
+component and AI_PROMPTS.txt. When Codex asked about the listed UI
+assumptions, I replied: "Use the listed assumptions".
+
+How the output was used:
+Codex built app/admin/audit-log/page.tsx and
+components/app/admin/audit-log-table.tsx. It reported that npm run lint,
+npm run typecheck and npm run build passed, and committed the work.
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-02 / BLG-09 (P-29)
+
+Prompt:
+Build my T4 Blog handout parts one by one, each in its own pull request, following AGENTS.md, the handout, MILESTONE2_FRONTEND_SPEC.md and docs/api/openapi.yaml. First part: P-29 Blog listing + search (/blog) with the PostCard and BlogSearchBar components.
+
+How the output was used:
+Claude read the page header, the spec section, the BLG rows of the Excel and GET /api/posts in openapi.yaml, then built the Dynamic SSR page from kit parts: PublicShell, PageHeader, keyword + tag search in the URL, PostCard (title, author link, date, excerpt, clickable tags, like and comment counts), PaginationBar (10 per page), EmptyState for "No results" / "No posts yet" / past the last page, and a loading skeleton. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-01 / BLG-04 / BLG-08 / BLG-10 / BLG-13 (P-34)
+
+Prompt:
+Next T4 part in its own pull request: P-34 post editor, both /my/posts/new and /my/posts/[id]/edit (Dynamic SSR + Client Components), with the PostEditor and AttachItineraryPicker (BLG-13 bonus) components.
+
+How the output was used:
+Claude built both pages (requireUser for registered users, AppShell, PageHeader) and the PostEditor: title (required, max 200), body (required), tags with the kit TagInput (max 5 x 30), images with the kit ImageUploader (GEN-08), Publish / Save as draft / Cancel, Delete with ConfirmDialog, frontend checks plus the backend's field errors (FormErrorSummary + FormField). For a new post the images and itinerary are sent after POST /api/posts (the API needs the post id); when editing, images are added and removed at once, with a confirmation before removing. The picker lists the author's itineraries from GET /api/itineraries; because GET /api/posts/{id} doesn't return the attached itinerary, editing offers "Keep the current itinerary". I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-02 / BLG-05 / BLG-06 / BLG-07 / GEN-09 / GEN-10 (P-30)
+
+Prompt:
+Next T4 part in its own pull request: P-30 post page (/blog/[id]), ISR + Client Components with SEO metadata, with the LikeButton, CommentsSection and CommentItem components, ReportButton and AdminContentActions from the kit.
+
+How the output was used:
+Claude built the ISR page like the existing public itinerary page (P-28): post read without cookies and cached with postTag(id), generateMetadata (article Open Graph). Likes, comments, report, author Edit/Delete and admin Hide/Delete are Client Components that ask GET /api/auth/me in the browser; guests are sent to login and back (ACC-10); deletes ask first (ConfirmDialog); comments are paginated in the URL and validated (non-empty, max 500) with field errors. A 404 boundary re-asks the backend with the session so authors see their drafts and hidden posts and admins see hidden posts (GEN-10). Claude pointed out that GET /api/posts/{id} returns neither the hidden flag nor the attached itinerary (BLG-13), so those are open questions for the team leader. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/blog/[id] is built as ISR).
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-08 (P-31)
+
+Prompt:
+Next T4 part in its own pull request: P-31 Posts by tag (/blog/tags/[tag]) with GET /api/tags/{tag}/posts, Dynamic SSR, reusing PostCard from P-29.
+
+How the output was used:
+Claude built the Dynamic SSR tag page: PublicShell, PageHeader with the tag and a back link to the blog, PostCard list, PaginationBar (10 per page), EmptyState for an unknown tag and for a page past the end, SEO metadata. Tags longer than 30 characters (the API limit) are not sent and show the empty state. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build.
+================================================
+
+================================================
+Date: 2026-11-28
+Student: Mostafa Elsallamy
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-12 / ACC-12 (P-32)
+
+Prompt:
+Next T4 part in its own pull request: P-32 public author page (/authors/[id]) with GET /api/authors/{id} and GET /api/countries, ISR with SEO metadata, the AuthorHeader component, reusing PostCard and the kit ItineraryCard.
+
+How the output was used:
+Claude built the ISR page like the existing public itinerary page (P-28): backend fetch without cookies, cached with authorTag(id), revalidate 60, generateMetadata, notFound for unknown or deactivated authors (ACC-12). AuthorHeader shows the name, join date and counts. Posts and public itineraries are paginated separately: page 1 comes from the cached page, later pages (?postsPage, ?itinerariesPage) are loaded in the browser so the page stays static, with skeleton, empty and error states. I reviewed the code and checked it with npm run lint, npm run typecheck and npm run build (/authors/[id] is built as ISR).
+================================================
+
+================================================
+Date: 2026-12-01
+Student: Abdallah Mahmoud Abou Hussein
+Tool: GitHub Copilot
+Related Requirement: GEN-09 / GEN-10 (P-52)
+
+Prompt:
+Implement P-52 Reports at /admin/reports on
+feature/GEN-10-admin-reports-page from the latest develop. Follow AGENTS.md,
+the P-52 handout/spec, and docs/api/openapi.yaml. Use Dynamic SSR with
+DashboardShell and requireUser on the server, plus a client reports list using
+apiFetch. Show open reports with pagination and report-resolution actions,
+confirm before deletion, refresh after resolution, and handle 404/409 by
+showing the backend message and refreshing. Change only the reports page,
+reports list, and this log; add no tests or direct content actions.
+
+How the output was used:
+Implemented the server-rendered admin reports page and client moderation list.
+The [assumed] UI choices are listed in the PR draft. Frontend lint and typecheck
+passed; build and git diff --check passed. Lint reported four pre-existing
+warnings in two hotel dashboard test files. Backend lint, build and 206 tests
+passed; no frontend tests or browser verification were run.
+================================================
+
+================================================
+Date: 2026-12-01
+Student: Abdallah Mahmoud Abou Hussein
+Tool: GitHub Copilot
+Related Requirement: BON-01
+
+Prompt:
+Build the Analytics bonus page (/admin/analytics, BON-01).
+
+Follow AGENTS.md. Before coding, read only: my handout and the spec's analytics section (plus spec section 1), the page header, the BON-01 row, GET /api/admin/analytics and its schemas in docs/api/openapi.yaml, frontend/README.md, and the props of BarChart, StatCard and DataTable. If the spec is not attached, stop and tell me.
+Copy the filter, URL and Suspense pattern in app/admin/bookings/page.tsx.
+
+Branch: feature/BON-01-admin-analytics-page from the latest develop.
+Files: app/admin/analytics/page.tsx and components/app/admin/analytics-charts.tsx.
+
+- Keep the header comment. Admin only, DashboardShell, Dynamic SSR (server fetch with backendJson).
+- Query: type, providerId, status, from, to, dateBy (created | travel, default created), page. Filters stay in the URL; changing one resets page. If from is after to, show an error without calling the API.
+- Show the summary and the per-provider items using only documented fields. Paginate with PaginationBar. Empty state when there are no items.
+- Revenue is integer cents: use Price, or formatCents for chart values. Never convert currency.
+- Use the kit BarChart, one series per chart; add no chart library. BarChart is a Client Component and format is a function, so AnalyticsCharts must start with "use client" and define format itself. The server page passes it only plain data.
+- items is one page of 10, so a chart must not suggest it shows all providers.
+
+Before editing, send me ONE list of everything the spec and API do not answer (which charts, cards and columns, how to pick providerId, which filters to show). Then wait.
+When done: run npm run lint, npm run typecheck and npm run build in frontend/, fix errors in my files only (report any in other files), and draft the AI_PROMPTS.txt entry (Student: Abdallah Mahmoud Abou Hussein, Tool: GitHub Copilot) and the PR text. Do not commit or push until I ask. No tests.
+
+How the output was used:
+Implemented the Dynamic SSR admin page with URL-backed filters, date-range validation, summary metrics, provider table, pagination, and provider-page bar charts. The analytics response has no revenue-by-date series, so the page states that limitation and shows the documented period total rather than inventing a trend. Frontend lint, typecheck, and build passed; backend lint, build, and tests were also checked to complete the PR checklist.
+================================================
+
+================================================
+Date: 2026-12-01
+Student: Abdallah Mahmoud Abou Hussein
+Tool: GitHub Copilot
+Related Requirement: ACC-13 (P-49)
+
+Prompt:
+Build P-49 Create moderator (/admin/moderators/new, ACC-13).
+
+Follow AGENTS.md. Before coding, read only: my handout and spec section P-49 (plus spec section 1), the page header, the ACC-13 requirement, POST /api/admin/moderators and GET /api/admin/providers in docs/api/openapi.yaml, and frontend/README.md. If the spec is not attached, stop and tell me.
+Copy the patterns in app/admin/accounts/page.tsx and components/app/admin/accounts-table.tsx.
+
+Branch: feature/ACC-13-create-moderator-page from the latest develop.
+Files: app/admin/moderators/new/page.tsx and, for the client form, create-moderator-form.tsx next to it (mention the new file in the PR).
+
+- Keep the header comment; replace only the TODO line and the stub. Admin only, DashboardShell, Dynamic SSR.
+- Request fields: name, email, role (airline_moderator | hotel_moderator), providerId, temporaryPassword. Use PasswordInput.
+- The provider select follows the chosen role. GET /api/admin/providers requires type and returns 10 per page, so load every page with allPages from lib/all-pages.ts. Clear providerId when the role changes.
+- Show backend fieldErrors under their fields (fieldErrorMap). Handle 404 (provider does not exist) and 409 (email already registered), keeping the entered values.
+- Include loading, empty (no providers), error and success feedback, and a way to cancel.
+
+Before editing, send me ONE list of everything the spec and API do not answer (labels, which providers are selectable, what happens after success). Then wait.
+When done: run npm run lint, npm run typecheck and npm run build in frontend/, fix errors in my files only (report any in other files), and draft the AI_PROMPTS.txt entry (Student: Abdallah Mahmoud Abou Hussein, Tool: GitHub Copilot) and the PR text. Do not commit or push until I ask. No tests.
+How the output was used:
+Implemented the admin-only Dynamic SSR page and client form, including type-dependent provider loading across every page, inactive and already-assigned providers, inline API field errors, 404/409 handling, form reset and the confirmed success toast and cancel route. [Assumed] defaults were used for the initially unselected role, role/provider placeholders, Cancel button label, empty-state titles, accessible loading label, and generic create failure message; provider-load failures use the kit ErrorState defaults. Backend validation: npm run lint, npm run build and npm test passed (29 suites, 206 tests). Frontend validation: npm run lint passed with four pre-existing warnings in two hotel test files, npm run typecheck passed, and npm run build passed.
+================================================
+
+================================================
+Date: 2026-12-01
+Student: Abdallah Mahmoud Abou Hussein
+Tool: GitHub Copilot
+Related Requirement: ACC-15 / FLT-01 / HTL-01 / GEN-12 (P-50)
+
+Prompt:
+Build P-50 Providers (/admin/providers: ACC-15, FLT-01, HTL-01, GEN-12).
+
+Follow AGENTS.md. Before coding, read only: my handout and spec section P-50 (plus spec section 1), the page header, those requirement rows, the header's endpoints in docs/api/openapi.yaml, frontend/README.md, and the props of the kit components you use. If the spec is not attached, stop and tell me.
+Copy the patterns in app/admin/accounts/page.tsx and accounts-table.tsx. For multipart forms and country/city selects, look at components/app/hotel-dashboard/hotel-profile-form.tsx (read only).
+
+Branch: feature/ACC-15-admin-providers-page from the latest develop.
+Files: app/admin/providers/page.tsx and components/app/admin/providers-table.tsx (create forms go in this component).
+
+- Keep the header comment. Admin only, DashboardShell, Dynamic SSR + Client Components.
+- List: GET /api/admin/providers (type is required: airline | hotel). Optional search, active, hasModerator and page. Keep them in the URL, reset page when a filter changes, use PaginationBar.
+- Deactivate/reactivate: the PATCH endpoints, with ConfirmDialog before both. The deactivate dialog explains that the provider is hidden from search and cannot be booked, existing Confirmed bookings stay valid, and affected parties are notified (spec P-50). The optional reason is at most 500 characters. Handle 404 and 409, then refresh.
+- Create airline: multipart POST /api/airlines with name (max 100), code (^[A-Z0-9]{2,3}$), optional logo (ImageUploader max 1). Handle the 409 duplicate code.
+- Create hotel: multipart POST /api/hotels with name, address, countryCode, cityId, description, starRating (1-5), amenities (one field per item), photos (max 5).
+- ImageUploader: keep the File objects and send them with the create request. Removing a selected file before submit must work; check the component's props for how.
+- Load all pages of reference lists with allPages. Never set the Content-Type header for FormData.
+- Field errors under fields, loading/empty/error/success states, and cancel on both forms.
+
+For the hotel form's cityId, use GET /api/cities: spec section 9 assigns it to the P-50 hotel forms, although the page header omits it.
+Before editing, send me ONE list of everything the spec and API do not answer (default type, columns, whether to ask for a reason, where the create forms appear). Then wait.
+When done: run npm run lint, npm run typecheck and npm run build in frontend/, fix errors in my files only (report any in other files), and draft the AI_PROMPTS.txt entry (Student: Abdallah Mahmoud Abou Hussein, Tool: GitHub Copilot) and the PR text. Do not commit or push until I ask. No tests.
+
+How the output was used:
+Used GitHub Copilot to build the Dynamic SSR admin page and client provider table/create dialogs, applying the clarified default type, columns, reason handling and dialog placement. API request fields and response data follow OpenAPI; selected images remain removable File-backed uploads. Frontend lint passed with four unrelated pre-existing warnings; typecheck, build, and Vitest passed (128 files, 1,253 tests). Backend non-mutating lint, build, and Jest passed (29 suites, 206 tests). No tests were added. Swagger UI loaded and the unauthenticated provider-list request returned the expected 401. Authenticated happy/error scenarios and browser/responsive verification remain outstanding because the local page stayed at login and no admin session was available.
+================================================
+
+================================================
+Date: 2026-11-29
+Student: Ibrahim Alalamy
+Tool: OpenAI Codex
+Related Requirement: FLT-04 / FLT-05 / FLT-06 / FLT-30 (P-38)
+
+Prompt:
+Implement P-38 Manage Flight on feature/FLT-04-manage-flight. Follow AGENTS.md,
+frontend/README.md, the P-38 specification, OpenAPI and backend DTO/service behavior.
+Modify only the P-38 page, cabins-editor.tsx and AI_PROMPTS.txt. Use the existing
+FlightForm without changing it; identify a flight through public details then
+the authenticated airline's paginated flight list, use hasBookings to lock route
+selectors, and handle stale 409 conflicts. Add/edit the four documented cabin
+classes with exact validation and integer-cent prices, and cancel Scheduled
+flights only after a confirmation that explains refunds, released holds and
+passenger notifications. Display status, loading/empty/error/success states,
+keep non-Scheduled flights read-only, and do not add cabin deletion, tests,
+dependencies, backend/API changes or unrelated files. Run frontend lint,
+typecheck, build and git diff --check; report actual results and manual checks.
+
+How the output was used:
+Used Codex to implement the P-38 server-rendered flight page and its cabin and
+cancellation controls using existing APIs and UI components. The shared
+FlightForm was not modified. Frontend lint passed with four existing unused-
+variable warnings in hotel-dashboard tests; typecheck, production build, and
+git diff --check passed. No automated or manual browser tests were run.
+================================================
+
+================================================
+Date: 2026-12-01
+Student: Khaled Ahmed
+Tool: Claude (Claude Code)
+Related Requirement: BON-01, ACC-13, ACC-15, FLT-01, HTL-01, GEN-12, FLT-04, FLT-05, FLT-06, FLT-30, GEN-09, GEN-10
+
+Prompt:
+Summary: "Check all open PRs, review each one in a separate agent against the requirements,
+the project description, the API contract and the Milestone 2 spec; if correct merge it, if not
+fix it, check again and merge; add the tests."
+
+How the output was used:
+I reviewed the reports and merged five frontend PRs after fixes and lead tests:
+- #379 Analytics: a 400 now shows the backend message instead of crashing the page.
+- #378 Create moderator: removed committed private files; fixed the select labels and a
+  "Try again" button that submitted the form.
+- #380 Providers: no raw request text in errors; the confirm dialog closes on 404/409.
+- #376 Flight management: added "Discard changes"; cabin prices are typed as amounts, not cents.
+- #381 Reports: the same two fixes as #380.
+I closed #377 as a duplicate of #379. I resolved the AI_PROMPTS.txt merge conflicts keeping both
+sides. 162 new Vitest tests; verified on the merged code: 1416/1416 Vitest, lint 0 errors.
+I answered the open review questions; they become follow-up PRs.
 ================================================

@@ -1,8 +1,8 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsInt,
-  IsNumber,
   Matches,
   Max,
   Min,
@@ -19,8 +19,8 @@ export class CancellationTierDto {
   @Min(0)
   daysBefore: number;
 
-  // 0 to 100.
-  @IsNumber({ maxDecimalPlaces: 2 })
+  // Refund percentage, a whole number from 0 to 100 (Khaled 2026-12-04, as for the airline tiers).
+  @IsInt({ message: 'refundPercentage must be a whole number' })
   @Min(0)
   @Max(100)
   refundPercentage: number;
@@ -37,8 +37,9 @@ export class HotelPoliciesDto {
   })
   checkOutTime: string;
 
-  // Replaces all the tiers. An empty list means no refund for any cancellation.
+  // Replaces all the tiers, at most 20 like the airline tiers (Khaled 2026-12-06). An empty list means no refund for any cancellation.
   @IsArray()
+  @ArrayMaxSize(20, { message: 'tiers must have at most 20 tiers' })
   @ValidateNested({ each: true })
   @Type(() => CancellationTierDto)
   cancellationTiers: CancellationTierDto[];

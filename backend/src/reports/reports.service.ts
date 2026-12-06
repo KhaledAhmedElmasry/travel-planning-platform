@@ -17,7 +17,11 @@ import {
 import { AuditAction, ContentType, ReportStatus } from '../common/enums';
 import type { AuthUser } from '../common/interfaces';
 import { NotificationsService } from '../notifications/notifications.service';
-import { removeRatingPipeline } from '../reviews/reviews.service';
+import {
+  addRatingPipeline,
+  removeRatingPipeline,
+} from '../reviews/reviews.service';
+import { RevalidationService } from '../revalidation/revalidation.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { CreateReportDto } from './dto/create-report.dto';
@@ -44,6 +48,10 @@ export interface ReportItem {
     id: string;
     preview?: string;
   };
+  // GEN-10 (Khaled decision 1 Dec 2026): the parent the admin opens the content through.
+  // A comment's post, a review's hotel; absent when the content or its parent no longer exists.
+  postId?: string;
+  hotelId?: string;
   reporter: ReportReporter;
   reason: string;
   status: ReportStatus;
@@ -69,7 +77,23 @@ export class ReportsService {
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
     private readonly uploadsService: UploadsService,
+    private readonly revalidation: RevalidationService,
   ) {}
+
+  // B5: a post or itinerary was hidden, unhidden or deleted: refresh its cached page and the
+  // author page (ISR). Comments and reviews are not on cached pages.
+  private refreshCachedPage(
+    type: ContentType,
+    contentId: Types.ObjectId,
+    authorId: string | undefined,
+    detachedPostIds: Types.ObjectId[] = [],
+  ): void {
+    if (!authorId) return;
+    if (type === ContentType.Post) this.revalidation.post(contentId, authorId);
+    if (type === ContentType.Itinerary) {
+      this.revalidation.itinerary(contentId, authorId, detachedPostIds);
+    }
+  }
 
   // The collection of each kind of content (the Mongoose models of the blog, reviews and
   // itineraries modules).
@@ -109,17 +133,20 @@ export class ReportsService {
   //   - comment: the post's comment count goes down by one (BLG-03, BLG-09);
   //   - post: its comments and likes are deleted (as when the author deletes it, BLG-04);
   //   - itinerary: its booking links (ITN-27) are deleted and posts no longer point to it (BLG-13);
-  //   - review: the hotel's average rating and rating count are recalculated (HTL-23).
+  //   - review: the hotel's average rating and rating count are recalculated (HTL-23), unless
+  //     the review was hidden (HTL-24, Q26).
   // Only a delete that really removed the document changes anything, so repeating it is safe.
   // The image files of a post or an itinerary are removed after the commit (GEN-08).
+  // Returns the posts that pointed to a deleted itinerary, so their cached pages are refreshed.
   private async deleteContentDocument(
     type: ContentType,
     id: Types.ObjectId,
     doc: Record<string, unknown>,
-  ): Promise<void> {
+  ): Promise<Types.ObjectId[]> {
     const db = this.connection.db;
-    if (!db) return;
+    if (!db) return [];
     let removed = false;
+    let detachedPostIds: Types.ObjectId[] = [];
     await this.connection.transaction(async (session) => {
       const deleted = await db
         .collection(this.getCollectionName(type))
@@ -147,6 +174,9 @@ export class ReportsService {
           await db
             .collection('itinerary_booking_links')
             .deleteMany({ itineraryId: id }, { session });
+          detachedPostIds = await db
+            .collection('posts')
+            .distinct('_id', { itinerary: id }, { session });
           await db
             .collection('posts')
             .updateMany(
@@ -156,6 +186,8 @@ export class ReportsService {
             );
           break;
         case ContentType.Review: {
+          // A hidden review already left the average when it was hidden (HTL-24, Q26).
+          if (deleted.hidden === true) break;
           const { hotel, rating } = doc as {
             hotel?: Types.ObjectId;
             rating?: number;
@@ -172,6 +204,7 @@ export class ReportsService {
       }
     });
     if (removed) await this.removeImageFiles(type, doc);
+    return detachedPostIds;
   }
 
   // The uploaded files of a deleted post (BLG-10) or itinerary (ITN-12).
@@ -333,8 +366,55 @@ export class ReportsService {
       this.reportModel.countDocuments(filter).exec(),
     ]);
 
-    const items = reports.map((r) => this.mapReportItem(r));
+    const [postIds, hotelIds] = await Promise.all([
+      this.findParentIds(reports, ContentType.Comment, 'post', 'posts'),
+      this.findParentIds(reports, ContentType.Review, 'hotel', 'hotels'),
+    ]);
+    const items = reports.map((r) => {
+      const postId = postIds.get(r.contentId.toString());
+      const hotelId = hotelIds.get(r.contentId.toString());
+      return {
+        ...this.mapReportItem(r),
+        ...(postId && { postId }),
+        ...(hotelId && { hotelId }),
+      };
+    });
     return paginate(items, total, page, DEFAULT_PAGE_SIZE);
+  }
+
+  // GEN-10 (Khaled decision 1 Dec 2026): the parent id of each reported comment (its post) or
+  // review (its hotel) on this page, keyed by content id. A content or parent that no longer
+  // exists gets no entry. Two queries for the whole page, not one per row.
+  private async findParentIds(
+    reports: LeanReport[],
+    type: ContentType,
+    parentField: string,
+    parentCollection: string,
+  ): Promise<Map<string, string>> {
+    const parents = new Map<string, string>();
+    const db = this.connection.db;
+    const ids = reports
+      .filter((r) => r.contentType === type)
+      .map((r) => r.contentId);
+    if (ids.length === 0 || !db) return parents;
+    const docs = await db
+      .collection(this.getCollectionName(type))
+      .find({ _id: { $in: ids } }, { projection: { [parentField]: 1 } })
+      .toArray();
+    const parentIds = docs
+      .map((doc) => doc[parentField] as Types.ObjectId | undefined)
+      .filter((id) => id != null);
+    if (parentIds.length === 0) return parents;
+    const existing = await db
+      .collection(parentCollection)
+      .find({ _id: { $in: parentIds } }, { projection: { _id: 1 } })
+      .toArray();
+    const existingIds = new Set(existing.map((doc) => doc._id.toString()));
+    for (const doc of docs) {
+      const parentId = String(doc[parentField]);
+      if (existingIds.has(parentId)) parents.set(doc._id.toString(), parentId);
+    }
+    return parents;
   }
 
   // GEN-10: Admin resolves a report (dismiss, hide, or delete)
@@ -450,6 +530,8 @@ export class ReportsService {
         },
       });
 
+      this.refreshCachedPage(updatedReport.contentType, contentId, authorId);
+
       // Send in-app notification to the content author (GEN-01)
       if (authorId) {
         await this.notificationsService.notify(
@@ -470,13 +552,13 @@ export class ReportsService {
     if (dto.action === ReportResolutionAction.Delete) {
       // Delete content from its collection (a review also leaves the hotel's
       // average rating, HTL-23)
-      if (contentDoc) {
-        await this.deleteContentDocument(
-          updatedReport.contentType,
-          contentId,
-          contentDoc,
-        );
-      }
+      const detachedPostIds = contentDoc
+        ? await this.deleteContentDocument(
+            updatedReport.contentType,
+            contentId,
+            contentDoc,
+          )
+        : [];
 
       // Cascade resolution: resolve any other open reports about this content item
       await this.reportModel.updateMany(
@@ -509,6 +591,13 @@ export class ReportsService {
           note: resolutionNote,
         },
       });
+
+      this.refreshCachedPage(
+        updatedReport.contentType,
+        contentId,
+        authorId,
+        detachedPostIds,
+      );
 
       // Send in-app notification to the content author (GEN-01)
       if (authorId) {
@@ -549,7 +638,11 @@ export class ReportsService {
     }
 
     // Delete in MongoDB (a review also leaves the hotel's average rating, HTL-23)
-    await this.deleteContentDocument(type, contentObjectId, doc);
+    const detachedPostIds = await this.deleteContentDocument(
+      type,
+      contentObjectId,
+      doc,
+    );
 
     const adminObjectId = new Types.ObjectId(admin.id);
 
@@ -578,8 +671,10 @@ export class ReportsService {
       targetId: contentObjectId.toString(),
     });
 
-    // Send in-app notification to author (GEN-01)
     const authorId = this.extractAuthorId(type, doc);
+    this.refreshCachedPage(type, contentObjectId, authorId, detachedPostIds);
+
+    // Send in-app notification to author (GEN-01)
     if (authorId) {
       await this.notificationsService.notify(
         authorId,
@@ -590,7 +685,7 @@ export class ReportsService {
     }
   }
 
-  // GEN-10, BLG-03, BLG-09: hides or unhides one item. A post's commentCount counts only the
+  // GEN-10, BLG-03, BLG-09, HTL-24: hides or unhides one item. A post's commentCount counts only the
   // comments readers can see (it is shown in the lists and orders the blog search), so hiding a
   // comment takes it off its post's count and unhiding puts it back, in the same transaction. Only
   // a real change of state does that, so hiding twice (or two admins at once) counts once.
@@ -628,6 +723,17 @@ export class ReportsService {
           { session },
         );
       }
+      // HTL-24 (Q26): a hidden review's rating leaves its hotel's average and count.
+      if (changed && type === ContentType.Review) {
+        const rating = changed.rating as number;
+        await db
+          .collection('hotels')
+          .updateOne(
+            { _id: changed.hotel as Types.ObjectId },
+            hidden ? removeRatingPipeline(rating) : addRatingPipeline(rating),
+            { session },
+          );
+      }
     });
   }
 
@@ -659,6 +765,11 @@ export class ReportsService {
     const adminObjectId = new Types.ObjectId(admin.id);
 
     await this.setHidden(type, contentObjectId, hidden, adminObjectId);
+    this.refreshCachedPage(
+      type,
+      contentObjectId,
+      this.extractAuthorId(type, doc),
+    );
 
     if (hidden) {
       // Resolve open reports as content_hidden

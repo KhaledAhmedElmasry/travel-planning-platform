@@ -92,11 +92,13 @@ export interface CommentResponse {
   updatedAt: Date;
 }
 
+// GEN-10: hidden content reaches only its author and admins; the flags let the page mark it.
 export interface PostDetailComment {
   id: string;
   author: { id: string; name: string };
   text: string;
   date: Date;
+  hidden: boolean;
 }
 
 export interface PostDetailResponse {
@@ -107,9 +109,11 @@ export interface PostDetailResponse {
   date: Date;
   tags: string[];
   images: { id: string; url: string }[];
+  itineraryId: string | null;
   likeCount: number;
   likedByMe?: boolean;
   status: PostStatus;
+  hidden: boolean;
   comments: PostDetailComment[];
   commentCount: number;
 }
@@ -189,7 +193,7 @@ export class BlogService {
       commentsPage,
       DEFAULT_PAGE_SIZE,
     );
-    const [comments, commentCount, liked] = await Promise.all([
+    const [comments, commentCount, itineraryId, liked] = await Promise.all([
       this.commentModel
         .find(commentFilter)
         .sort({ createdAt: 1, _id: 1 })
@@ -198,6 +202,9 @@ export class BlogService {
         .lean()
         .exec(),
       this.commentModel.countDocuments(commentFilter).exec(),
+      post.itinerary
+        ? this.itinerariesService.findVisibleId(post.itinerary, viewer)
+        : null,
       viewer
         ? this.likeModel
             .exists({ post: postId, user: new Types.ObjectId(viewer.id) })
@@ -222,6 +229,7 @@ export class BlogService {
           },
           text: comment.text,
           date: comment.createdAt!,
+          hidden: comment.hidden,
         };
       }),
     );
@@ -234,8 +242,10 @@ export class BlogService {
       date: post.createdAt!,
       tags: post.tags,
       images: (post.images ?? []).map(({ id, url }) => ({ id, url })),
+      itineraryId,
       likeCount: post.likeCount,
       status: post.status,
+      hidden: post.hidden,
       comments: commentResponses,
       commentCount,
     };

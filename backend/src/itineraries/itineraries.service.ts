@@ -6,6 +6,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import {
+  canViewItinerary,
+  ItineraryVisibility,
+} from '../common/guards/ownership';
+import { RevalidationService } from '../revalidation/revalidation.service';
 import mongoose, { Connection, isValidObjectId, Model, Types } from 'mongoose';
 import {
   DEFAULT_PAGE_SIZE,
@@ -73,6 +78,7 @@ export class ItinerariesService {
     @Optional() private readonly usersService?: UsersService,
     @Optional() private readonly exchangeRatesService?: ExchangeRatesService,
     @Optional() private readonly bookingLinks?: ItineraryBookingsService,
+    @Optional() private readonly revalidation?: RevalidationService,
   ) {}
 
   async create(
@@ -459,8 +465,34 @@ export class ItinerariesService {
       originalAuthor: itinerary.originalAuthorId
         ? await this.publicAuthor(itinerary.originalAuthorId)
         : null,
-      budget: await this.calculateBudgetSummary(itinerary, currency),
+      // ITN-18 (Q33): without ?currency a logged-in viewer gets their preferred currency;
+      // guests get the amounts as entered (Q-fe-ITN-2).
+      budget: await this.calculateBudgetSummary(
+        itinerary,
+        currency ??
+          (viewer && this.usersService
+            ? (await this.usersService.findById(viewer.id))?.preferredCurrency
+            : undefined),
+      ),
     };
+  }
+
+  // BLG-13: the id of a post's attached itinerary if this viewer may see it, otherwise null (also
+  // when it was deleted). Owner: always; others: public and not hidden; admins: public (GEN-10).
+  async findVisibleId(
+    itineraryId: Types.ObjectId,
+    viewer?: AuthUser,
+  ): Promise<string | null> {
+    const itinerary = await this.itineraryModel
+      .findById(itineraryId)
+      .select('userId visibility hidden')
+      .lean<ItineraryVisibility>()
+      .exec();
+    if (!itinerary) return null;
+    const visible =
+      canViewItinerary(viewer ?? null, itinerary) ||
+      (viewer?.role === Role.Admin && itinerary.visibility === 'public');
+    return visible ? String(itineraryId) : null;
   }
 
   // BON-02: public summary used by the private favourites list.
@@ -496,6 +528,7 @@ export class ItinerariesService {
     if (!source || (await this.isDeactivatedUser(source.userId))) {
       throw publicItineraryNotFound(); // ACC-12
     }
+    const originalAuthor = await this.publicAuthor(source.userId);
     // ITN-21: the clone is independent of the original, so every activity image is copied to a
     // new file. Deleting an image (or the whole itinerary) on one side never breaks the other.
     const copiedKeys: string[] = [];
@@ -549,6 +582,8 @@ export class ItinerariesService {
         visibility: 'private',
         originalItineraryId: source._id,
         originalAuthorId: source.userId,
+        originalTitle: source.title,
+        originalAuthorName: originalAuthor?.name,
         days,
         transportCosts: source.transportCosts.map((cost) => ({
           ...cost.toObject(),
@@ -568,7 +603,16 @@ export class ItinerariesService {
     userId: string,
   ): Promise<ItineraryResponse> {
     const itinerary = await this.findOwnedOrThrow(itineraryId, userId);
-    const response = this.toResponse(itinerary);
+    const response: ItineraryResponse = {
+      ...this.toResponse(itinerary),
+      hidden: itinerary.get('hidden') === true,
+    };
+    if (itinerary.originalTitle && itinerary.originalAuthorName) {
+      response.cloneAttribution = {
+        title: itinerary.originalTitle,
+        authorName: itinerary.originalAuthorName,
+      };
+    }
     if (!this.bookingLinks) return response;
     // ITN-27: the bookings linked to its days.
     return {
@@ -612,7 +656,7 @@ export class ItinerariesService {
     return { pdf, title: itinerary.title };
   }
 
-  // ITN-27 (bonus): link one of the user's Confirmed bookings to a day of the itinerary.
+  // ITN-27 (bonus): link one of the user's Confirmed or Completed bookings to a day of the itinerary.
   async linkBooking(
     itineraryId: string | Types.ObjectId,
     userId: string,
@@ -628,6 +672,21 @@ export class ItinerariesService {
       throw new Error('The itinerary booking links are not configured.');
     }
     return this.bookingLinks.link(itinerary._id, userId, dto);
+  }
+
+  // ITN-27 (bonus): remove a link, so the booking no longer feeds this itinerary's budget. The
+  // booking stays booked.
+  async unlinkBooking(
+    itineraryId: string | Types.ObjectId,
+    linkId: Types.ObjectId,
+    userId: string,
+  ): Promise<void> {
+    const itinerary = await this.findOwnedOrThrow(itineraryId, userId);
+    if (!(await this.bookingLinks?.unlink(itinerary._id, linkId))) {
+      throw new NotFoundException(
+        'Itinerary or linked booking not found, or they belong to another user.',
+      );
+    }
   }
 
   async addBudgetEntry(
@@ -802,6 +861,11 @@ export class ItinerariesService {
           ...ratesStatus(convertedGrandTotal.stale, rateDate),
           totalsByCategory: convertedCategories,
           totalsByDay: convertedDays,
+          totalsByCityGroup: await this.convertedCityGroups(
+            this.exchangeRatesService,
+            itinerary,
+            targetCurrency,
+          ),
           intercityTransport: convertedTransport.totals,
           grandTotal: convertedGrandTotal.totals,
         },
@@ -1262,6 +1326,11 @@ export class ItinerariesService {
           ...ratesStatus(convertedGrandTotal.stale, rateDate),
           totalsByCategory: convertedCategories,
           totalsByDay: convertedDays,
+          totalsByCityGroup: await this.convertedCityGroups(
+            this.exchangeRatesService,
+            itinerary,
+            currency,
+          ),
           intercityTransport: convertedTransport.totals,
           grandTotal: convertedGrandTotal.totals,
         },
@@ -1382,6 +1451,24 @@ export class ItinerariesService {
     return null;
   }
 
+  // ITN-09 / ITN-18 (Q33): every city group's budget subtotal in the target currency.
+  private async convertedCityGroups(
+    exchangeRates: ExchangeRatesService,
+    itinerary: ItineraryDocument,
+    currency: string,
+  ): Promise<CityGroupTotal[]> {
+    const groups: CityGroupTotal[] = [];
+    for (const group of computeCityGroups(itinerary.days)) {
+      const { totals } = await exchangeRates.convertTotals(
+        this.cityGroupSubtotal(itinerary, group.dayIds),
+        currency,
+      );
+      const { cityId, firstDay, lastDay, dayIds } = group;
+      groups.push({ cityId, firstDay, lastDay, dayIds, totals });
+    }
+    return groups;
+  }
+
   private cityGroupSubtotal(
     itinerary: ItineraryDocument,
     dayIds: string[],
@@ -1417,8 +1504,9 @@ export class ItinerariesService {
     itinerary: ItineraryDocument,
     dayId: string,
   ): void {
+    // 404 like every other "day not in this itinerary" (Q0).
     if (!isValidObjectId(dayId) || !itinerary.days.id(dayId)) {
-      throw new BadRequestException('The day must belong to this itinerary.');
+      throw dayNotFound();
     }
   }
 
@@ -1454,6 +1542,8 @@ export class ItinerariesService {
   private async saveItinerary(itinerary: ItineraryDocument): Promise<void> {
     try {
       await itinerary.save();
+      // B5: refresh the cached public page and the author page (ISR).
+      this.revalidation?.itinerary(itinerary._id, itinerary.userId);
     } catch (error) {
       if (error instanceof mongoose.Error.VersionError) {
         throw new ConflictException(
@@ -1519,6 +1609,8 @@ export interface ItineraryResponse {
   updatedAt?: Date;
   originalItineraryId?: string | null;
   originalAuthorId?: string | null;
+  hidden?: boolean;
+  cloneAttribution?: { title: string; authorName: string };
 }
 
 export interface PublicItineraryResponse extends ItineraryResponse {
@@ -1567,6 +1659,15 @@ export interface BudgetSummaryResponse {
   convertedTotal: ConvertedBudgetSummary | null;
 }
 
+// ITN-09 / ITN-18: one city group (same fields as CityGroup) with its converted subtotal.
+export interface CityGroupTotal {
+  cityId: string;
+  firstDay: number;
+  lastDay: number;
+  dayIds: string[];
+  totals: CurrencyTotals;
+}
+
 export interface ConvertedBudgetSummary {
   currency: string;
   rateDate: string;
@@ -1575,6 +1676,7 @@ export interface ConvertedBudgetSummary {
   ratesNotice: string | null;
   totalsByCategory: Record<BudgetCategory, CurrencyTotals>;
   totalsByDay: BudgetDayTotal[];
+  totalsByCityGroup: CityGroupTotal[];
   intercityTransport: CurrencyTotals;
   grandTotal: CurrencyTotals;
 }
@@ -1685,7 +1787,8 @@ function addAmount(
   currency: string,
   amount: number,
 ): void {
-  totals[currency] = (totals[currency] ?? 0) + amount;
+  // Rounded to 0.01 like the booking and converted totals (Q0): 0.1 + 0.2 = 0.3.
+  totals[currency] = Math.round(((totals[currency] ?? 0) + amount) * 100) / 100;
 }
 
 function roundTotals(totals: CurrencyTotals): CurrencyTotals {

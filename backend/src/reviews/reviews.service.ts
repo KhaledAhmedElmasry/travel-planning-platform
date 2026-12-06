@@ -33,7 +33,14 @@ export interface ReviewResponse {
   reply: { text: string; date: Date } | null;
 }
 
-export interface HotelReviewsResponse extends PaginatedList<ReviewResponse> {
+// HTL-23: the user's own review shown in the reservation details; `hidden` tells the author
+// that an admin hid it (GEN-10).
+export interface OwnReviewResponse extends ReviewResponse {
+  hidden: boolean;
+}
+
+// GEN-10: hidden reviews reach only their author and admins; the flag lets the page mark them.
+export interface HotelReviewsResponse extends PaginatedList<OwnReviewResponse> {
   averageRating: number;
   ratingCount: number;
 }
@@ -49,6 +56,7 @@ interface LeanReview {
   user: Types.ObjectId;
   rating: number;
   text?: string;
+  hidden: boolean;
   reply?: { text: string; createdAt: Date };
   createdAt?: Date;
 }
@@ -166,7 +174,12 @@ export class ReviewsService {
         .exec();
       if (!updatedReview) throw new NotFoundException('Review not found.');
 
-      if (dto.rating !== undefined && dto.rating !== existing.rating) {
+      // HTL-24 (Q26): a hidden review is not in the average; unhiding adds its current rating.
+      if (
+        !existing.hidden &&
+        dto.rating !== undefined &&
+        dto.rating !== existing.rating
+      ) {
         const aggregateUpdate = await this.hotelModel
           .updateOne(
             { _id: existing.hotel },
@@ -205,6 +218,8 @@ export class ReviewsService {
       if (result.deletedCount !== 1) {
         throw new NotFoundException('Review not found.');
       }
+      // HTL-24 (Q26): a hidden review already left the average when it was hidden.
+      if (review.hidden) return;
 
       const aggregateUpdate = await this.hotelModel
         .updateOne({ _id: review.hotel }, removeRatingPipeline(review.rating), {
@@ -310,7 +325,7 @@ export class ReviewsService {
       authors.map((author) => [author._id.toString(), author]),
     );
 
-    const items: ReviewResponse[] = reviews.map((review) => {
+    const items: OwnReviewResponse[] = reviews.map((review) => {
       const author = authorNames.get(review.user.toString());
       return {
         id: review._id.toString(),
@@ -326,6 +341,7 @@ export class ReviewsService {
         reply: review.reply
           ? { text: review.reply.text, date: review.reply.createdAt }
           : null,
+        hidden: review.hidden,
       };
     });
 
@@ -333,6 +349,26 @@ export class ReviewsService {
       averageRating: hotel.averageRating ?? 0,
       ratingCount: hotel.ratingCount ?? 0,
       ...paginate(items, total, page),
+    };
+  }
+
+  // HTL-23: the review of one reservation by its owner (null if none). The caller has already
+  // checked that the reservation belongs to the user (ACC-11).
+  async findForReservation(
+    reservationId: string,
+    userId: string,
+  ): Promise<OwnReviewResponse | null> {
+    const userObjectId = new Types.ObjectId(userId);
+    const review = await this.reviewModel
+      .findOne({
+        reservation: new Types.ObjectId(reservationId),
+        user: userObjectId,
+      })
+      .exec();
+    if (!review) return null;
+    return {
+      ...this.toResponse(review, await this.findAuthorName(userObjectId)),
+      hidden: review.hidden,
     };
   }
 
@@ -364,7 +400,7 @@ export class ReviewsService {
   }
 }
 
-function addRatingPipeline(rating: number) {
+export function addRatingPipeline(rating: number) {
   const count = { $ifNull: ['$ratingCount', 0] };
   const average = { $ifNull: ['$averageRating', 0] };
   return [

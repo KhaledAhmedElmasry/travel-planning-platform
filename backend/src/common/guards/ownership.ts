@@ -57,10 +57,17 @@ export function assertManagesAirline(user: AuthUser, airlineId: IdLike): void {
   }
 }
 
+// The one 403 text for "not the moderator of this hotel" (Q0: the same rule, the same message).
+export const NOT_YOUR_HOTEL =
+  'You can only manage the hotel you are assigned to.';
+
+// ACC-15, GEN-13: an admin deactivated the hotel, so its moderator may not manage it (as airlines).
+export const HOTEL_DEACTIVATED = 'This hotel is deactivated.';
+
 // Provider data (ACC-13): only the moderator assigned to this hotel, otherwise 403.
 export function assertManagesHotel(user: AuthUser, hotelId: IdLike): void {
   if (user.role !== Role.HotelModerator || !sameId(user.hotelId, hotelId)) {
-    throw new ForbiddenException('You can only manage your own hotel');
+    throw new ForbiddenException(NOT_YOUR_HOTEL);
   }
 }
 

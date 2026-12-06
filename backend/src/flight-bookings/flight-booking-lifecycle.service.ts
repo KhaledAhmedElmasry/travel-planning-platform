@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
@@ -15,6 +20,7 @@ import {
 } from '../payments/cancellation-preview';
 import { PaymentsService } from '../payments/payments.service';
 import { RefundResponse, RefundsService } from '../payments/refunds.service';
+import { PendingRefund } from '../payments/schemas/pending-refund.schema';
 import { RefundReason } from '../payments/schemas/refund.schema';
 import {
   FlightBookingResponse,
@@ -25,6 +31,7 @@ import {
   FlightBookingDocument,
 } from './schemas/flight-booking.schema';
 import {
+  flightBookingCancelledByAirlineText,
   flightCancelledByAirlineText,
   flightCancelledText,
   flightHoldEndedByAirlineText,
@@ -142,32 +149,97 @@ export class FlightBookingLifecycleService {
     const preview = await this.previewCancellation(booking, now);
     if (!preview.cancellable) throw new ConflictException(preview.reason);
 
+    const cancelled = await this.markCancelled(
+      { _id: bookingId, userId },
+      {
+        refundPercentage: preview.refundPercentage,
+        tierDaysBefore: preview.tierDaysBefore,
+        reason: RefundReason.UserCancellation,
+      },
+      now,
+    );
+
+    // PAY-03: refund the tier percentage of the amount paid (nothing for 0%).
+    const refund = await this.issuePendingRefund(cancelled);
+    // GEN-01: only the request that cancelled the booking gets here, so it is sent once.
+    const { title, message } = flightCancelledText(cancelled, refund);
+    await this.notifications.notify(cancelled.userId, title, message);
+
+    return { ...this.bookings.toResponse(cancelled), refund };
+  }
+
+  // POST /api/flights/:id/bookings/:bookingId/cancel (Q21: the airline moderator cancels one booking
+  // of their flight; FlightsService checks the moderator first). A provider cancellation (GEN-11),
+  // so the refund is 100% (PAY-03 "provider-initiated cancellations at 100%") and the user is
+  // notified (PAY-03, GEN-01). Like the user's cancel (FLT-25): only a Confirmed booking, only
+  // before its first flight departs, a round trip as a whole, the seats go back to inventory.
+  async cancelByAirline(
+    flightId: string,
+    bookingId: string,
+    now = new Date(),
+  ): Promise<{
+    booking: FlightBookingDocument;
+    refund: RefundResponse | null;
+  }> {
+    const booking = await this.bookingModel.findOne({
+      _id: bookingId,
+      'segments.flightId': new Types.ObjectId(flightId),
+    });
+    if (!booking)
+      throw new NotFoundException('Booking not found on this flight.');
+    if (!canTransition(booking.status, BookingStatus.Cancelled)) {
+      throw new ConflictException(
+        `This booking is ${booking.status}; only a confirmed booking can be cancelled.`,
+      );
+    }
+    if (booking.segments[0].departureAt <= now) {
+      throw new ConflictException(
+        'The flight has already departed; the booking cannot be cancelled.',
+      );
+    }
+
+    const cancelled = await this.markCancelled(
+      { _id: bookingId },
+      {
+        refundPercentage: 100,
+        tierDaysBefore: null,
+        reason: RefundReason.ProviderCancellation,
+      },
+      now,
+    );
+    const refund = await this.issuePendingRefund(cancelled);
+    const { title, message } = flightBookingCancelledByAirlineText(
+      cancelled,
+      refund,
+    );
+    await this.notifications.notify(cancelled.userId, title, message);
+    return { booking: cancelled, refund };
+  }
+
+  // Confirmed -> Cancelled (GEN-11) and the booked seats of every segment released, in one
+  // transaction. The refund owed is saved with the cancellation, so it cannot be lost (see
+  // issueOwedRefunds). 409 if another request changed the booking at the same moment.
+  private async markCancelled(
+    filter: Record<string, unknown>,
+    pendingRefund: PendingRefund,
+    now: Date,
+  ): Promise<FlightBookingDocument> {
     const state: { cancelled: FlightBookingDocument | null } = {
       cancelled: null,
     };
     await this.connection.transaction(async (session) => {
       const cancelled = await this.bookingModel.findOneAndUpdate(
-        {
-          _id: bookingId,
-          userId,
-          status: { $in: allowedFrom(BookingStatus.Cancelled) },
-        },
+        { ...filter, status: { $in: allowedFrom(BookingStatus.Cancelled) } },
         {
           $set: {
             status: BookingStatus.Cancelled,
             cancelledAt: now,
-            // Saved with the cancellation, so the refund cannot be lost (see issueOwedRefunds).
-            pendingRefund: {
-              refundPercentage: preview.refundPercentage,
-              tierDaysBefore: preview.tierDaysBefore,
-              reason: RefundReason.UserCancellation,
-            },
+            pendingRefund,
           },
         },
         { new: true, session },
       );
       if (!cancelled) {
-        // Cancelled by another request at the same moment.
         throw new ConflictException(
           'This booking is no longer confirmed and cannot be cancelled.',
         );
@@ -183,14 +255,7 @@ export class FlightBookingLifecycleService {
       state.cancelled = cancelled;
     });
     if (!state.cancelled) throw new Error('The booking was not cancelled.');
-
-    // PAY-03: refund the tier percentage of the amount paid (nothing for 0%).
-    const refund = await this.issuePendingRefund(state.cancelled);
-    // GEN-01: only the request that cancelled the booking gets here, so it is sent once.
-    const { title, message } = flightCancelledText(state.cancelled, refund);
-    await this.notifications.notify(state.cancelled.userId, title, message);
-
-    return { ...this.bookings.toResponse(state.cancelled), refund };
+    return state.cancelled;
   }
 
   // FLT-06 (Area 5): the airline cancels flight `flightId`. Call this INSIDE the
