@@ -50,7 +50,7 @@ export function ProfileForm({ profile, currencies }: { profile: Profile; currenc
       {errors && <FormErrorSummary message={errors.message} errors={errors.fields} labels={LABELS} />}
       <div className="grid gap-1.5">
         <p className="text-sm font-medium text-foreground">Email</p>
-        <p className="text-muted-foreground">{profile.email}</p>
+        <p className="wrap-anywhere text-muted-foreground">{profile.email}</p>
       </div>
       <FormField label="Name" name="name" required error={errors?.fields.name}>
         <Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />

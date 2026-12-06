@@ -45,6 +45,15 @@ test("the form shows the email read-only and the three editable fields filled in
   expect(screen.getByRole("combobox", { name: /preferred currency/i }).textContent).toContain("EGP");
 });
 
+// source: Excel GEN-16 - "responsive across desktop, tablet, and mobile screen sizes": a long email may break
+// anywhere, so at 375 px it wraps instead of making the page scroll sideways
+test("a long email can wrap so the page does not scroll sideways on a phone", () => {
+  const email = "repro.l07.1796581590467415723@yallaway.local";
+  render(<ProfileForm profile={{ ...profile, email }} currencies={currencies} />);
+
+  expect(screen.getByText(email).classList.contains("wrap-anywhere")).toBe(true);
+});
+
 // source: Excel ACC-09 - save name, phone and currency together
 test("saving sends name, phone and preferred currency", async () => {
   const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { ...profile, name: "Mona A." }));
