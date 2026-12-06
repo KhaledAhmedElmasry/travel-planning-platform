@@ -23,8 +23,8 @@ afterEach(() => {
 });
 
 // source: Mock Data Airports.csv (official ids + time zones)
-const CAI = { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", countryCode: "EG", timeZone: "Africa/Cairo" };
-const DXB = { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", countryCode: "AE", timeZone: "Asia/Dubai" };
+const CAI = { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", cityName: "Cairo", countryCode: "EG", timeZone: "Africa/Cairo" };
+const DXB = { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", cityName: "Dubai", countryCode: "AE", timeZone: "Asia/Dubai" };
 
 const flight = (id: string, number: string, from = CAI, to = DXB): FlightSearchItem => ({
   id,
