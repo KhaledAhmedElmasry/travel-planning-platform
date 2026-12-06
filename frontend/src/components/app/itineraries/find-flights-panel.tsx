@@ -120,7 +120,7 @@ export function FindFlightsPanel({ itineraryId, airports, city, departure, lastD
             onChange={(value) => setTripType(value === "round_trip" ? "round_trip" : "one_way")} options={tripTypes} />
           <EditorSelect name="origin" label={labels.origin} required value={origin} onChange={setOrigin} error={fields.origin}
             options={airports.filter((airport) => airport.cityId !== city.id)
-              .map((airport) => ({ value: airport.iataCode, label: `${airport.iataCode} · ${airport.name}` }))} />
+              .map((airport) => ({ value: airport.iataCode, label: `${airport.iataCode} · ${airport.name} — ${airport.cityName}, ${airport.countryCode}` }))} />
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label={labels.departureDate} name="departureDate" required error={fields.departureDate}>
               <DatePicker value={departureDate} min={today} onChange={setDepartureDate} />
