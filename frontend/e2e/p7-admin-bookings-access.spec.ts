@@ -103,7 +103,7 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       // pages hold 10 rows and other tests book in parallel: the read counts only when the summary did not change meanwhile
       const last = await analytics("dateBy=created", Math.max(1, first.totalPages));
       const stable = JSON.stringify(last.summary) === JSON.stringify(first.summary);
-      seen = `stable=${stable}; rows revenue ${revenue} vs summary ${first.summary.totalRevenue}; rows bookings ${bookings} vs summary ${first.summary.totalBookings}; rows ${ids.length}, distinct ${new Set(ids).size}, total ${first.total}`;
+      seen = `stable=${stable}; rows revenue ${revenue} vs summary ${first.summary.totalRevenue}; rows bookings ${bookings} vs summary ${first.summary.totalBookings}; rows ${ids.length}, distinct ${new Set(ids).size}, total ${(first as { total?: number }).total}`;
       if (!stable) return false;
       return revenue === first.summary.totalRevenue && bookings >= first.summary.totalBookings;
     }, { timeout: 60_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true)
