@@ -20,6 +20,9 @@ import { formatDuration } from "@/lib/format";
 import type { Airport, CabinClass } from "./flight-search-form";
 import { CABIN_LABEL } from "./flight-search-form";
 
+/** An airport inside a search result (openapi FlightAirport): the airport list item without cityName. */
+type FlightAirport = Omit<Airport, "cityName">;
+
 /** One cabin of a search result (openapi FlightSearchItem.cabins). */
 export type FlightSearchCabin = {
   cabinId: string;
@@ -37,8 +40,8 @@ export type FlightSearchItem = {
   id: string;
   flightNumber: string;
   airline: { id: string; name: string; code: string; logoUrl: string | null };
-  departureAirport: Airport;
-  arrivalAirport: Airport;
+  departureAirport: FlightAirport;
+  arrivalAirport: FlightAirport;
   departureLocal: string;
   arrivalLocal: string;
   departureAt: string;

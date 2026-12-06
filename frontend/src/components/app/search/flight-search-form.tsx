@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { todayString } from "@/lib/dates";
 import { So3adTip } from "@/components/app/so3ad";
 
-export type Airport = { iataCode: string; name: string; cityId: string; countryCode: string; timeZone: string };
+export type Airport = { iataCode: string; name: string; cityId: string; cityName: string; countryCode: string; timeZone: string };
 export type TripType = "one_way" | "round_trip";
 export type CabinClass = "economy" | "premium_economy" | "business" | "first";
 
@@ -131,7 +131,7 @@ export function FlightSearchForm({ airports, onSearch, initial = {}, submitLabel
           <SelectContent>
             {airports.map((a) => (
               <SelectItem key={a.iataCode} value={a.iataCode}>
-                {a.iataCode} · {a.name}
+                {a.iataCode} · {a.name} — {a.cityName}, {a.countryCode}
               </SelectItem>
             ))}
           </SelectContent>
@@ -147,7 +147,7 @@ export function FlightSearchForm({ airports, onSearch, initial = {}, submitLabel
               .filter((a) => a.iataCode !== origin)
               .map((a) => (
                 <SelectItem key={a.iataCode} value={a.iataCode}>
-                  {a.iataCode} · {a.name}
+                  {a.iataCode} · {a.name} — {a.cityName}, {a.countryCode}
                 </SelectItem>
               ))}
           </SelectContent>

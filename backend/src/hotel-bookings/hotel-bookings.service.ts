@@ -609,10 +609,10 @@ export class HotelBookingsService implements BookingPaymentHandler {
 // HTL-18: check-out after check-in, and check-in not in the past (today is allowed).
 function checkStayDates(checkIn: Date, checkOut: Date): void {
   if (checkOut <= checkIn) {
-    throw new BadRequestException('checkOut must be after checkIn.');
+    throw new BadRequestException('Check-out must be after check-in.');
   }
   if (checkIn < todayUtc()) {
-    throw new BadRequestException('checkIn cannot be in the past.');
+    throw new BadRequestException('Check-in cannot be in the past.');
   }
 }
 
