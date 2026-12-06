@@ -2210,7 +2210,9 @@ describe('Hotels, reservations and reviews', () => {
     it('everReserved is true once the room has been reserved (HTL-06)', async () => {
       const other = await hotelWithModerator(t);
       const room = await addRoom(other, { roomNumber: '201' });
-      const held = await book(user, other.hotelId, 30, 32, [
+      // its own user: the suite runs longer than the 15-minute access token of the user logged in at the start
+      const guest = await t.user('Hotel Guest everReserved');
+      const held = await book(guest, other.hotelId, 30, 32, [
         { roomId: room.id, adults: 1 },
       ]);
       expect(held.status).toBe(201);

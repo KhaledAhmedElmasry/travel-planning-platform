@@ -37,6 +37,14 @@ export function ActivityCard({ dayPath, activity, currencies }: {
   const [removingId, setRemovingId] = useState<string>();
   const path = activity ? `/api/activities/${activity.id}` : `${dayPath}/activities`;
 
+  function reset() {
+    setName(activity?.name ?? "");
+    setDescription(activity?.description ?? "");
+    setTime(activity?.time ?? "");
+    setCost(activity?.cost?.toString() ?? "");
+    setCurrency(activity?.currency ?? "");
+  }
+
   async function upload(files: File[]) {
     try {
       for (const image of files) {
@@ -54,7 +62,7 @@ export function ActivityCard({ dayPath, activity, currencies }: {
   }
 
   const form = (
-    <EditorForm label={activity ? "Edit activity" : "Add activity"} path={path} method={activity ? "PATCH" : "POST"}
+    <EditorForm label={activity ? "Edit activity" : "Add activity"} path={path} method={activity ? "PATCH" : "POST"} onOpen={reset}
       payload={() => ({
         name: name.trim(), description: description.trim(),
         ...(time ? { time } : {}),
