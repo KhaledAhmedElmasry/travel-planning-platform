@@ -123,3 +123,48 @@ test("So3ad's tip asks to read the refund tiers first", () => {
   expect(screen.getByText("“Read the refund tiers first, habibi.”")).toBeDefined();
   expect(container.querySelector('svg[data-pose="avatar"]')).not.toBeNull();
 });
+
+// source: Excel FLT-09 - "uses the tier with the highest threshold not exceeding the days remaining;
+// if no tier applies, the refund is 0%" (tiers 30 and 7: below 7 days no tier applies)
+test("a flight booking says there is no refund below the lowest tier", () => {
+  render(<PolicyAcceptance data={flightPolicies} onAccepted={vi.fn()} />);
+
+  expect(screen.getByText(/^Less than/).textContent).toBe("Less than 7 days before departure: no refund");
+});
+
+// source: Excel HTL-10 - hotel tiers use "the same selection rule as FLT-09" (0% when no tier applies)
+test("a hotel reservation says there is no refund below the lowest tier before check-in", () => {
+  render(<PolicyAcceptance data={hotelPolicies} onAccepted={vi.fn()} />);
+
+  expect(screen.getByText(/^Less than/).textContent).toBe("Less than 3 days before check-in: no refund");
+});
+
+// source: Excel FLT-09 - threshold "integer >=0"; a 0-day tier applies to every cancellation before
+// departure, so there is no range left without a refund
+test("a 0-day tier leaves no 'no refund' line", () => {
+  const data: BookingPolicies = {
+    ...flightPolicies,
+    policies: { ...flightPolicies.policies, cancellationTiers: [{ daysBefore: 0, refundPercentage: 10 }] },
+  };
+  render(<PolicyAcceptance data={data} onAccepted={vi.fn()} />);
+
+  expect(screen.queryByText(/^Less than/)).toBeNull();
+});
+
+// source: Excel FLT-09 - the lowest threshold (here 2, listed between 14 and 7) bounds the 0% range
+test("the 'no refund' line uses the lowest threshold whatever the tier order", () => {
+  const data: BookingPolicies = {
+    ...flightPolicies,
+    policies: {
+      ...flightPolicies.policies,
+      cancellationTiers: [
+        { daysBefore: 14, refundPercentage: 100 },
+        { daysBefore: 2, refundPercentage: 25 },
+        { daysBefore: 7, refundPercentage: 50 },
+      ],
+    },
+  };
+  render(<PolicyAcceptance data={data} onAccepted={vi.fn()} />);
+
+  expect(screen.getByText(/^Less than/).textContent).toBe("Less than 2 days before departure: no refund");
+});
