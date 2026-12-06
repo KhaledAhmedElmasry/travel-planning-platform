@@ -97,8 +97,11 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
         bookings += more.items.reduce((n, i) => n + i.totalBookings, 0);
         revenue += more.items.reduce((n, i) => n + i.totalRevenue, 0);
       }
+      // pages hold 10 rows and other tests book in parallel: the read counts only when the summary did not change meanwhile
+      const last = await analytics("dateBy=created", Math.max(1, first.totalPages));
+      if (JSON.stringify(last.summary) !== JSON.stringify(first.summary)) return false;
       return revenue === first.summary.totalRevenue && bookings >= first.summary.totalBookings;
-    }, { message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true);
+    }, { timeout: 60_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true);
     // the page shows the API total
     await expect.poll(async () => {
       const n = (await analytics("dateBy=created")).summary.totalBookings.toLocaleString("en-US");

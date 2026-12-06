@@ -65,8 +65,9 @@ test("AD-02 every sidebar item, overview card, See all link and quick action ope
   ];
   for (const [label, path, heading] of pages) {
     await sidebar.getByRole("link", { name: label, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${path}$`));
-    await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+    // some admin pages (Analytics) take longer than the 5 s default to render on the production build
+    await expect(page).toHaveURL(new RegExp(`${path}$`), { timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible({ timeout: 30_000 });
   }
   const fromOverview: [() => Locator, string, string][] = [
     [() => page.getByRole("main").getByRole("link", { name: /^Open reports/ }), "/admin/reports", "Reports"],

@@ -170,7 +170,8 @@ test("AD-25 an admin hides, unhides and deletes a comment directly from the post
     const publicIds = async () => {
       const guest = await playwright.request.newContext({ baseURL: base });
       try {
-        return ((await (await guest.get(`/api/posts/${postId}/comments`)).json()) as Paged<{ id: string }>).items.map((c) => c.id);
+        // there is no GET /api/posts/:id/comments: the public post detail carries the visible comments
+        return ((await (await guest.get(`/api/posts/${postId}`)).json()) as { comments: { id: string }[] }).comments.map((c) => c.id);
       } finally {
         await guest.dispose();
       }
