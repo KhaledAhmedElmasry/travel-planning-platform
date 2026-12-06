@@ -1241,6 +1241,30 @@ describe('Hotels, reservations and reviews', () => {
       guest = await t.user('Stay Guest');
     });
 
+    it('HTL-22: "from" lists only stays with a night on or after it (a stay checking out exactly on "from" is not listed)', async () => {
+      // source: HTL-22 (row 53) reservations list + Khaled decision 6 Dec 2026 (F-B-13): "use
+      // checkOut > from, so only stays with a night on or after `from` are listed".
+      // A separate guest keeps this booking out of the other tests' "my reservations" lists.
+      const windowGuest = await t.user('Window Guest');
+      const stay = (
+        await book(windowGuest, hotel.hotelId, 50, 52, [
+          { roomId: rooms[2].id, adults: 1 },
+        ])
+      ).body;
+      const ids = async (from: number) =>
+        (
+          (
+            await hotel.moderator.client.get(
+              `/api/hotels/${hotel.hotelId}/reservations?from=${day(from)}`,
+            )
+          ).body.items as any[]
+        ).map((r) => r.id);
+      // Nights are 50 and 51; it checks out on 52.
+      expect(await ids(52)).not.toContain(stay.id);
+      expect(await ids(51)).toContain(stay.id);
+      expect(await ids(50)).toContain(stay.id);
+    });
+
     it('PAY-02 + HTL-17: policies shown, then payment confirms all rooms with a unique reference and a notification', async () => {
       const booking = (
         await book(guest, hotel.hotelId, 20, 22, [

@@ -4274,7 +4274,7 @@ paths:
             $ref: '#/components/schemas/BookingStatus'
         - name: from
           in: query
-          description: Only stays that include or start after this date.
+          description: Only stays with a night on or after this date (a stay that checks out on this date is not listed).
           schema:
             type: string
             format: date
