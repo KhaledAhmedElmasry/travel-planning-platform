@@ -9,6 +9,11 @@ The website is called **Yallaway**.
 and use [Swagger](#using-swagger) for the API. Why each page renders the way it does:
 [docs/RENDERING.md](docs/RENDERING.md).
 
+**Roles:** Guest, Registered User, Admin, Airline Moderator, Hotel Moderator.
+**Features:** accounts and sessions (httpOnly cookies), airlines and flights, hotels and rooms, search,
+seat/room holds and bookings with Stripe test payments, refunds, e-tickets, itineraries with budgets and
+currency conversion, blog with comments, likes and reviews, admin and moderator dashboards.
+
 | Part | Technology | Folder |
 |---|---|---|
 | Model + Controller | NestJS, MongoDB Atlas (Mongoose) | [backend/](backend/) |
@@ -38,7 +43,9 @@ and use [Swagger](#using-swagger) for the API. Why each page renders the way it 
 
 ## Quick Start
 
-Prerequisites: Node.js 20+, npm, and the [Stripe CLI](https://docs.stripe.com/stripe-cli) for payments.
+Prerequisites: Node.js 20 or newer (no version is pinned in the repo; Next.js 16 needs 20.9+), npm, a
+MongoDB Atlas connection string, Stripe **test-mode** keys, and the [Stripe CLI](https://docs.stripe.com/stripe-cli)
+(payments, `seed:demo` and the system tests use it).
 Use Chrome or Edge locally: Safari refuses `Secure` cookies on `http://localhost`.
 
 **1. Backend** (terminal 1):
@@ -49,7 +56,7 @@ npm install
 cp ../.env.example .env      # then fill in the values (see below)
 npm run seed                 # official reference data + the admin account
 npm run seed:demo            # demo accounts, flights and hotels (optional, needs DEMO_PASSWORD)
-npm run start:dev
+npm run start:dev            # API on http://localhost:3000
 ```
 
 **2. Stripe webhook** (terminal 2): see [Stripe Webhooks](#stripe-webhooks-local).
@@ -94,9 +101,9 @@ All names are listed in [.env.example](.env.example). Never commit `backend/.env
 |---|---|---|
 | `MONGODB_URI` | yes | Shared MongoDB Atlas connection string (from the team leader) |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | yes | Long random strings for the session cookies (ACC-04, ACC-19) |
-| `STRIPE_SECRET_KEY` | yes | Stripe **test mode** secret key (`sk_test_...`) |
+| `STRIPE_SECRET_KEY` | yes | Stripe **test mode** secret key (`sk_test_...` or `rk_test_...`); the server refuses live keys (PAY-01) |
 | `STRIPE_WEBHOOK_SECRET` | for payments | The `whsec_...` value printed by `stripe listen` (each developer has their own) |
-| `PLATFORM_CURRENCY` | yes | The single currency of all prices, payments and refunds (`USD`, PAY-04) |
+| `PLATFORM_CURRENCY` | yes | The single currency of all prices, payments and refunds: a 3-letter uppercase code that is in the countries file, e.g. `USD` (PAY-04); `npm run seed` stops otherwise |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for the seed | The seeded admin account (ACC-18) |
 | `FXRATES_API_KEY` | no | FXRatesAPI key; the free endpoint also works without one (ITN-18) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | no (bonus) | Email (GEN-01-B, ACC-02, ACC-07). Use a test inbox such as [Ethereal](https://ethereal.email). When empty, no email is sent and, outside production, the verification and reset links are written to the server log |
@@ -105,7 +112,7 @@ All names are listed in [.env.example](.env.example). Never commit `backend/.env
 | `DEMO_PASSWORD` | for `seed:demo` | Password of every demo account |
 | `REQUIRE_EMAIL_VERIFICATION` | no (bonus) | `true`: a new account cannot book until it opens the emailed verification link (ACC-02). Empty or `false`: new accounts can book at once |
 
-The server stops at start-up with a clear message if a required variable is missing.
+The server stops at start-up with a clear message if `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `STRIPE_SECRET_KEY` or `PLATFORM_CURRENCY` is missing or invalid ([env.validation.ts](backend/src/config/env.validation.ts)).
 
 ### Stripe Webhooks (Local)
 
@@ -147,10 +154,10 @@ Hotels follow the same steps: the moderator adds rooms (`POST /api/hotels/{id}/r
 | `npm run start:dev` | Runs the API with hot reload |
 | `npm run seed` | Loads the official reference data and the admin account (safe to run again) |
 | `npm run seed:demo` | Creates the demo accounts, flights and hotels through the API (safe to run again) |
-| `npm run build` | Compiles to `dist/` |
+| `npm run build`, `npm run start:prod` | Compiles to `dist/`, then runs it |
 | `npm run lint` | Lints and fixes `src/` |
 | `npm test` | Runs the unit tests |
-| `npm run test:system` | Runs the system tests against the real app, Atlas and Stripe test mode; it creates and drops its own throwaway database |
+| `npm run test:system` | Runs the system tests against the real app, Atlas and Stripe test mode; it creates and drops its own throwaway database. Needs the Stripe CLI and a test `STRIPE_SECRET_KEY` |
 
 ## Frontend
 
@@ -176,7 +183,8 @@ It is read both when building and when running.
 | `npm run build`, `npm start` | Production build, then serve it on port 3001 |
 | `npm run lint`, `npm run typecheck` | ESLint and TypeScript checks |
 | `npm test` | Component tests (Vitest + React Testing Library) |
-| `npm run test:e2e` | Whole pages in a real browser (Playwright), desktop and phone, against the running backend with the demo data. Includes `e2e/responsive.spec.ts`: every page at 375, 768, 1024 and 1440 px must not scroll sideways (GEN-16) |
+| `npm run test:e2e` | Needs the backend running with `seed` and `seed:demo` done. Whole pages in a real browser (Playwright), desktop and phone, against the running backend with the demo data. Includes `e2e/responsive.spec.ts`: every page at 375, 768, 1024 and 1440 px must not scroll sideways (GEN-16) |
+| `npm run test:e2e:email` | Opt-in tests of the emailed links (ACC-02, ACC-07); use only a backend with a throwaway database, see [frontend/README.md](frontend/README.md) |
 
 ### Rendering and SEO
 
@@ -190,12 +198,21 @@ data; private pages are `noindex`; `/robots.txt` and `/sitemap.xml` are generate
 
 `npm run seed` loads the official datasets (PDF section 5.1) from [backend/src/database/seed-data/](backend/src/database/seed-data/): countries, cities, airports (with their IANA time zones) and attractions, keeping the official ids (`EG`, `cairo`, `CAI`, `att-1`). The supported currencies are the currency codes in the countries file. The same records are used at evaluation, so do not change them.
 
+## Project Structure
+
+| Folder | Contents |
+|---|---|
+| `backend/src/<module>/` | NestJS feature modules; `common/`, `config/`, `database/` (seed scripts and CSV data); system tests in `backend/test/system/` |
+| `frontend/src/app/` | Next.js pages (App Router); `components/`, `lib/`; Playwright tests in `frontend/e2e/` |
+| `docs/` | API contract, conventions, rendering table, requirements, project description |
+| `design-system/yallaway/` | Design rules |
+
 ## Documentation
 
 | Document | Contents |
 |---|---|
 | [docs/requirements/](docs/requirements/) | Official requirements workbook, mock data and the GitHub issue list |
-| [docs/milestone1/](docs/milestone1/) | Project description and task sheets per work area (with the dependencies between areas) |
+| [docs/milestone1/](docs/milestone1/) | Updated project description and task sheets per work area (with the dependencies between areas) |
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Git workflow, code structure and API conventions |
 | [docs/api/openapi.yaml](docs/api/openapi.yaml) | Swagger documentation of every endpoint (shown at `/api/docs`) |
 | [docs/RENDERING.md](docs/RENDERING.md) | Rendering strategy of every page and why (project description section 9) |
