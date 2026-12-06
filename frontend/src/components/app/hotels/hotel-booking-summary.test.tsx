@@ -261,17 +261,19 @@ test("Continue with an empty room shows the message inside that room only", () =
   expect(within(room101).queryAllByRole("alert")).toEqual([]);
 });
 
-// source: Excel GEN-02; Excel HTL-16 "No room's guests may exceed its maximum occupancy" (room 101 holds 2);
-// message text: not in source (Q0)
-test("Continue with a room over its maximum occupancy shows the message inside that room", () => {
+// source: Excel HTL-16 "No room's guests may exceed its maximum occupancy" (room 101 holds 2).
+// Bug A-D12: the Adults stepper used to go past the occupancy and the room was only refused on Continue;
+// now the stepper stops at the occupancy, so the room can never be over it (guestsError still refuses it, above).
+test("a room cannot be filled over its maximum occupancy: More adults stops once a child fills it", () => {
   view();
   const room101 = screen.getByRole("group", { name: "Room 101" });
   fireEvent.click(within(room101).getByRole("button", { name: "More children" }));
   fireEvent.change(within(room101).getByRole("spinbutton", { name: /Child 1 age/ }), { target: { value: "4" } });
   fireEvent.click(within(room101).getByRole("button", { name: "More adults" }));
 
+  expect((within(room101).getByRole("button", { name: "More adults" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(within(room101).getByRole("group", { name: "Adults" }).textContent).toContain("1");
   toSummary();
-
-  expect(within(room101).queryAllByRole("alert").map((a) => a.textContent)).toEqual(["This room holds at most 2 guests."]);
-  expect(currentStep()).toContain("Guests");
+  expect(within(room101).queryAllByRole("alert")).toEqual([]);
+  expect(currentStep()).toContain("Summary");
 });
