@@ -2,7 +2,10 @@
 // source: Requirements UPDATED.xlsx Mandatory ACC-06 "The system shall allow a logged-in user to log out, which
 // clears the authentication cookies and revokes the refresh token on the server" (done by POST /api/auth/logout,
 // Project description section 8.1). Where the user lands after logging out (/), the toast text and the
-// "Logging out…" label: not in source (Q0). Only fetch, the toast and the Next.js router are faked.
+// "Logging out…" label: not in source (Q0). Only fetch, the toast, the Next.js router and the browser's
+// location.assign are faked. Logout loads the guest home as a full page (team leader, 6 Dec 2026): the home
+// page is cached (ISR), so a client-side push to "/" from "/" kept the header showing the account and the
+// "Logging out…" label forever.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -14,8 +17,12 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => rou
 import { UserMenu } from "./user-menu";
 import type { SessionUser } from "@/lib/session";
 
+const assign = vi.fn();
+vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
+
 afterEach(() => {
   cleanup();
+  assign.mockReset();
   vi.unstubAllGlobals();
   toast.success.mockReset();
   toast.error.mockReset();
@@ -40,9 +47,8 @@ test("Log out sends POST /api/auth/logout with the cookies, then goes to the gue
 
   await clickLogOut();
 
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/"));
-  expect(router.push).toHaveBeenCalledTimes(1);
-  expect(router.refresh).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  expect(assign).toHaveBeenCalledTimes(1);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/logout");
   const init = fetchMock.mock.calls[0][1] as RequestInit;
@@ -57,7 +63,7 @@ test("a 401 on logout means the session had already ended: the user still leaves
 
   await clickLogOut();
 
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/"));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
   expect(toast.error).not.toHaveBeenCalled();
 });
 
@@ -67,6 +73,5 @@ test("when logout fails (500) the user stays on the page and sees the error toas
   await clickLogOut();
 
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't log you out. Try again."));
-  expect(router.push).not.toHaveBeenCalled();
-  expect(router.refresh).not.toHaveBeenCalled();
+  expect(assign).not.toHaveBeenCalled();
 });

@@ -14,8 +14,13 @@ vi.mock("@/components/layout/dashboard-shell", () => ({ DashboardShell: ({ child
 
 import Page from "./page";
 
+// Logout loads the guest home as a full page (team leader, 6 Dec 2026), so location.assign is faked too.
+const assign = vi.fn();
+vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
+
 afterEach(() => {
   cleanup();
+  assign.mockReset();
   vi.unstubAllGlobals();
   requireUser.mockReset();
   getUnreadCount.mockReset();
@@ -44,9 +49,9 @@ test("a user who must set a new password can log out from that screen", async ()
   expect(button?.textContent).toBe("Log out");
   fireEvent.click(button!);
 
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/"));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/logout");
   expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("POST");
-  expect(router.refresh).toHaveBeenCalledTimes(1);
+  expect(assign).toHaveBeenCalledTimes(1);
 });
