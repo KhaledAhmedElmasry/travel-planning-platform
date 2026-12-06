@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsInt,
   Matches,
@@ -36,8 +37,9 @@ export class HotelPoliciesDto {
   })
   checkOutTime: string;
 
-  // Replaces all the tiers. An empty list means no refund for any cancellation.
+  // Replaces all the tiers, at most 20 like the airline tiers (Khaled 2026-12-06). An empty list means no refund for any cancellation.
   @IsArray()
+  @ArrayMaxSize(20, { message: 'tiers must have at most 20 tiers' })
   @ValidateNested({ each: true })
   @Type(() => CancellationTierDto)
   cancellationTiers: CancellationTierDto[];
