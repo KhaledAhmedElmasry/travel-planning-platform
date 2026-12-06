@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -18,7 +19,10 @@ import { RoomInventoryService } from '../hotel-bookings/room-inventory.service';
 import { platformCurrency } from '../payments/platform-currency';
 import { HotelBooking } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { dateOnly, formatDate, todayUtc } from '../hotel-bookings/stay-dates';
-import { assertManagesHotel } from '../common/guards/ownership';
+import {
+  assertManagesHotel,
+  HOTEL_DEACTIVATED,
+} from '../common/guards/ownership';
 import type { AuthUser } from '../common/interfaces';
 import {
   RoomAvailabilityAction,
@@ -278,15 +282,15 @@ export class RoomsService {
 
   // --- helpers ---
 
-  // 404 if the hotel does not exist, 403 if the user is not the moderator of THIS hotel (ACC-11).
+  // 404 if the hotel does not exist, 403 if the user is not the moderator of THIS hotel (ACC-11),
+  // 403 if an admin deactivated the hotel (ACC-15, GEN-13, as airlines).
   private async assertModeratorOfHotel(hotelId: string, actor: AuthUser) {
-    if (
-      !isValidObjectId(hotelId) ||
-      !(await this.hotelModel.exists({ _id: hotelId }))
-    ) {
-      throw new NotFoundException('Hotel not found.');
-    }
+    const hotel = isValidObjectId(hotelId)
+      ? await this.hotelModel.findById(hotelId, { active: 1 }).lean()
+      : null;
+    if (!hotel) throw new NotFoundException('Hotel not found.');
     assertManagesHotel(actor, hotelId);
+    if (!hotel.active) throw new ForbiddenException(HOTEL_DEACTIVATED);
   }
 
   // The room must exist AND belong to this hotel. Reading it inside the transaction comes
