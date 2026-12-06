@@ -500,6 +500,27 @@ describe('Hotels, reservations and reviews', () => {
       );
     });
 
+    // source: HTL-10 + FLT-09 "applied with the same selection rule" (Mandatory rows 44, 24); the
+    // 20-tier cap = Khaled decision 6 Dec 2026 ("Cap hotel cancellation tiers at 20, like airlines").
+    it('HTL-10: 21 tiers are refused with 400 "tiers must have at most 20 tiers"; 20 tiers are accepted', async () => {
+      const hotel = await hotelWithModerator(t);
+      const put = (count: number) =>
+        hotel.moderator.client.put(`/api/hotels/${hotel.hotelId}/policies`, {
+          checkInTime: '15:00',
+          checkOutTime: '11:00',
+          cancellationTiers: Array.from({ length: count }, (_, i) => ({
+            daysBefore: i,
+            refundPercentage: 50,
+          })),
+        });
+      const tooMany = await put(21);
+      expect(tooMany.status).toBe(400);
+      expect(JSON.stringify(tooMany.body)).toContain(
+        'tiers must have at most 20 tiers',
+      );
+      expect((await put(20)).status).toBe(200);
+    });
+
     // source: ACC-11/ACC-13 (another hotel -> 403); one message for the same rule = not in
     // source (Q0, F-hotels-6).
     it("another hotel's moderator gets the same 403 message on the hotel and on its rooms (Q0)", async () => {
