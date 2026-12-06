@@ -88,20 +88,26 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
     }, { message: "analytics total = total of GET /api/admin/bookings (bookings are created in parallel: polled)" }).toBe(true);
     // Q-G14-1: a booking counts once for each airline on it (the summary counts it once), so the rows can add up to MORE bookings
     // than the summary; its amount is split between the airlines (shares add up), so the revenue of the rows = the summary revenue
+    let seen = "";
     await expect.poll(async () => {
       const first = await analytics("dateBy=created");
+      const ids: string[] = first.items.map((i) => (i as { providerId?: string }).providerId ?? "");
       let bookings = first.items.reduce((n, i) => n + i.totalBookings, 0);
       let revenue = first.items.reduce((n, i) => n + i.totalRevenue, 0);
       for (let p = 2; p <= first.totalPages; p++) {
         const more = await analytics("dateBy=created", p);
+        ids.push(...more.items.map((i) => (i as { providerId?: string }).providerId ?? ""));
         bookings += more.items.reduce((n, i) => n + i.totalBookings, 0);
         revenue += more.items.reduce((n, i) => n + i.totalRevenue, 0);
       }
       // pages hold 10 rows and other tests book in parallel: the read counts only when the summary did not change meanwhile
       const last = await analytics("dateBy=created", Math.max(1, first.totalPages));
-      if (JSON.stringify(last.summary) !== JSON.stringify(first.summary)) return false;
+      const stable = JSON.stringify(last.summary) === JSON.stringify(first.summary);
+      seen = `stable=${stable}; rows revenue ${revenue} vs summary ${first.summary.totalRevenue}; rows bookings ${bookings} vs summary ${first.summary.totalBookings}; rows ${ids.length}, distinct ${new Set(ids).size}, total ${first.total}`;
+      if (!stable) return false;
       return revenue === first.summary.totalRevenue && bookings >= first.summary.totalBookings;
-    }, { timeout: 60_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true);
+    }, { timeout: 60_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true)
+      .catch((error: Error) => { throw new Error(`${error.message}\nlast read: ${seen}`); });
     // the page shows the API total
     await expect.poll(async () => {
       const n = (await analytics("dateBy=created")).summary.totalBookings.toLocaleString("en-US");

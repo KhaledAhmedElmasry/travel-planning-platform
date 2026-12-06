@@ -50,6 +50,7 @@ async function sidewaysOverflow(page: Page): Promise<number> {
 
 // AD-02. source: GEN-14 (consistent navigation: every link leads to its page, none is a 404); sidebar labels = lib/nav.ts.
 test("AD-02 every sidebar item, overview card, See all link and quick action opens its admin page", async ({ page }) => {
+  test.setTimeout(180_000); // 8 sidebar pages + 9 overview links on the production build, some slow (Analytics)
   await loginAsAdmin(page);
   await page.goto("/admin");
   const sidebar = page.getByRole("navigation", { name: "Dashboard" });
