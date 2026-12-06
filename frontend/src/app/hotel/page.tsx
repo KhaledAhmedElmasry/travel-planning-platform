@@ -10,7 +10,7 @@ import { HotelDeactivated } from "@/components/app/hotel-dashboard/hotel-deactiv
 import { PageHeader } from "@/components/app/page-header";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { allPages } from "@/lib/all-pages";
-import { todayString } from "@/lib/dates";
+import { previousDay, todayString } from "@/lib/dates";
 import { backendJson } from "@/lib/server/backend";
 import { hotelIsActive } from "@/lib/server/hotel-status";
 import { getUnreadCount, requireUser } from "@/lib/server/session";
@@ -26,9 +26,10 @@ export default async function Page() {
   const hotel = `/api/hotels/${encodeURIComponent(user.hotelId)}`;
   // shortcut: "today" is the server's calendar day; fine while the server and the hotel share a time zone.
   const date = todayString();
+  // `from` lists stays with a night on or after it, so a stay checking out today needs from = yesterday.
   const [today, rooms, activeRooms, upcoming, confirmed, unread, active] = await Promise.all([
     allPages((page) =>
-      backendJson<Page<Reservation>>(`${hotel}/reservations?status=confirmed&from=${date}&to=${date}&page=${page}`),
+      backendJson<Page<Reservation>>(`${hotel}/reservations?status=confirmed&from=${previousDay(date)}&to=${date}&page=${page}`),
     ),
     backendJson<Page<{ id: string }>>(`${hotel}/rooms`),
     allPages((page) => backendJson<Page<{ id: string }>>(`${hotel}/rooms?active=true&page=${page}`)),

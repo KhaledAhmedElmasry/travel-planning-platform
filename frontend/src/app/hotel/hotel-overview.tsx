@@ -2,7 +2,7 @@
 // check-outs, stat cards, quick actions, reservations (5, team leader 24 Nov).
 // Props (all from the page):
 //   date          today, "YYYY-MM-DD"
-//   today         Confirmed stays that include `date` (GET /api/hotels/{id}/reservations?status=confirmed&from=date&to=date)
+//   today         Confirmed stays that include `date` (GET /api/hotels/{id}/reservations?status=confirmed&from=the day before date &to=date: from needs a night on or after it)
 //   roomsTotal    every room of the hotel (GET /api/hotels/{id}/rooms total)
 //   activeRoomIds the active rooms (GET /api/hotels/{id}/rooms?active=true)
 //   upcoming      reservations for the list: stays from today on, soonest check-in first, all statuses (team leader 24 Nov)
