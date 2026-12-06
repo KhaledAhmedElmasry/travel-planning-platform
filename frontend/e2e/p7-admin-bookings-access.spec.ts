@@ -110,12 +110,13 @@ test("AD-28 the analytics totals match the bookings list and the sum of the prov
       return revenue === first.summary.totalRevenue && bookings >= first.summary.totalBookings;
     }, { timeout: 420_000, message: "sum of the provider revenue = summary revenue, provider bookings >= summary bookings" }).toBe(true)
       .catch((error: Error) => { throw new Error(`${error.message}\nlast read: ${seen}`); });
-    // the page shows the API total
+    // the page shows the API total (reloaded on each try: other tests keep booking while this one runs)
     await expect.poll(async () => {
+      await page.goto("/admin/analytics");
       const n = (await analytics("dateBy=created")).summary.totalBookings.toLocaleString("en-US");
       const text = (await page.getByLabel("Booking and revenue summary").innerText()).replace(/\s+/g, " ");
       return text.includes(`Total bookings ${n}`);
-    }).toBe(true);
+    }, { timeout: 120_000 }).toBe(true);
     // a far-future period has no bookings
     await page.goto("/admin/analytics?from=2099-01-01&to=2099-01-31&dateBy=created");
     await expect(page.getByLabel("Booking and revenue summary")).toContainText(/Total bookings\s*0/);
