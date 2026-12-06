@@ -26,9 +26,9 @@ const json = (status: number, body: unknown) =>
 
 // source: Mock Data UPDATED Airports.csv (iata_code, name, city_id, country_code, time_zone)
 const airports = [
-  { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", countryCode: "EG", timeZone: "Africa/Cairo" },
-  { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", countryCode: "AE", timeZone: "Asia/Dubai" },
-  { iataCode: "LHR", name: "Heathrow Airport", cityId: "london", countryCode: "GB", timeZone: "Europe/London" },
+  { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", cityName: "Cairo", countryCode: "EG", timeZone: "Africa/Cairo" },
+  { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", cityName: "Dubai", countryCode: "AE", timeZone: "Asia/Dubai" },
+  { iataCode: "LHR", name: "Heathrow Airport", cityId: "london", cityName: "London", countryCode: "GB", timeZone: "Europe/London" },
 ];
 // source: Mock Data UPDATED Cities.csv (dubai, Dubai)
 const dubai = { id: "dubai", name: "Dubai" };

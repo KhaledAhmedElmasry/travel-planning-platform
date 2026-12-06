@@ -25,8 +25,8 @@ afterEach(() => {
 
 // source: Mock Data Airports.csv, Countries.csv, Cities.csv (official ids)
 const airports = [
-  { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", countryCode: "EG", timeZone: "Africa/Cairo" },
-  { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", countryCode: "AE", timeZone: "Asia/Dubai" },
+  { iataCode: "CAI", name: "Cairo International Airport", cityId: "cairo", cityName: "Cairo", countryCode: "EG", timeZone: "Africa/Cairo" },
+  { iataCode: "DXB", name: "Dubai International Airport", cityId: "dubai", cityName: "Dubai", countryCode: "AE", timeZone: "Asia/Dubai" },
 ];
 const countries = [{ code: "EG", name: "Egypt", currency: "EGP" }];
 const cities = [{ cityId: "cairo", name: "Cairo", countryCode: "EG" }];
