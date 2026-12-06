@@ -49,8 +49,10 @@ export type BookingPolicies = {
 
 type Props = { data: BookingPolicies; onAccepted: (acceptedAt: string) => void };
 
+// FLT-09 / HTL-10: below the lowest threshold no tier applies, so the refund is 0%.
 function Tiers({ tiers, until }: { tiers: Tier[]; until: string }) {
   if (tiers.length === 0) return <p>No refund on cancellation.</p>;
+  const lowest = Math.min(...tiers.map((t) => t.daysBefore));
   return (
     <ul className="grid gap-1">
       {tiers.map((t) => (
@@ -58,6 +60,11 @@ function Tiers({ tiers, until }: { tiers: Tier[]; until: string }) {
           {t.daysBefore} or more days before {until}: {t.refundPercentage}% refund
         </li>
       ))}
+      {lowest > 0 && (
+        <li>
+          Less than {lowest} days before {until}: no refund
+        </li>
+      )}
     </ul>
   );
 }
