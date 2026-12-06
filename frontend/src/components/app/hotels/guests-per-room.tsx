@@ -30,7 +30,7 @@ export function GuestsPerRoom({ roomNumber, maxOccupancy, value, onChange, error
     <fieldset className="grid gap-4 rounded-lg border border-border p-4">
       <legend className="px-1 font-semibold">Room {roomNumber}</legend>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberStepper label="Adults" value={value.adults} min={0} max={maxOccupancy} onChange={(adults) => onChange({ ...value, adults })} />
+        <NumberStepper label="Adults" value={value.adults} min={0} max={Math.max(0, maxOccupancy - children)} onChange={(adults) => onChange({ ...value, adults })} />
         <NumberStepper label="Children" value={children} min={0} max={Math.max(0, maxOccupancy - value.adults)} onChange={(count) => onChange({ ...value, childrenAges: value.childrenAges.slice(0, count).concat(Array.from({ length: Math.max(0, count - value.childrenAges.length) }, () => Number.NaN)) })} />
       </div>
       {children > 0 && (
