@@ -24,13 +24,11 @@ export const metadata: Metadata = { title: "Room availability", robots: { index:
 
 type RoomPage = { items: RoomWithRanges[]; totalPages: number };
 
-/** The room from the hotel's list (there is no single-room GET); notFound() when it is not in this hotel. */
-async function loadRoom(hotelId: string, roomId: string): Promise<RoomWithRanges> {
+/** The room from the hotel's list (there is no single-room GET); undefined when it is not in this hotel. */
+async function loadRoom(hotelId: string, roomId: string): Promise<RoomWithRanges | undefined> {
   const hotel = `/api/hotels/${encodeURIComponent(hotelId)}`;
   const rooms = await allPages((page) => backendJson<RoomPage>(`${hotel}/rooms?page=${page}`));
-  const room = rooms.find((item) => item.id === roomId);
-  if (!room) notFound();
-  return room;
+  return rooms.find((item) => item.id === roomId);
 }
 
 function RoomAvailability({ hotelId, room }: { hotelId: string; room: RoomWithRanges }) {
@@ -57,15 +55,17 @@ export default async function Page({ params }: { params: Promise<{ roomId: strin
     getUnreadCount(),
     hotelIsActive(user.hotelId),
   ]);
+  // A deactivated hotel's rooms are refused (403 since #469), so the deactivated state is shown instead of a 404.
+  if (active && !room) notFound();
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
-      {active ? (
+      {active && room ? (
         // The key resets the editor when another room opens, as the Suspense key did.
         <RoomAvailability key={roomId} hotelId={user.hotelId} room={room} />
       ) : (
         <div className="grid gap-6">
-          <PageHeader title={`Room ${room.roomNumber}`} back={{ href: "/hotel/rooms", label: "Rooms" }} />
+          <PageHeader title="Room availability" back={{ href: "/hotel/rooms", label: "Rooms" }} />
           <HotelDeactivated />
         </div>
       )}

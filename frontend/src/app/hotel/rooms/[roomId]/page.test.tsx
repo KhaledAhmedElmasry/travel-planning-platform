@@ -109,3 +109,16 @@ test("a deactivated hotel shows the deactivated message instead of the room's da
   expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
   expect(screen.queryByRole("heading", { name: "Bookable dates" })).toBeNull();
 });
+
+// source: Excel ACC-15 "deactivate ... a hotel"; Khaled 4 Dec 2026 "Block all pages, but keep reservations" (#469): the
+// backend now answers 403 on GET /api/hotels/{id}/rooms for a deactivated hotel, which backendJson turns into null. The
+// page must still show the deactivated state of every /hotel/* page (Q0 consistency), not the not-found page. The room
+// number is refused too, so the header uses the page's own title "Room availability" (its metadata title; Q0).
+test("a deactivated hotel whose rooms are refused (403) still shows the deactivated message, not the not-found page", async () => {
+  hotelIsActive.mockResolvedValueOnce(false);
+  backendJson.mockResolvedValue(null);
+  await expect(renderRoom("r1")).resolves.toBeUndefined();
+  expect(screen.queryByRole("heading", { level: 2, name: "Your hotel is deactivated" })).not.toBeNull();
+  expect(screen.queryByRole("heading", { level: 1, name: "Room availability" })).not.toBeNull();
+  expect(screen.queryByRole("heading", { name: "Bookable dates" })).toBeNull();
+});
