@@ -142,6 +142,14 @@ stripe listen --events payment_intent.succeeded,payment_intent.payment_failed,pa
 
 Copy the printed `whsec_...` value into `STRIPE_WEBHOOK_SECRET` and restart the backend.
 
+**If a payment stays on "Waiting for confirmation" or the booking stays "Pending payment"** although Stripe shows the payment as succeeded, the backend never received the webhook. Check, in this order:
+
+1. `stripe listen ...` is still running (it stops when its terminal closes) and you are logged in (`stripe login`).
+2. `STRIPE_WEBHOOK_SECRET` in `backend/.env` equals the `whsec_...` that `stripe listen` prints now (`stripe listen --print-secret` shows it). Without matching secrets the backend rejects every event.
+3. The backend was restarted after changing `.env`; it reads it only at start-up.
+
+A payment confirmed after the 10-minute hold has run out is refunded in full automatically; the booking stays Expired. To replay a missed event while the hold is still open: `stripe events resend <evt_...>`.
+
 ### Using Swagger
 
 Open http://localhost:3000/api/docs. Every endpoint is documented in [docs/api/openapi.yaml](docs/api/openapi.yaml) with request examples and every error response. Authentication uses httpOnly cookies (ACC-19): after `POST /api/auth/login` the browser sends the cookies automatically, and `POST /api/auth/logout` ends the session.
