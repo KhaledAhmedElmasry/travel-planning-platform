@@ -65,6 +65,7 @@ as needed"). These are the ones the backend adds, all documented in `openapi.yam
 | Endpoint | Requirement |
 |---|---|
 | `POST /api/auth/refresh` | ACC-06, ACC-19: rotate the refresh token, keep the session alive |
+| `POST /api/auth/resend-verification` | ACC-02 (bonus), GEN-01-B: send a new email verification link (one per 60 seconds) |
 | `GET /api/countries`, `GET /api/cities`, `GET /api/attractions`, `GET /api/currencies` | GEN-12, ACC-09, ITN-01, ITN-05: the seeded reference data |
 | `GET /api/notifications`, `GET /api/notifications/unread-count`, `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all` | GEN-01 |
 | `POST /api/reports` | GEN-09: a user reports content |
