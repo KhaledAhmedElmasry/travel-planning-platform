@@ -4,7 +4,6 @@
 // never Demo Air; every Playwright project (desktop, mobile) has its own workers, so each gets its own airline and they never
 // meet. Demo Air is only read. Values the sources do not give are labelled "not in source (Q0)".
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAsDemo } from "./support/login";
 import { cancelFlights, createFlight, fixtureDay, priceText, sessionAs } from "./support/p7-flights";
 import { DEMO_AIR_MOD, PNG_1X1, bigPng, loginOwn, sharedAirline } from "./support/p7-airline";
 
@@ -23,41 +22,49 @@ const ECON = [{ cabinClass: "economy", seats: 5, price: 20000 }];
 
 // source: GEN-14 (navigation/IA: every page reachable, none a dead end); ACC-04 role home. Each link of the overview and of
 // the sidebar (the menu sheet on a phone) is clicked and must open the page it names (heading), never the not-found page.
-test("AL-02 every card, quick action and sidebar link of the airline overview opens its page", async ({ page, isMobile }) => {
-  test.setTimeout(180_000); // /airline streams every Scheduled flight of Demo Air: the load event can take over 30 s
-  await loginAsDemo(page, DEMO_AIR_MOD);
-  const sidebar = [
-    ["Overview", "/airline", "Airline overview"],
-    ["My airline", "/airline/profile", "My airline"],
-    ["Flights", "/airline/flights", "Flights"],
-    ["Baggage policy", "/airline/baggage-policy", "Baggage policy"],
-    ["Cancellation policy", "/airline/cancellation-policy", "Cancellation policy"],
-  ] as const;
-  for (const [label, href, title] of sidebar) {
-    await page.goto("/airline", { waitUntil: "domcontentloaded" });
-    if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
-    const nav = page.getByRole("navigation", { name: isMobile ? "Main" : "Dashboard" });
-    await nav.getByRole("link", { name: label, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${href}$`));
-    await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
-  }
-  const cards = [
-    [/Scheduled flights/, "/airline/flights", "Flights"],
-    ["See all", "/airline/flights", "Flights"],
-    ["Create flight", "/airline/flights/new", "Create flight"],
-    ["Baggage policy", "/airline/baggage-policy", "Baggage policy"],
-    ["Cancellation policy", "/airline/cancellation-policy", "Cancellation policy"],
-  ] as const;
-  for (const [name, href, title] of cards) {
+test("AL-02 every card, quick action and sidebar link of the airline overview opens its page", async ({ page, isMobile, browser, baseURL }) => {
+  test.setTimeout(180_000);
+  // The worker's own airline with one own flight: /airline loads every Scheduled flight of the airline (all pages, for the
+  // "Seats left" card), and Demo Air keeps gaining flights from other specs, so its overview got slower on every run.
+  const a = await sharedAirline(browser, baseURL);
+  await loginOwn(page.request, a);
+  const flight = await createFlight(page.request, { from: "RUH", to: "DXB", dayOffset: fixtureDay(), time: "11:00", durationMin: 150, cabins: ECON });
+  try {
+    const sidebar = [
+      ["Overview", "/airline", "Airline overview"],
+      ["My airline", "/airline/profile", "My airline"],
+      ["Flights", "/airline/flights", "Flights"],
+      ["Baggage policy", "/airline/baggage-policy", "Baggage policy"],
+      ["Cancellation policy", "/airline/cancellation-policy", "Cancellation policy"],
+    ] as const;
+    for (const [label, href, title] of sidebar) {
+      await page.goto("/airline", { waitUntil: "domcontentloaded" });
+      if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+      const nav = page.getByRole("navigation", { name: isMobile ? "Main" : "Dashboard" });
+      await nav.getByRole("link", { name: label, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    }
+    const cards = [
+      [/Scheduled flights/, "/airline/flights", "Flights"],
+      ["See all", "/airline/flights", "Flights"],
+      ["Create flight", "/airline/flights/new", "Create flight"],
+      ["Baggage policy", "/airline/baggage-policy", "Baggage policy"],
+      ["Cancellation policy", "/airline/cancellation-policy", "Cancellation policy"],
+    ] as const;
+    for (const [name, href, title] of cards) {
+      await page.goto("/airline");
+      await page.getByRole("main").getByRole("link", { name }).first().click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    }
     await page.goto("/airline");
-    await page.getByRole("main").getByRole("link", { name }).first().click();
-    await expect(page).toHaveURL(new RegExp(`${href}$`));
-    await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await page.getByRole("main").getByRole("region", { name: "Upcoming flights" }).getByRole("list").getByRole("link").first().click();
+    await expect(page).toHaveURL(/\/airline\/flights\/[0-9a-f]{24}$/);
+    await expect(page.getByRole("heading", { level: 1, name: /^Flight [A-Z0-9]+$/ })).toBeVisible();
+  } finally {
+    await cancelFlights(page.request, [flight]);
   }
-  await page.goto("/airline");
-  await page.getByRole("main").getByRole("region", { name: "Upcoming flights" }).getByRole("list").getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/airline\/flights\/[0-9a-f]{24}$/);
-  await expect(page.getByRole("heading", { level: 1, name: /^Flight [A-Z0-9]+$/ })).toBeVisible();
 });
 
 // source: Excel FLT-01 "an airline moderator to edit their airline's profile (name, code, logo)"; GEN-08 1 logo per airline.
