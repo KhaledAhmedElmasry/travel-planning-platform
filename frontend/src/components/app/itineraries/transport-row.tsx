@@ -30,6 +30,15 @@ export function TransportRow({ itineraryPath, dayId, entry, days, cities, curren
   const path = entry ? `/api/transport-costs/${entry.id}` : `${itineraryPath}/transport-costs`;
   const cityName = (id: string) => cities.find((city) => city.value === id)?.label ?? id;
 
+  function reset() {
+    setDay(entry?.dayId ?? dayId);
+    setMode(entry?.mode ?? "");
+    setFrom(entry?.fromCityId ?? "");
+    setTo(entry?.toCityId ?? "");
+    setAmount(entry?.amount.toString() ?? "");
+    setCurrency(entry?.currency ?? "");
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       {entry && (
@@ -38,7 +47,7 @@ export function TransportRow({ itineraryPath, dayId, entry, days, cities, curren
           <BudgetAmount amount={entry.amount} currency={entry.currency} />
         </p>
       )}
-      <EditorForm label={entry ? "Edit transport cost" : "Add transport cost"} path={path} method={entry ? "PATCH" : "POST"}
+      <EditorForm label={entry ? "Edit transport cost" : "Add transport cost"} path={path} method={entry ? "PATCH" : "POST"} onOpen={reset}
         payload={() => ({ dayId: day, mode, fromCityId, toCityId, amount: Number(amount), currency })}>
         {(errors) => (
           <>
