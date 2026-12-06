@@ -633,3 +633,58 @@ describe('AdminService.getAnalytics: a booking with segments on several airlines
     });
   });
 });
+
+describe('AdminService.listProviders: created date (ACC-15)', () => {
+  // Source: .claude/m2/MILESTONE2_FRONTEND_SPEC.md line 491, GET /api/admin/providers returns
+  // createdAt for each provider (P-50 Providers table, ACC-15). A provider stored without
+  // createdAt (inserted straight into the database) gets the creation time kept in its ObjectId
+  // (team leader, popup 6 Dec 2026), so the page never receives an empty date.
+  function build(providers: Record<string, unknown>[]) {
+    const cursor: Record<string, jest.Mock> = {};
+    for (const m of ['sort', 'skip', 'limit'])
+      cursor[m] = jest.fn(() => cursor);
+    cursor.toArray = jest.fn(() => Promise.resolve(providers));
+    const collection = {
+      find: jest.fn(() => cursor),
+      countDocuments: jest.fn(() => Promise.resolve(providers.length)),
+    };
+    const connection = { collection: jest.fn(() => collection) };
+    const userModel = { find: jest.fn(() => chain([])) };
+    return new AdminService(
+      userModel as never,
+      connection as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+    );
+  }
+
+  it('uses the time in the id when an airline has no createdAt', async () => {
+    const id = new Types.ObjectId('665f00000000000000000001');
+    const service = build([{ _id: id, name: 'Example Airways', code: 'EA' }]);
+    const result = await service.listProviders({
+      type: ProviderType.Airline,
+    });
+    expect(result.items[0].createdAt).toEqual(
+      new Date('2024-06-04T11:52:32.000Z'),
+    );
+  });
+
+  it('keeps the stored createdAt when there is one', async () => {
+    const stored = new Date('2026-11-12T10:00:00.000Z');
+    const service = build([
+      {
+        _id: new Types.ObjectId('665f00000000000000000002'),
+        name: 'Cairo Inn',
+        createdAt: stored,
+      },
+    ]);
+    const result = await service.listProviders({
+      type: ProviderType.Hotel,
+    });
+    expect(result.items[0].createdAt).toEqual(stored);
+  });
+});
