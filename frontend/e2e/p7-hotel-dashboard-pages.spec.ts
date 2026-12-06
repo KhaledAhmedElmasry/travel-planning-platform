@@ -151,8 +151,15 @@ test("HD-17 saved check-in and check-out times appear on the hotel page and on t
   await withHotel(playwright, info, "hd17", "one", async (hotel) => {
     await signInAs(page, hotel);
     await page.goto("/hotel/policies");
-    await page.getByLabel("Check-in time").fill("15:30");
-    await page.getByLabel("Check-out time").fill("11:15");
+    // A value typed before React has hydrated the form is put back to the saved one (run 2 and Q114: check-in sent as
+    // 15:00): type both again until both fields keep the new values for half a second, then save.
+    await expect(async () => {
+      await page.getByLabel("Check-in time").fill("15:30");
+      await page.getByLabel("Check-out time").fill("11:15");
+      await page.waitForTimeout(500); // the values must still be there a moment later (hydration resets them once)
+      await expect(page.getByLabel("Check-in time")).toHaveValue("15:30", { timeout: 1_000 });
+      await expect(page.getByLabel("Check-out time")).toHaveValue("11:15", { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
     await page.getByRole("button", { name: "Save policies" }).click();
     await expect(page.getByText("Policies saved")).toBeVisible();
     const saved = (await (await hotel.mod.get(`/api/hotels/${hotel.id}`)).json()) as { checkInTime: string; checkOutTime: string };
