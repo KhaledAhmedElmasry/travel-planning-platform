@@ -144,12 +144,20 @@ test("adding a budget entry sends category, amount, currency and description", a
   }]);
 });
 
-test("the budget amount field does not accept negative values", async () => {
-  // source: Excel UPDATED ITN-14 "non-negative budget entries"
-  stubFetch();
+test("a negative budget amount shows the app's own field message and is not sent", async () => {
+  // source: Excel UPDATED ITN-14 "non-negative budget entries"; GEN-02 field errors under the field (tester B-G11)
+  const fetchMock = stubFetch();
   render(<BudgetRow dayPath={dayPath} currencies={currencies} />);
   const dialog = await openForm("Add budget entry");
-  expect((within(dialog).getByLabelText(/^Amount/) as HTMLInputElement).min).toBe("0");
+  await choose(/^Category/, "Food");
+  fireEvent.change(within(dialog).getByLabelText(/^Amount/), { target: { value: "-5" } });
+  await choose(/^Currency/, "EGP");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+  const amount = within(dialog).getByLabelText(/^Amount/);
+  await waitFor(() => expect(amount.getAttribute("aria-invalid")).toBe("true"));
+  expect(within(dialog).getAllByText("Amount must be 0 or more.").length).toBeGreaterThan(0);
+  expect(writes(fetchMock)).toEqual([]);
 });
 
 // source: openapi BudgetEntry (id, category, amount, currency, description)

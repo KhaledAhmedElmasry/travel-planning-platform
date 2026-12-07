@@ -59,11 +59,13 @@ export function EditorSelect({ name, label, options, value, onChange, error, req
   );
 }
 
-/** onOpen: called each time the dialog opens, so the form can start from its initial values again (GEN-16). */
-export function EditorForm({ label, path, method, payload, onOpen, children }: {
+/** onOpen: called each time the dialog opens, so the form can start from its initial values again (GEN-16).
+ *  validate: optional own check; field messages it returns are shown under the fields and nothing is sent. */
+export function EditorForm({ label, path, method, payload, onOpen, validate, children }: {
   label: string; path: string; method: "POST" | "PATCH";
   payload: () => Record<string, unknown>;
   onOpen: () => void;
+  validate?: () => Errors;
   children: (errors: Errors) => ReactNode;
 }) {
   const router = useRouter();
@@ -75,6 +77,12 @@ export function EditorForm({ label, path, method, payload, onOpen, children }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const invalid = validate?.() ?? {};
+    if (Object.keys(invalid).length > 0) {
+      setFields(invalid);
+      setMessage(undefined);
+      return;
+    }
     const json = payload();
     setBusy(true);
     setFields({});
