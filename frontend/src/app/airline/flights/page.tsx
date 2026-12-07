@@ -137,7 +137,7 @@ function FlightLoadError({ message, href }: { message: string; href: string }) {
   );
 }
 
-async function FlightsTable({ airlineId, filters }: { airlineId: string; filters: FlightFilters }) {
+async function FlightsTable({ airlineId, filters, active: knownActive }: { airlineId: string; filters: FlightFilters; active: boolean | null }) {
   const query = new URLSearchParams({ page: String(filters.page) });
   if (filters.status) query.set("status", filters.status);
   if (filters.from) query.set("from", filters.from);
@@ -148,7 +148,7 @@ async function FlightsTable({ airlineId, filters }: { airlineId: string; filters
   let active = false;
   let data: AirlineFlightList | null = null;
   try {
-    active = await airlineIsActive(airlineId);
+    active = knownActive ?? (await airlineIsActive(airlineId));
     if (active) data = await backendJson<AirlineFlightList>(`/api/airlines/${encodeURIComponent(airlineId)}/flights?${query.toString()}`);
   } catch {
     return (
@@ -254,6 +254,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const [unread, params] = await Promise.all([getUnreadCount(), searchParams]);
   const parsed = parseFilters(params);
   const airlineId = user.airlineId;
+  // Asked here so the Create flight button can be hidden for a deactivated airline (B-K15); null = could not be checked,
+  // the table then asks again and shows its load error.
+  const active = airlineId ? await airlineIsActive(airlineId).catch(() => null) : null;
 
   return (
     <DashboardShell user={user} unreadNotifications={unread}>
@@ -261,9 +264,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         title="Flights"
         description="Review your airline's flights, departure and arrival times, and status."
         actions={
-          <Button asChild>
-            <Link href="/airline/flights/new">Create flight</Link>
-          </Button>
+          active === false ? undefined : (
+            <Button asChild>
+              <Link href="/airline/flights/new">Create flight</Link>
+            </Button>
+          )
         }
       />
       <form action="/airline/flights" method="get" className="mb-6 grid items-end gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -300,7 +305,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         <ErrorState message={parsed.error} />
       ) : (
         <Suspense fallback={<FlightsLoading />}>
-          <FlightsTable airlineId={airlineId} filters={parsed.filters!} />
+          <FlightsTable airlineId={airlineId} filters={parsed.filters!} active={active} />
         </Suspense>
       )}
     </DashboardShell>
