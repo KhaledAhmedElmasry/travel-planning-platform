@@ -48,6 +48,7 @@ export function TransportRow({ itineraryPath, dayId, entry, days, cities, curren
         </p>
       )}
       <EditorForm label={entry ? "Edit transport cost" : "Add transport cost"} path={path} method={entry ? "PATCH" : "POST"} onOpen={reset}
+        validate={() => (Number(amount) < 0 ? { amount: "Amount must be 0 or more." } : ({} as Record<string, string>))}
         payload={() => ({ dayId: day, mode, fromCityId, toCityId, amount: Number(amount), currency })}>
         {(errors) => (
           <>
@@ -56,7 +57,7 @@ export function TransportRow({ itineraryPath, dayId, entry, days, cities, curren
             <EditorSelect name="fromCityId" label="From city" options={cities} value={fromCityId} onChange={setFrom} error={errors.fromCityId} required />
             <EditorSelect name="toCityId" label="To city" options={cities} value={toCityId} onChange={setTo} error={errors.toCityId} required />
             <FormField name="amount" label="Amount" error={errors.amount} required>
-              <Input type="number" min={0} step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input type="number" step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
             </FormField>
             <EditorSelect name="currency" label="Currency" options={currencies} value={currency} onChange={setCurrency} error={errors.currency} required />
           </>

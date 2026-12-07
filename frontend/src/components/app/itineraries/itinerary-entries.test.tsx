@@ -78,6 +78,23 @@ test("adding an activity with time and cost sends name, description, time, cost 
   }]);
 });
 
+test("a negative activity cost shows the app's own field message and is not sent", async () => {
+  // source: Excel UPDATED ITN-10 optional cost; openapi CreateActivityRequest cost >= 0; GEN-02 field errors under the field
+  const fetchMock = stubFetch();
+  render(<ActivityCard dayPath={dayPath} currencies={currencies} />);
+  const dialog = await openForm("Add activity");
+  fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Visit the Giza Pyramids" } });
+  fireEvent.change(within(dialog).getByLabelText(/^Description/), { target: { value: "Guided tour." } });
+  fireEvent.change(within(dialog).getByLabelText(/^Cost/), { target: { value: "-5" } });
+  await choose(/^Currency/, "USD");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+  const cost = within(dialog).getByLabelText(/^Cost/);
+  await waitFor(() => expect(cost.getAttribute("aria-invalid")).toBe("true"));
+  expect(within(dialog).getAllByText("Cost must be 0 or more.").length).toBeGreaterThan(0);
+  expect(writes(fetchMock)).toEqual([]);
+});
+
 test("an activity can be added without the optional time and cost", async () => {
   // source: Excel UPDATED ITN-10 "optional time and optional cost"; openapi CreateActivityRequest required [name, description]
   const fetchMock = stubFetch();
@@ -207,6 +224,24 @@ test("adding a transport cost sends mode, from-city, to-city, amount, currency a
     url: "/api/itineraries/it1/transport-costs", method: "POST",
     body: { dayId: "d2", mode: "flight", fromCityId: "cairo", toCityId: "dubai", amount: 300, currency: "USD" },
   }]);
+});
+
+test("a negative transport amount shows the app's own field message and is not sent", async () => {
+  // source: Excel UPDATED ITN-16 transport cost entry amount; GEN-02 field errors under the field (same as the budget amount, tester B-G11)
+  const fetchMock = stubFetch();
+  render(<TransportRow itineraryPath="/api/itineraries/it1" dayId="d2" days={days} cities={cities} currencies={currencies} />);
+  const dialog = await openForm("Add transport cost");
+  await choose(/^Mode/, "Flight");
+  await choose(/^From city/, "Cairo");
+  await choose(/^To city/, "Dubai");
+  fireEvent.change(within(dialog).getByLabelText(/^Amount/), { target: { value: "-5" } });
+  await choose(/^Currency/, "USD");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+  const amount = within(dialog).getByLabelText(/^Amount/);
+  await waitFor(() => expect(amount.getAttribute("aria-invalid")).toBe("true"));
+  expect(within(dialog).getAllByText("Amount must be 0 or more.").length).toBeGreaterThan(0);
+  expect(writes(fetchMock)).toEqual([]);
 });
 
 // source: openapi TransportCost (id, dayId, mode, fromCityId, toCityId, amount, currency)
