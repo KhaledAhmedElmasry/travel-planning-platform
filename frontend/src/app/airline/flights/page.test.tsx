@@ -164,3 +164,16 @@ test("a deactivated airline gets the deactivated message without asking for its 
   expect(screen.queryByText(/couldn't load your airline's flights/)).toBeNull();
   expect(backendJson.mock.calls).toEqual([]);
 });
+
+// source: Excel ACC-15 "deactivate ... an airline"; tester finding B-K15: the Create flight button showed above the
+// "Your airline is deactivated" message, though a deactivated airline cannot add flights
+test("a deactivated airline does not get the Create flight button in the header", async () => {
+  airlineIsActive.mockResolvedValueOnce(false);
+  requireUser.mockResolvedValue(MODERATOR);
+  getUnreadCount.mockResolvedValue(0);
+  const tree = await Page({ searchParams: Promise.resolve({}) });
+  const header = findElement(tree, PageHeader);
+  if (!header) throw new Error("no page header");
+  expect((header.props as { actions?: ReactNode }).actions).toBeFalsy();
+  expect(airlineIsActive.mock.calls).toEqual([["a1"]]);
+});
