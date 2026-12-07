@@ -63,6 +63,7 @@ export function ActivityCard({ dayPath, activity, currencies }: {
 
   const form = (
     <EditorForm label={activity ? "Edit activity" : "Add activity"} path={path} method={activity ? "PATCH" : "POST"} onOpen={reset}
+      validate={() => (cost !== "" && Number(cost) < 0 ? { cost: "Cost must be 0 or more." } : ({} as Record<string, string>))}
       payload={() => ({
         name: name.trim(), description: description.trim(),
         ...(time ? { time } : {}),
@@ -80,7 +81,7 @@ export function ActivityCard({ dayPath, activity, currencies }: {
             <TimeInput value={time} onChange={(e) => setTime(e.target.value)} />
           </FormField>
           <FormField name="cost" label="Cost" error={errors.cost}>
-            <Input type="number" min={0} step="any" value={cost} onChange={(e) => setCost(e.target.value)} />
+            <Input type="number" step="any" value={cost} onChange={(e) => setCost(e.target.value)} />
           </FormField>
           {cost !== "" && (
             <EditorSelect name="currency" label="Currency" options={currencies} value={currency} onChange={setCurrency} error={errors.currency} required />
