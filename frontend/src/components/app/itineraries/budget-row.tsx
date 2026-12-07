@@ -46,12 +46,13 @@ export function BudgetRow({ dayPath, entry, currencies }: {
         </p>
       )}
       <EditorForm label={entry ? "Edit budget entry" : "Add budget entry"} path={path} method={entry ? "PATCH" : "POST"} onOpen={reset}
+        validate={() => (Number(amount) < 0 ? { amount: "Amount must be 0 or more." } : ({} as Record<string, string>))}
         payload={() => ({ category, amount: Number(amount), currency, description: description.trim() })}>
         {(errors) => (
           <>
             <EditorSelect name="category" label="Category" options={budgetCategories} value={category} onChange={setCategory} error={errors.category} required />
             <FormField name="amount" label="Amount" error={errors.amount} required>
-              <Input type="number" min={0} step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input type="number" step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
             </FormField>
             <EditorSelect name="currency" label="Currency" options={currencies} value={currency} onChange={setCurrency} error={errors.currency} required />
             <FormField name="description" label="Description" error={errors.description}>
