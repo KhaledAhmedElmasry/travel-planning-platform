@@ -60,7 +60,7 @@ describe('ExchangeRatesService rate fetching (ITN-18)', () => {
 
   // findOne answers `byDate` for the "today" lookup and `last` for the "last cached" lookup
   // (the one chained with .sort()).
-  function build(byDate: unknown, last: unknown) {
+  function build(byDate: unknown, last: unknown, apiUrl?: string) {
     const model = {
       findOne: jest.fn((filter: { fetchedDate?: string }) => {
         const result = filter.fetchedDate ? byDate : last;
@@ -75,10 +75,42 @@ describe('ExchangeRatesService rate fetching (ITN-18)', () => {
     };
     const service = new ExchangeRatesService(
       model as never,
-      { get: () => undefined } as never,
+      {
+        get: (key: string) => (key === 'FXRATES_API_URL' ? apiUrl : undefined),
+      } as never,
     );
     return { service, model };
   }
+
+  it('calls FXRatesAPI when FXRATES_API_URL is not set', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(apiBody),
+    });
+    await build(null, null).service.convertTotals({ EGP: 3 }, 'USD');
+    expect(String((fetchMock.mock.calls as unknown[][])[0][0])).toMatch(
+      /^https:\/\/api\.fxratesapi\.com\/latest\?base=USD/,
+    );
+  });
+
+  // FXF (evaluation): a wrong FXRATES_API_URL makes the call fail, so the cached rates are used.
+  it('calls FXRATES_API_URL when it is set and falls back to the cached rates when it fails', async () => {
+    fetchMock.mockRejectedValue(new Error('getaddrinfo ENOTFOUND'));
+    const lastCached = {
+      rateDate: '2020-01-01',
+      fetchedDate: '2020-01-01',
+      rates: new Map([
+        ['USD', 1],
+        ['EGP', 3],
+      ]),
+    };
+    const { service } = build(null, lastCached, 'https://fx.invalid/latest');
+    const result = await service.convertTotals({ EGP: 3 }, 'USD');
+    expect(String((fetchMock.mock.calls as unknown[][])[0][0])).toMatch(
+      /^https:\/\/fx\.invalid\/latest\?base=USD/,
+    );
+    expect(result).toMatchObject({ totals: { USD: 1 }, stale: true });
+  });
 
   beforeEach(() => {
     fetchMock = jest.spyOn(global, 'fetch');
