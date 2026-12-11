@@ -2651,3 +2651,47 @@ I closed #377 as a duplicate of #379. I resolved the AI_PROMPTS.txt merge confli
 sides. 162 new Vitest tests; verified on the merged code: 1416/1416 Vitest, lint 0 errors.
 I answered the open review questions; they become follow-up PRs.
 ================================================
+================================================
+Date: 2026-12-11
+Student: Khaled Ahmed
+Tool: Claude (Claude Code)
+Related Requirement: ITN-18
+
+Prompt:
+Summary: "The evaluation student pack asks for a prepared way to make the FX API call
+fail (row FXF) without exposing the key. Add it in a new PR and wait for my approval."
+
+How the output was used:
+PR #502 (merged by me after review): FXRATES_API_URL (optional) replaces the FXRatesAPI
+address in exchange-rates.service.ts; empty keeps the real API. A wrong address makes the
+call fail, so the last cached rates are used with the "out of date" notice (the free API
+ignores a wrong key, so a bad key could not show this). Two unit tests added (default
+address used; wrong address falls back to cached rates). .env.example and the README env
+table document it. Checked: lint, build, 11/11 exchange-rate tests.
+================================================
+================================================
+Date: 2026-12-11
+Student: Khaled Ahmed
+Tool: Claude (Claude Code)
+Related Requirement: GEN-12, GEN-13, PAY-01, ACC-06, ACC-03, FLT-22, HTL-23
+
+Prompt:
+Summary: "Read the final-evaluation student pack (Preparation Guide + Seed List) and tell
+me what we have to do. Build the seed script that takes the evaluation date, the reset
+script and the script that re-creates the time-sensitive data, in a new PR; merge only
+after you are sure it is correct and I agree." Decision by me: add Luxor (city + LXR
+airport) to the reference data, because the Seed List needs it and the official
+datasets do not have it.
+
+How the output was used:
+PR #503 (merged by me after review): npm run seed:eval -- --date D creates every Seed
+List row through the real API (accounts, airlines, flights, hotels, rooms, bookings,
+reviews, itineraries, posts, reports), with every confirmed booking paid by a real Stripe
+test PaymentIntent. Rows no API can create (past stays, the departed flight, expired
+holds) are moved in the database and finished by the app's own jobs. seed:eval:reset
+rebuilds the data after the evaluation; seed:eval:live re-creates the login lock, the
+idle session, the pending hold and today's exchange rates right before the slot. The
+output file (git-ignored) lists the accounts for the evaluator. I ran it on our database
+and checked it: 43/43 Seed List checks, I4 total 4,500 EGP, FB3 refund 500 EGP, HB4
+refund 450 EGP. 16 new unit tests; lint, build and 624/624 backend tests pass.
+================================================
