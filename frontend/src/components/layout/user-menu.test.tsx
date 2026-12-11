@@ -75,3 +75,19 @@ test("when logout fails (500) the user stays on the page and sees the error toas
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't log you out. Try again."));
   expect(assign).not.toHaveBeenCalled();
 });
+
+// source: Excel GEN-10 (the admin hides, unhides or deletes content directly, on the public pages where it is shown) and
+// GEN-14 "intuitive navigation": staff need a way from their dashboard to the public website. The label
+// "View website": not in source (team leader, 11 Dec 2026).
+test.each(["admin", "airline_moderator", "hotel_moderator"] as const)("a %s's menu links to the public website", async (role) => {
+  render(<UserMenu user={{ ...user, role }} />);
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Account menu for Mona Adel" }), { button: 0, ctrlKey: false });
+  expect((await screen.findByRole("menuitem", { name: "View website" })).getAttribute("href")).toBe("/");
+});
+
+test("a traveller's menu has no website link (their Home is already the website)", async () => {
+  render(<UserMenu user={user} />);
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Account menu for Mona Adel" }), { button: 0, ctrlKey: false });
+  await screen.findByRole("menuitem", { name: "Home" });
+  expect(screen.queryByRole("menuitem", { name: "View website" })).toBeNull();
+});
