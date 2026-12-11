@@ -18,6 +18,10 @@ coverage/
 
 # Uploaded images (GEN-08) — created at runtime
 backend/uploads/
+# Evaluation seed output: accounts and passwords for the evaluator (seed-eval.ts)
+backend/seed-eval-output.md
+# Upload test files for the evaluation (IMG row: valid.jpg, big.jpg > 5 MB, doc.pdf, ...)
+eval-files/
 
 # Logs
 *.log

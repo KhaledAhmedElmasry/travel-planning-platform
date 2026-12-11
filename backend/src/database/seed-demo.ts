@@ -574,15 +574,20 @@ function day(offset: number): string {
 }
 
 /** One browser: keeps its cookies between requests. */
-class Session {
+export class Session {
   private cookies = new Map<string, string>();
   constructor(private readonly baseUrl: string) {}
+
+  /** The Cookie header this browser sends (seed-eval.ts prints it for the idle session S1). */
+  cookieHeader(): string {
+    return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
 
   async send(
     method: string,
     path: string,
     body?: unknown,
-    form?: Record<string, string>,
+    form?: Record<string, string> | FormData,
   ) {
     const headers: Record<string, string> = {};
     if (this.cookies.size > 0) {
@@ -591,7 +596,9 @@ class Session {
         .join('; ');
     }
     let payload: BodyInit | undefined;
-    if (form) {
+    if (form instanceof FormData) {
+      payload = form; // with files (seed-eval.ts)
+    } else if (form) {
       const data = new FormData();
       for (const [k, v] of Object.entries(form)) data.append(k, v);
       payload = data;
@@ -614,7 +621,7 @@ class Session {
 }
 
 /** Throws with the API's answer unless the status is one of `ok`. */
-function expectStatus(
+export function expectStatus(
   res: { status: number; text: string },
   ok: number[],
   what: string,
@@ -1292,7 +1299,7 @@ if (require.main === module) {
 }
 
 /** Starts `stripe listen` forwarding the payment events to this process and waits until it is ready. */
-function forwardStripeWebhook(
+export function forwardStripeWebhook(
   apiKey: string,
   port: number,
 ): Promise<ChildProcess | undefined> {
