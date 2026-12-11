@@ -6,7 +6,7 @@ frontend `npm run dev` on :3001, the shared MongoDB Atlas database, Stripe test 
 webhooks). `develop` has moved on since then (for example #494, #495, #496); those changes were not part of this run.
 
 - Every check, its result, its screenshot and a note: [Results.md](Results.md) (also [Results.html](Results.html)).
-- Every screenshot is in [screenshots/](screenshots), named after the check: `B-G07.png`; extra views are named
+- The screenshots were removed from the repository to keep the submission under the 10 MB limit; each check keeps its screenshot file name. They were named after the check: `B-G07.png`; extra views are named
   `<id>-<what>.png` (for example `B-K18-author.png`). No check failed in the final run, so there are no `-FAIL.png` files.
 
 ## 1. Summary
@@ -33,7 +33,7 @@ The smaller problems the checks did show are in section 4.
 
 | Check | Result | Why |
 |---|---|---|
-| B-K12 invitation email | Partial | The backend log shows both invitation emails were sent ("[Travel Platform] You have been invited as Airline Moderator" and "... Hotel Moderator"). The moderators were created with test addresses (`@yallaway.local`), so no real inbox was opened. [screenshot](screenshots/B-K12.png) |
+| B-K12 invitation email | Partial | The backend log shows both invitation emails were sent ("[Travel Platform] You have been invited as Airline Moderator" and "... Hotel Moderator"). The moderators were created with test addresses (`@yallaway.local`), so no real inbox was opened. (screenshot `B-K12.png`) |
 
 ## 4. Smaller findings (the checks pass)
 
@@ -46,14 +46,14 @@ Cairo back to its seed values (no amenities) I had to use the API.
 
 | Removing the last amenity | Profile saved | Hotel page |
 |---|---|---|
-| ![amenity](screenshots/B-J02-amenity-refused.png) | ![saved](screenshots/B-J02.png) | ![page](screenshots/B-J02-hotel-page.png) |
+| `B-J02-amenity-refused.png` | `B-J02.png` | `B-J02-hotel-page.png` |
 
 ### 4.2 A negative budget amount is refused by the browser, not by the app (B-G11)
 
 Typing -5 as a budget amount is refused, but only by the browser's own number check (a browser tooltip "Value must be
 greater than or equal to 0."). The other fields show the app's own field messages under the field.
 
-![B-G11 negative amount](screenshots/B-G11-negative.png)
+`B-G11-negative.png`
 
 ### 4.3 A deactivated airline still sees "Create flight" (B-K15)
 
@@ -62,17 +62,17 @@ not available while your airline is deactivated." The "Create flight" button is 
 Everything else in B-K15 works: the flight leaves search, a new booking is refused (409 "The flight belongs to an
 inactive airline."), the existing booking stays Confirmed, and after reactivating the flight is back in search.
 
-![B-K15 moderator page](screenshots/B-K15-moderator.png)
+`B-K15-moderator.png`
 
 ### 4.4 Other notes
 
 | Check | Finding |
 |---|---|
-| B-I02 (uploads) | Uploaded files are saved on each developer's own disk (`backend/uploads`, not in git), but the database is shared. Demo Air's original logo file (`/uploads/airlines/011d6198-...png`) did not exist on this PC (404), so it could not be uploaded again after the logo test. Demo Air now points to the test logo file, which exists only on this PC; other PCs show no logo for Demo Air, as this PC did before. Name and code were set back. [screenshot](screenshots/B-I02.png) |
-| B-K06 | During a forced password change, typing another address (for example `/bookings`) opens that page; the API refuses the other calls with 403 "You must change your temporary password before continuing". [screenshot](screenshots/B-K06.png) |
-| B-H14 | Public pages are cached (ISR, up to 60 s): a new post took about 11 s to appear on the author page. [screenshot](screenshots/B-H14.png) |
-| B-K22 | Unhiding content is not written to the audit log (hiding is). This matches the documented list of audit actions (`AuditAction` in `openapi.yaml`). [screenshot](screenshots/B-K22.png) |
-| B-K21 | The register API accepts an extra `"role": "admin"` field without an error and ignores it: the new account is a normal user. Safe, but the field could be refused. [screenshot](screenshots/B-K21.png) |
+| B-I02 (uploads) | Uploaded files are saved on each developer's own disk (`backend/uploads`, not in git), but the database is shared. Demo Air's original logo file (`/uploads/airlines/011d6198-...png`) did not exist on this PC (404), so it could not be uploaded again after the logo test. Demo Air now points to the test logo file, which exists only on this PC; other PCs show no logo for Demo Air, as this PC did before. Name and code were set back. (screenshot `B-I02.png`) |
+| B-K06 | During a forced password change, typing another address (for example `/bookings`) opens that page; the API refuses the other calls with 403 "You must change your temporary password before continuing". (screenshot `B-K06.png`) |
+| B-H14 | Public pages are cached (ISR, up to 60 s): a new post took about 11 s to appear on the author page. (screenshot `B-H14.png`) |
+| B-K22 | Unhiding content is not written to the audit log (hiding is). This matches the documented list of audit actions (`AuditAction` in `openapi.yaml`). (screenshot `B-K22.png`) |
+| B-K21 | The register API accepts an extra `"role": "admin"` field without an error and ignores it: the new account is a normal user. Safe, but the field could be refused. (screenshot `B-K21.png`) |
 
 ## 5. What works
 
