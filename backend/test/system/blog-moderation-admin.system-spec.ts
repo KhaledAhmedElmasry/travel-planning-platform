@@ -2,6 +2,8 @@
 // and providers, the audit log and in-app notifications.
 // Expected results come from the Excel sheet "Mandatory" (row in brackets) and the project
 // description sections 6.1, 6.6, 6.7, 8.2 and 8.9.
+import { spawnSync } from 'child_process';
+import { join } from 'path';
 import { Account, PASSWORD, PNG, TestApp, unique } from '../support/harness';
 import {
   airlineWithModerator,
@@ -467,6 +469,27 @@ describe('Blog, moderation and administration', () => {
       expect((await t.guest().get(images[0].url as string)).status).toBe(404);
     });
 
+    // source: GEN-08 (Mandatory row 92) uploads outside the limits are rejected; the 20 MB upload
+    // cap (413) that logos and hotel photos already have = not in source (Q0, F-payments-1).
+    it('GEN-08: a post image over the 20 MB upload cap is cut off with 413, like logos and hotel photos (Q0)', async () => {
+      const mine = await post(author);
+      const res = await author.client.post(
+        `/api/posts/${mine.id}/images`,
+        undefined,
+        {
+          files: [
+            {
+              field: 'image',
+              content: Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]),
+              filename: 'huge.png',
+              contentType: 'image/png',
+            },
+          ],
+        },
+      );
+      expect(res.status).toBe(413);
+    });
+
     it('the public author page shows name, join date, published posts and public itineraries', async () => {
       const writer = await t.user('Public Person');
       const live = await post(writer, { title: 'Seen by all' });
@@ -591,6 +614,28 @@ describe('Blog, moderation and administration', () => {
       // Private content of another user cannot be reported (it cannot even be seen).
       const draft = await post(author, { status: 'draft' });
       expect((await report(reader, 'post', draft.id)).status).toBe(404);
+    });
+
+    // GEN-10 (row of GEN-10) + Khaled decision 1 Dec 2026: the admin reaches a reported comment
+    // through its post, so the report list returns the post id.
+    it('the admin report list gives the post id of a reported comment', async () => {
+      const admin = await t.admin();
+      const mine = await post(author);
+      const c = await comment(author, mine.id, 'Comment with a link');
+      const created = (await report(reader, 'comment', c.id)).body;
+      const all = [];
+      for (let page = 1, pages = 1; page <= pages; page++) {
+        const res = await admin.get('/api/admin/reports', {
+          query: { contentType: 'comment', page },
+        });
+        pages = res.body.totalPages;
+        all.push(...(res.body.items as any[]));
+      }
+      expect(all.find((r) => r.id === created.id)).toMatchObject({
+        contentType: 'comment',
+        contentId: c.id,
+        postId: mine.id,
+      });
     });
 
     it('the admin lists open reports and dismisses one: the content stays, the action is audited', async () => {
@@ -945,6 +990,151 @@ describe('Blog, moderation and administration', () => {
       expect((await t.guest().get('/api/admin/audit-logs')).status).toBe(401);
     });
 
+    // source: GEN-10 "Hidden content is visible only to its author and admins"; team leader
+    // 29 Nov 2026: the post details say whether the post and each comment are hidden, so an admin
+    // can see it (same as the hotel reviews).
+    it('GEN-10: the post details mark a hidden post and hidden comments, seen only by their author and admins', async () => {
+      const admin = await t.admin();
+      const { id } = await post(author);
+      const shown = await comment(reader, id, 'Shown');
+      const hidden = await comment(reader, id, 'Hidden');
+      const moderate = async (
+        type: string,
+        contentId: string,
+        action: string,
+      ) =>
+        expect(
+          (
+            await admin.patch(
+              `/api/admin/content/${type}/${contentId}/${action}`,
+            )
+          ).status,
+        ).toBe(200);
+      const flags = async (client?: Account['client']) => {
+        const { status, body } = await detail(id, client);
+        return status === 200
+          ? {
+              hidden: body.hidden,
+              comments: (body.comments as any[]).map((c) => [c.id, c.hidden]),
+            }
+          : status;
+      };
+      const both = (post: boolean, second: boolean) => ({
+        hidden: post,
+        comments: [
+          [shown.id, false],
+          [hidden.id, second],
+        ],
+      });
+      const onlyShown = (post: boolean) => ({
+        hidden: post,
+        comments: [[shown.id, false]],
+      });
+
+      // Nothing hidden: everyone sees everything.
+      for (const client of [undefined, author.client, reader.client, admin]) {
+        expect(await flags(client)).toEqual(both(false, false));
+      }
+      // Hidden comment: its author and admins; not the post's author or a guest.
+      await moderate('comment', hidden.id, 'hide');
+      expect(await flags(reader.client)).toEqual(both(false, true));
+      expect(await flags(admin)).toEqual(both(false, true));
+      expect(await flags(author.client)).toEqual(onlyShown(false));
+      expect(await flags()).toEqual(onlyShown(false));
+      // Hidden post: its author and admins.
+      await moderate('post', id, 'hide');
+      expect(await flags(admin)).toEqual(both(true, true));
+      expect(await flags(author.client)).toEqual(onlyShown(true));
+      expect(await flags(reader.client)).toBe(404);
+      expect(await flags()).toBe(404);
+      // Unhidden again.
+      await moderate('post', id, 'unhide');
+      await moderate('comment', hidden.id, 'unhide');
+      expect(await flags()).toEqual(both(false, false));
+    });
+
+    // source: BLG-13 "The system shall allow an author to attach an itinerary to a post"; ITN-20
+    // "Setting Private removes them immediately"; GEN-10 "Hidden content is visible only to its
+    // author and admins"; ITN-01 delete; team leader 29 Nov 2026: itineraryId is always present,
+    // null when the viewer may not see the itinerary or it is deleted.
+    it('BLG-13: the post details return the attached itinerary id only to viewers who may see the itinerary', async () => {
+      const admin = await t.admin();
+      const { id } = await post(author);
+      const seen = async () => ({
+        author: (await detail(id, author.client)).body.itineraryId,
+        reader: (await detail(id, reader.client)).body.itineraryId,
+        guest: (await detail(id)).body.itineraryId,
+        admin: (await detail(id, admin)).body.itineraryId,
+      });
+      const nobody = { author: null, reader: null, guest: null, admin: null };
+      // Nothing attached yet.
+      expect(await seen()).toEqual(nobody);
+
+      const newTrip = async () => {
+        const created = await author.client.post('/api/itineraries', {
+          title: `Trip ${unique('t')}`,
+          countryCodes: ['EG'],
+          startDate: '2027-05-01',
+        });
+        expect(created.status).toBe(201);
+        const itineraryId = created.body.id as string;
+        const attached = await author.client.patch(
+          `/api/posts/${id}/itinerary`,
+          { itineraryId },
+        );
+        // The PATCH response keeps its shape.
+        expect(attached.body).toEqual({ id, itineraryId });
+        return itineraryId;
+      };
+      const setVisibility = async (tripId: string, visibility: string) =>
+        expect(
+          (
+            await author.client.patch(`/api/itineraries/${tripId}`, {
+              visibility,
+            })
+          ).status,
+        ).toBe(200);
+      const moderate = async (tripId: string, action: string) =>
+        expect(
+          (
+            await admin.patch(
+              `/api/admin/content/itinerary/${tripId}/${action}`,
+            )
+          ).status,
+        ).toBe(200);
+
+      // Private (ITN-01 default): its owner only, no admin exception.
+      const trip = await newTrip();
+      expect(await seen()).toEqual({ ...nobody, author: trip });
+      // Public: everyone.
+      await setVisibility(trip, 'public');
+      expect(await seen()).toEqual({
+        author: trip,
+        reader: trip,
+        guest: trip,
+        admin: trip,
+      });
+      // Hidden and public: owner and admins.
+      await moderate(trip, 'hide');
+      expect(await seen()).toEqual({ ...nobody, author: trip, admin: trip });
+      // Hidden and private: owner only.
+      await setVisibility(trip, 'private');
+      expect(await seen()).toEqual({ ...nobody, author: trip });
+      await setVisibility(trip, 'public');
+      await moderate(trip, 'unhide');
+      expect((await seen()).guest).toBe(trip);
+      // Deleted by its owner, then one deleted by an admin: null for everyone.
+      expect(
+        (await author.client.delete(`/api/itineraries/${trip}`)).status,
+      ).toBe(204);
+      expect(await seen()).toEqual(nobody);
+      const second = await newTrip();
+      expect(
+        (await admin.delete(`/api/admin/content/itinerary/${second}`)).status,
+      ).toBe(204);
+      expect(await seen()).toEqual(nobody);
+    });
+
     it('a hidden itinerary leaves the public search and stays visible to its owner', async () => {
       const admin = await t.admin();
       const title = `Hidden trip ${unique('h')}`;
@@ -982,9 +1172,11 @@ describe('Blog, moderation and administration', () => {
         (await reader.client.post(`/api/itineraries/${created.body.id}/clone`))
           .status,
       ).toBe(404);
-      expect(
-        (await author.client.get(`/api/itineraries/${created.body.id}`)).status,
-      ).toBe(200);
+      const ownerView = await author.client.get(
+        `/api/itineraries/${created.body.id}`,
+      );
+      expect(ownerView.status).toBe(200);
+      expect(ownerView.body.hidden).toBe(true);
       // GEN-10: "Hidden content is visible only to its author and admins": the read-only public
       // view still opens for the author and for an admin, for nobody else.
       const publicView = `/api/itineraries/public/${created.body.id}`;
@@ -1104,6 +1296,64 @@ describe('Blog, moderation and administration', () => {
       ).toBe(true);
     });
 
+    // source: ACC-01 (Mandatory row 2) "already registered" email rejected with an inline error;
+    // ACC-13 (row 12) create moderator; GEN-02 field-level errors. The same 409 body on both
+    // routes = not in source (Q0, F-auth-2).
+    it('ACC-13: a moderator email that is already registered gets the same 409 as sign-up (Q0)', async () => {
+      const admin = await t.admin();
+      const taken = await t.user('Taken Email');
+      const airline = await t.airline();
+      const asModerator = await admin.post('/api/admin/moderators', {
+        name: 'Mona Moderator',
+        email: taken.email,
+        role: 'airline_moderator',
+        providerId: airline.id,
+        temporaryPassword: 'Temp0rary!x',
+      });
+      const asSignUp = await t.guest().post('/api/auth/register', {
+        name: 'Again',
+        email: taken.email,
+        password: PASSWORD,
+        acceptTerms: true,
+      });
+      expect([asModerator.status, asSignUp.status]).toEqual([409, 409]);
+      expect({
+        message: asModerator.body.message,
+        fieldErrors: asModerator.body.fieldErrors,
+      }).toEqual({
+        message: 'An account with this email already exists',
+        fieldErrors: [
+          {
+            field: 'email',
+            messages: ['An account with this email already exists'],
+          },
+        ],
+      });
+      expect(asModerator.body.fieldErrors).toEqual(asSignUp.body.fieldErrors);
+    });
+
+    // source: GEN-07 (Mandatory row 91) audit log of admin actions; the targetType of an account
+    // is 'account' for every account action = not in source (Q0, F-admin-3).
+    it('GEN-07: creating a moderator is logged with targetType account, like the other account actions (Q0)', async () => {
+      const admin = await t.admin();
+      const airline = await t.airline();
+      const res = await admin.post('/api/admin/moderators', {
+        name: 'Audit Moderator',
+        email: `${unique('mod')}@example.com`,
+        role: 'airline_moderator',
+        providerId: airline.id,
+        temporaryPassword: 'Temp0rary!x',
+      });
+      expect(res.status).toBe(201);
+      const audit = await admin.get('/api/admin/audit-logs', {
+        query: { action: 'create_moderator' },
+      });
+      const entry = (audit.body.items as any[]).find(
+        (e) => e.targetId === res.body.id,
+      );
+      expect(entry.targetType).toBe('account');
+    });
+
     it('ACC-14: paginated list of all accounts with name, email, role, status, registration date; search and filters', async () => {
       const admin = await t.admin();
       const word = unique('findme');
@@ -1157,6 +1407,8 @@ describe('Blog, moderation and administration', () => {
         (await admin.get('/api/admin/accounts', { query: { role: 'king' } }))
           .status,
       ).toBe(400);
+      // Self-contained: guarantee more than one full page of accounts exist.
+      for (let i = 0; i < 10; i++) await t.user(`Page filler ${i} ${word}`);
       const everyone = await admin.get('/api/admin/accounts');
       expect(everyone.body.items).toHaveLength(10);
       expect(everyone.body.total).toBeGreaterThan(10);
@@ -1367,6 +1619,71 @@ describe('Blog, moderation and administration', () => {
         (audit.body.items as any[]).some((e) => e.targetId === hotel.hotelId),
       ).toBe(true);
     });
+
+    // source: Mandatory row 14 (ACC-15) "Affected parties receive an in-app notification.";
+    // PDF 8.2 "Affected parties must receive an in-app notification."; Mandatory row 85 (GEN-01)
+    // "provider suspension". Several moderators may be linked to one provider (ACC-13, Q0), so
+    // every one of them is an affected party. Titles "deactivated"/"reactivated": not in source (Q0).
+    it('ACC-15: deactivating and reactivating a hotel notifies every moderator linked to it', async () => {
+      const admin = await t.admin();
+      const hotel = await hotelWithModerator(t);
+      const second = await t.moderator('hotel_moderator', hotel.hotelId);
+      const off = await admin.patch(
+        `/api/admin/providers/hotel/${hotel.hotelId}/deactivate`,
+        { reason: 'Fire safety check' },
+      );
+      expect(off.status).toBe(200);
+      for (const moderator of [hotel.moderator, second]) {
+        const messages = (await notifications(moderator.client)).filter((n) =>
+          /deactivated/i.test(n.title),
+        );
+        expect(messages).toHaveLength(1);
+        expect(messages[0].message).toContain('Fire safety check');
+      }
+      const on = await admin.patch(
+        `/api/admin/providers/hotel/${hotel.hotelId}/reactivate`,
+        {},
+      );
+      expect(on.status).toBe(200);
+      for (const moderator of [hotel.moderator, second]) {
+        expect(
+          (await notifications(moderator.client)).filter((n) =>
+            /reactivated/i.test(n.title),
+          ),
+        ).toHaveLength(1);
+      }
+    });
+
+    // source: as above (Mandatory rows 14 and 85, PDF 8.2), for an airline.
+    it('ACC-15: deactivating and reactivating an airline notifies every moderator linked to it', async () => {
+      const admin = await t.admin();
+      const airline = await airlineWithModerator(t);
+      const second = await t.moderator('airline_moderator', airline.airlineId);
+      const off = await admin.patch(
+        `/api/admin/providers/airline/${airline.airlineId}/deactivate`,
+        { reason: 'Operating licence review' },
+      );
+      expect(off.status).toBe(200);
+      for (const moderator of [airline.moderator, second]) {
+        const messages = (await notifications(moderator.client)).filter((n) =>
+          /deactivated/i.test(n.title),
+        );
+        expect(messages).toHaveLength(1);
+        expect(messages[0].message).toContain('Operating licence review');
+      }
+      const on = await admin.patch(
+        `/api/admin/providers/airline/${airline.airlineId}/reactivate`,
+        {},
+      );
+      expect(on.status).toBe(200);
+      for (const moderator of [airline.moderator, second]) {
+        expect(
+          (await notifications(moderator.client)).filter((n) =>
+            /reactivated/i.test(n.title),
+          ),
+        ).toHaveLength(1);
+      }
+    });
   });
 
   describe('GEN-01 in-app notifications (row 85)', () => {
@@ -1464,6 +1781,38 @@ describe('Blog, moderation and administration', () => {
       expect((await t.guest().get('/api/attractions')).body.total).toBe(8);
     });
 
+    // source: section 5.1 line 131 "the supported currencies are the currency codes listed in
+    // the Countries.csv" (Mock Data UPDATED.xlsx: EGP AED GBP USD EUR JPY SAR). CHF is not one
+    // of them. Exit code and message wording: not in source (Q0).
+    it('the seed stops when PLATFORM_CURRENCY is not a Countries.csv currency, and adds no currency', () => {
+      const backend = join(__dirname, '..', '..');
+      const run = spawnSync(
+        process.execPath,
+        [
+          join(backend, 'node_modules', 'ts-node', 'dist', 'bin.js'),
+          '-r',
+          'tsconfig-paths/register',
+          join(backend, 'src', 'database', 'seed.ts'),
+        ],
+        {
+          cwd: backend,
+          env: { ...process.env, PLATFORM_CURRENCY: 'CHF' },
+          encoding: 'utf8',
+        },
+      );
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain(
+        'PLATFORM_CURRENCY CHF is not a supported currency. Use one of the currency codes in Countries.csv: AED, EGP, EUR, GBP, JPY, SAR, USD (GEN-12).',
+      );
+    });
+
+    it('after the refused seed, the supported currencies are still the 7 Countries.csv codes', async () => {
+      const currencies = await t.guest().get('/api/currencies');
+      expect(
+        (currencies.body.items as any[]).map((c) => c.code).sort(),
+      ).toEqual(['AED', 'EGP', 'EUR', 'GBP', 'JPY', 'SAR', 'USD']);
+    });
+
     it('every error has the same shape, with field-level messages for validation errors', async () => {
       const res = await t
         .guest()
@@ -1497,6 +1846,332 @@ describe('Blog, moderation and administration', () => {
         error: 'NOT_FOUND',
         path: '/api/no-such-route',
       });
+    });
+
+    // source: section 6.7 line 241 "server-side validation and consistent error responses"
+    // (R-6.7-1, GEN-13, GEN-02). The status and message for a malformed id: not in source (Q0),
+    // the same 400 that GET /api/flights/not-an-id gives above (ParseObjectIdPipe on every id).
+    it.each([
+      ['user', 'get', '/api/flight-bookings/not-an-id', undefined],
+      [
+        'user',
+        'patch',
+        '/api/flight-bookings/not-an-id/change-flight',
+        { segment: 'outbound', newFlightId: '665f1c2a9b1e8a00123400ff' },
+      ],
+      [
+        'user',
+        'patch',
+        '/api/flight-bookings/not-an-id/seat',
+        { passengerIndex: 0, seatNumber: '1A' },
+      ],
+      ['user', 'get', '/api/flight-bookings/not-an-id/seats', undefined],
+      ['user', 'get', '/api/flight-bookings/not-an-id/e-ticket', undefined],
+      ['user', 'post', '/api/flight-bookings/not-an-id/cancel', undefined],
+      ['user', 'get', '/api/hotel-bookings/not-an-id', undefined],
+      ['user', 'post', '/api/hotel-bookings/not-an-id/cancel', undefined],
+      ['user', 'get', '/api/bookings/flight/not-an-id/policies', undefined],
+      [
+        'user',
+        'post',
+        '/api/bookings/hotel/not-an-id/accept-policies',
+        { accepted: true },
+      ],
+      ['user', 'post', '/api/payments/not-an-id/retry', {}],
+      ['user', 'get', '/api/payments/not-an-id', undefined],
+      ['user', 'get', '/api/refunds/not-an-id', undefined],
+      ['user', 'patch', '/api/itineraries/not-an-id', { title: 'Renamed' }],
+      ['user', 'delete', '/api/itineraries/not-an-id', undefined],
+      ['admin', 'patch', '/api/admin/accounts/not-an-id/suspend', {}],
+      ['admin', 'patch', '/api/admin/accounts/not-an-id/reactivate', {}],
+      [
+        'admin',
+        'patch',
+        '/api/admin/providers/airline/not-an-id/deactivate',
+        {},
+      ],
+      ['admin', 'patch', '/api/admin/providers/hotel/not-an-id/reactivate', {}],
+    ] as const)(
+      'a malformed id answers 400 like every other id route: %s %s %s',
+      async (role, method, path, body) => {
+        const client = role === 'admin' ? await t.admin() : reader.client;
+        const res =
+          method === 'get' || method === 'delete'
+            ? await client[method](path)
+            : await client[method](path, body);
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({
+          statusCode: 400,
+          error: 'BAD_REQUEST',
+          message:
+            "Invalid ObjectId: 'not-an-id' is not a valid MongoDB ObjectId",
+          path,
+        });
+      },
+    );
+
+    // source: section 7.1 R-7.1-11 "document and demonstrate APIs through Swagger UI" and section
+    // 6.7 (R-6.7-1) consistent error responses. Status and message: not in source (Q0), the same
+    // 400 as above. These routes answered 400 but Swagger did not list it (G13 note, F-flights-4,
+    // F-hotel-bookings-6, F-itineraries-8, F-blog-data-2, F-admin-5); the contract check
+    // (zz-openapi-contract) fails while a status is undocumented.
+    const someId = '665f1c2a9b1e8a00123400a1';
+    it.each([
+      ['guest', 'get', '/api/airlines/not-an-id'],
+      ['user', 'post', '/api/flights/not-an-id/cancel'],
+      ['user', 'get', '/api/flights/not-an-id/passengers/export'],
+      ['hotel', 'delete', `/api/hotels/not-an-id/rooms/${someId}`],
+      ['user', 'delete', '/api/reviews/not-an-id'],
+      ['guest', 'get', '/api/hotels/not-an-id/reviews'],
+      ['user', 'delete', '/api/activities/not-an-id'],
+      ['user', 'delete', `/api/activities/not-an-id/images/${someId}`],
+      ['user', 'delete', '/api/budgets/not-an-id'],
+      ['user', 'delete', '/api/transport-costs/not-an-id'],
+      ['user', 'post', '/api/itineraries/not-an-id/clone'],
+      ['user', 'get', '/api/itineraries/not-an-id/pdf'],
+      ['user', 'delete', `/api/posts/not-an-id/images/${someId}`],
+      ['user', 'delete', '/api/favourites/not-an-id'],
+      ['admin', 'delete', '/api/admin/content/post/not-an-id'],
+    ] as const)(
+      'a malformed id answers the documented 400: %s %s %s',
+      async (role, method, path) => {
+        const client =
+          role === 'admin'
+            ? await t.admin()
+            : role === 'hotel'
+              ? (await hotelWithModerator(t)).moderator.client
+              : role === 'guest'
+                ? t.guest()
+                : reader.client;
+        const res =
+          method === 'get' || method === 'delete'
+            ? await client[method](path)
+            : await client[method](path, {});
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({
+          statusCode: 400,
+          error: 'BAD_REQUEST',
+          message:
+            "Invalid ObjectId: 'not-an-id' is not a valid MongoDB ObjectId",
+          path,
+        });
+      },
+    );
+
+    // source: GEN-10 (Mandatory row 94) the admin deletes a post, comment, review or itinerary;
+    // any other type answers 400 (status and message: not in source, Q0; F-admin-5).
+    it('deleting content of a type that cannot be moderated answers the documented 400', async () => {
+      const path = `/api/admin/content/flight/${someId}`;
+      const res = await (await t.admin()).delete(path);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        statusCode: 400,
+        error: 'BAD_REQUEST',
+        message: 'Validation failed (enum string is expected)',
+        path,
+      });
+    });
+
+    // source: ACC-11 (Mandatory row 10) role-based access; section 6.1 a registered user's own
+    // bookings and itineraries. A logged-in account with another role gets 403; the message is
+    // RolesGuard's NO_PERMISSION (Q0). Swagger did not list the 403 on these routes
+    // (F-flight-bookings-4, F-hotel-bookings-6, F-itineraries-8).
+    it.each([
+      ['get', '/api/flight-bookings'],
+      ['get', `/api/flight-bookings/${someId}`],
+      ['patch', `/api/flight-bookings/${someId}/change-flight`],
+      ['patch', `/api/flight-bookings/${someId}/seat`],
+      ['get', '/api/hotel-bookings'],
+      ['get', `/api/hotel-bookings/${someId}`],
+      ['get', `/api/itineraries/${someId}/hotels`],
+      ['get', `/api/itineraries/${someId}/pdf`],
+      ['post', `/api/itineraries/${someId}/bookings`],
+      ['get', `/api/itineraries/${someId}/flights`],
+      ['patch', `/api/itineraries/${someId}`],
+      ['delete', `/api/itineraries/${someId}`],
+      ['post', `/api/itineraries/${someId}/days`],
+      ['patch', `/api/itineraries/${someId}/days/reorder`],
+      ['patch', `/api/itineraries/${someId}/days/${someId}`],
+      ['delete', `/api/itineraries/${someId}/days/${someId}`],
+      ['post', `/api/itineraries/${someId}/days/${someId}/activities`],
+      ['patch', `/api/activities/${someId}`],
+      ['delete', `/api/activities/${someId}`],
+      ['post', `/api/activities/${someId}/images`],
+      ['delete', `/api/activities/${someId}/images/${someId}`],
+      ['post', `/api/itineraries/${someId}/days/${someId}/budgets`],
+      ['patch', `/api/budgets/${someId}`],
+      ['delete', `/api/budgets/${someId}`],
+      ['get', `/api/itineraries/${someId}/budget-summary`],
+      ['post', `/api/itineraries/${someId}/transport-costs`],
+      ['patch', `/api/transport-costs/${someId}`],
+      ['delete', `/api/transport-costs/${someId}`],
+    ] as const)(
+      'an admin gets the documented 403 on a registered-user route: %s %s',
+      async (method, path) => {
+        const admin = await t.admin();
+        const res =
+          method === 'get' || method === 'delete'
+            ? await admin[method](path)
+            : await admin[method](path, {});
+        expect(res.status).toBe(403);
+        expect(res.body).toMatchObject({
+          statusCode: 403,
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to do this',
+          path,
+        });
+      },
+    );
+  });
+
+  // New endpoint (MILESTONE2_FRONTEND_SPEC section 8, decided by the team leader 23 Nov): the admin's
+  // providers table (P-50) and the provider select of Create Moderator (P-49). ACC-13 a moderator
+  // is linked to one provider (a provider may have several moderators: all are listed), ACC-15
+  // active flag, GEN-05 10 per page, admin only (ACC-11), name A to Z.
+  describe('GET /api/admin/providers (P-50, ACC-13, ACC-15)', () => {
+    const providers = async (query: Record<string, string | number>) =>
+      (await t.admin()).get('/api/admin/providers', { query });
+
+    it('lists airlines by name with code, logo, active, moderators and createdAt', async () => {
+      const prefix = unique('Prov');
+      const beta = await t.airline(`${prefix} Beta`);
+      const alpha = await t.airline(`${prefix} Alpha`);
+      const moderator = await t.moderator('airline_moderator', beta.id);
+      const res = await providers({ type: 'airline', search: prefix });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 2,
+        totalPages: 1,
+      });
+      expect((res.body.items as any[]).map((p) => p.id)).toEqual([
+        alpha.id,
+        beta.id,
+      ]);
+      expect(res.body.items[0]).toMatchObject({
+        id: alpha.id,
+        type: 'airline',
+        name: `${prefix} Alpha ${alpha.code}`,
+        code: alpha.code,
+        logoUrl: null,
+        active: true,
+        moderators: [],
+      });
+      expect(typeof res.body.items[0].createdAt).toBe('string');
+      expect(res.body.items[1].moderators).toEqual([
+        { id: moderator.id, name: 'Test Moderator', email: moderator.email },
+      ]);
+    });
+
+    it('lists hotels with city, country and photo', async () => {
+      const name = unique('ProvHotel');
+      const hotel = await t.hotel({ name });
+      const res = await providers({ type: 'hotel', search: name });
+      expect(res.body.items).toEqual([
+        expect.objectContaining({
+          id: hotel.id,
+          type: 'hotel',
+          name,
+          cityId: 'cairo',
+          countryCode: 'EG',
+          photoUrl: null,
+          active: true,
+          moderators: [],
+        }),
+      ]);
+    });
+
+    it('searches airlines by code too, ignoring case', async () => {
+      // The name must not contain the code, so only the code can match.
+      const admin = await t.admin();
+      const name = `Provider ${Date.now()}`;
+      let created: { status: number; body: any } = { status: 0, body: {} };
+      let code = '';
+      for (let attempt = 0; attempt < 20 && created.status !== 201; attempt++) {
+        code = Array.from({ length: 3 }, () =>
+          String.fromCharCode(65 + Math.floor(Math.random() * 26)),
+        ).join('');
+        if (name.toUpperCase().includes(code)) continue;
+        created = await admin.post('/api/airlines', undefined, {
+          fields: { name, code },
+        });
+      }
+      expect(created.status).toBe(201);
+      const res = await providers({
+        type: 'airline',
+        search: code.toLowerCase(),
+      });
+      expect((res.body.items as any[]).map((p) => p.id)).toContain(
+        created.body.id,
+      );
+    });
+
+    it('filters by active and hasModerator', async () => {
+      const prefix = unique('ProvFilter');
+      const withMod = await hotelWithModerator(t, { name: `${prefix} A` });
+      const off = await t.hotel({ name: `${prefix} B` });
+      expect(
+        (
+          await (
+            await t.admin()
+          ).patch(`/api/admin/providers/hotel/${off.id}/deactivate`, {
+            reason: 'Test',
+          })
+        ).status,
+      ).toBe(200);
+      const ids = async (query: Record<string, string>) =>
+        (
+          (await providers({ type: 'hotel', search: prefix, ...query })).body
+            .items as any[]
+        ).map((p) => p.id);
+      expect(await ids({ active: 'true' })).toEqual([withMod.hotelId]);
+      expect(await ids({ active: 'false' })).toEqual([off.id]);
+      expect(await ids({ hasModerator: 'true' })).toEqual([withMod.hotelId]);
+      expect(await ids({ hasModerator: 'false' })).toEqual([off.id]);
+    });
+
+    it('pages 10 providers per page (GEN-05)', async () => {
+      const prefix = unique('ProvPage');
+      for (let i = 0; i < 11; i++)
+        await t.hotel({ name: `${prefix} ${String(i).padStart(2, '0')}` });
+      const first = await providers({ type: 'hotel', search: prefix });
+      expect(first.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 11,
+        totalPages: 2,
+      });
+      const second = await providers({
+        type: 'hotel',
+        search: prefix,
+        page: 2,
+      });
+      expect((second.body.items as any[]).map((p) => p.name)).toEqual([
+        `${prefix} 10`,
+      ]);
+    });
+
+    it('needs a valid type and valid true/false filters', async () => {
+      expect((await providers({})).status).toBe(400);
+      expect((await providers({ type: 'resort' })).status).toBe(400);
+      expect((await providers({ type: 'hotel', active: 'maybe' })).status).toBe(
+        400,
+      );
+      expect(
+        (await providers({ type: 'hotel', hasModerator: 'maybe' })).status,
+      ).toBe(400);
+    });
+
+    it('is for admins only (ACC-11)', async () => {
+      const airline = await airlineWithModerator(t);
+      const path = '/api/admin/providers';
+      const query = { query: { type: 'airline' } };
+      expect((await t.guest().get(path, query)).status).toBe(401);
+      expect((await (await t.user()).client.get(path, query)).status).toBe(403);
+      expect((await airline.moderator.client.get(path, query)).status).toBe(
+        403,
+      );
     });
   });
 });

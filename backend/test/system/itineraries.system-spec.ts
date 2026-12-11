@@ -331,31 +331,26 @@ describe('Itineraries', () => {
         ['cairo', 2, 4, 5, day(33), day(34)],
       ]);
 
-      // ITN-07: delete the Dubai day after confirmation -> one Cairo group of 4 days.
-      expect(
-        (
-          await user.client.delete(
-            `/api/itineraries/${trip.id}/days/${days[2].id}`,
-          )
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await user.client.delete(
-            `/api/itineraries/${trip.id}/days/${days[2].id}`,
-            { query: { confirm: false } },
-          )
-        ).status,
-      ).toBe(400);
+      // ITN-07: delete the Dubai day -> one Cairo group of 4 days. The confirmation is the UI
+      // dialog (GEN-03, Mandatory row 87); the API needs no confirm flag, like DELETE of an
+      // itinerary (ITN-01) and of every other entry (not in source, Q0, F-itineraries-3).
       expect((await get(user, trip.id)).days).toHaveLength(5);
       expect(
         (
           await user.client.delete(
             `/api/itineraries/${trip.id}/days/${days[2].id}`,
-            { query: { confirm: true } },
           )
         ).status,
       ).toBe(204);
+      expect((await get(user, trip.id)).days).toHaveLength(4);
+      // The day is gone: deleting it again finds nothing.
+      expect(
+        (
+          await user.client.delete(
+            `/api/itineraries/${trip.id}/days/${days[2].id}`,
+          )
+        ).status,
+      ).toBe(404);
       full = await get(user, trip.id);
       expect((full.days as any[]).map((d) => [d.id, d.number, d.date])).toEqual(
         [
@@ -571,6 +566,34 @@ describe('Itineraries', () => {
       expect(after.days[0].activities[0].images).toHaveLength(4);
       expect((await upload(PNG, 'again.png', 'image/png')).status).toBe(201);
     });
+
+    // source: GEN-08 (Mandatory row 92) uploads outside the limits are rejected; the 20 MB upload
+    // cap (413) that logos and hotel photos already have = not in source (Q0, F-payments-1).
+    it('GEN-08: an activity image over the 20 MB upload cap is cut off with 413, like logos and hotel photos (Q0)', async () => {
+      const trip = await create(user);
+      const d = await addDay(user, trip.id, 'cairo');
+      const activity = (
+        await user.client.post(
+          `/api/itineraries/${trip.id}/days/${d.id}/activities`,
+          { name: 'Big photo', description: 'View' },
+        )
+      ).body;
+      const res = await user.client.post(
+        `/api/activities/${activity.id}/images`,
+        undefined,
+        {
+          files: [
+            {
+              field: 'image',
+              content: Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]),
+              filename: 'huge.png',
+              contentType: 'image/png',
+            },
+          ],
+        },
+      );
+      expect(res.status).toBe(413);
+    });
   });
 
   describe('ITN-14 budget (row 67), ITN-16 transport (row 68), ITN-18 conversion (row 69)', () => {
@@ -708,6 +731,40 @@ describe('Itineraries', () => {
         query: { currency: 'JPY' },
       });
       expect(await t.collection('exchangerates').countDocuments({})).toBe(1);
+    });
+
+    // source: ITN-18 (Mandatory row 69) "convert all itinerary budget amounts to the user's
+    // preferred currency"; ITN-09 (row 64) "the group's day count and budget subtotal"; Q33 answer
+    // (city-group subtotals in the preferred currency). Rounding to 0.01 is not in source (Q0).
+    it('ITN-18, ITN-09: each city-group subtotal is converted too', async () => {
+      const res = await user.client.get(
+        `/api/itineraries/${trip.id}/budget-summary`,
+        { query: { currency: 'EUR' } },
+      );
+      expect(res.status).toBe(200);
+      const rates = (await t.collection('exchangerates').findOne({}))!
+        .rates as Record<string, number>;
+      const toEur = (amount: number, from: string) =>
+        (amount * rates.EUR) / (from === 'USD' ? 1 : rates[from]);
+      const groups = res.body.convertedTotal.totalsByCityGroup as
+        any[] | undefined;
+      expect(
+        groups?.map((g) => [g.cityId, g.firstDay, g.lastDay, g.dayIds]),
+      ).toEqual([
+        ['cairo', 1, 1, [d1.id]],
+        ['dubai', 2, 2, [d2.id]],
+      ]);
+      expect(Object.keys(groups![0].totals)).toEqual(['EUR']);
+      expect(Object.keys(groups![1].totals)).toEqual(['EUR']);
+      // Cairo: USD 100 + EGP 2000; Dubai: USD 30.5 + 10 + 40 + 250.
+      expect(
+        Math.abs(
+          groups![0].totals.EUR - (toEur(100, 'USD') + toEur(2000, 'EGP')),
+        ),
+      ).toBeLessThanOrEqual(0.005);
+      expect(
+        Math.abs(groups![1].totals.EUR - toEur(330.5, 'USD')),
+      ).toBeLessThanOrEqual(0.005);
     });
 
     it("ITN-18: without a currency in the request the user's preferred currency is used", async () => {
@@ -851,12 +908,55 @@ describe('Itineraries', () => {
           currency: 'USD',
           ...body,
         });
-      expect((await post({ dayId: d1.id })).status).toBe(400);
+      // A day of another itinerary: 404 like every other "day not in this itinerary" (body dayId
+      // of a booking link, path dayId routes) = not in source (Q0, F-itineraries-4).
+      const foreignDay = await post({ dayId: d1.id });
+      expect([foreignDay.status, foreignDay.body.message]).toEqual([
+        404,
+        'Itinerary or day not found, or the itinerary belongs to another user.',
+      ]);
       expect((await post({ fromCityId: 'atlantis' })).status).toBe(400);
       expect((await post({ mode: 'rocket' })).status).toBe(400);
       expect((await post({ amount: -5 })).status).toBe(400);
       expect((await post({ currency: 'XXX' })).status).toBe(400);
       expect((await post({})).status).toBe(201);
+    });
+
+    // source: ITN-14 (Mandatory row 67) totals by category and by day. Rounded to 0.01 like the
+    // booking and converted totals = not in source (Q0, F-itineraries-6).
+    it('ITN-14: the original totals are rounded to 0.01 (0.1 + 0.2 = 0.3)', async () => {
+      const mine = await create(user);
+      const only = await addDay(user, mine.id, 'cairo');
+      for (const amount of [0.1, 0.2]) {
+        await user.client.post(
+          `/api/itineraries/${mine.id}/days/${only.id}/budgets`,
+          { category: 'food', amount, currency: 'USD' },
+        );
+      }
+      const res = await user.client.get(
+        `/api/itineraries/${mine.id}/budget-summary`,
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.totalsByCategory.food).toEqual({ USD: 0.3 });
+      expect(res.body.grandTotal).toEqual({ USD: 0.3 });
+      expect(res.body.totalsByDay[0].totals).toEqual({ USD: 0.3 });
+    });
+
+    // source: ITN-18 (Mandatory row 69) conversion; the public view reads `currency` like the
+    // budget summary (trimmed, upper case) = not in source (Q0, F-itineraries-9).
+    it('ITN-18: the public view accepts a lower-case currency like the budget summary (Q0)', async () => {
+      const mine = await create(user);
+      const only = await addDay(user, mine.id, 'cairo');
+      await user.client.post(
+        `/api/itineraries/${mine.id}/days/${only.id}/budgets`,
+        { category: 'food', amount: 10, currency: 'USD' },
+      );
+      expect((await publish(user, mine.id)).status).toBe(200);
+      const res = await t.guest().get(`/api/itineraries/public/${mine.id}`, {
+        query: { currency: ' eur ' },
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.budget.convertedTotal.currency).toBe('EUR');
     });
   });
 
@@ -982,6 +1082,33 @@ describe('Itineraries', () => {
       expect(
         (await other.client.delete(`/api/itineraries/${trip.id}`)).status,
       ).toBe(404);
+    });
+
+    // source: ITN-18 (Mandatory row 69) "convert all itinerary budget amounts to the user's
+    // preferred currency"; ITN-21 (row 71) "view a public itinerary read-only with ... budget";
+    // Q33 answer (public view uses the logged-in viewer's preferred currency); Q-fe-ITN-2 answer
+    // (guests see the original currency). Rounding to 0.01 is not in source (Q0).
+    it("ITN-18: the public view converts the budget to a logged-in viewer's preferred currency; guests get none", async () => {
+      const viewer = await t.user('Currency Viewer');
+      await viewer.client.patch('/api/users/me', { preferredCurrency: 'EUR' });
+      const res = await viewer.client.get(`/api/itineraries/public/${trip.id}`);
+      expect(res.status).toBe(200);
+      expect(res.body.budget.convertedTotal?.currency).toBe('EUR');
+      const rates = (await t.collection('exchangerates').findOne({}))!
+        .rates as Record<string, number>;
+      // The trip's budget is USD 95 (food 60, activity 20, train 15).
+      expect(Object.keys(res.body.budget.convertedTotal.grandTotal)).toEqual([
+        'EUR',
+      ]);
+      expect(
+        Math.abs(
+          res.body.budget.convertedTotal.grandTotal.EUR - 95 * rates.EUR,
+        ),
+      ).toBeLessThanOrEqual(0.005);
+      // The original amounts stay as entered.
+      expect(res.body.budget.grandTotal).toEqual({ USD: 95 });
+      const guest = await t.guest().get(`/api/itineraries/public/${trip.id}`);
+      expect(guest.body.budget.convertedTotal).toBeNull();
     });
 
     it('a clone has all days, activities and budgets, is private, credits the author and is independent', async () => {
@@ -1124,6 +1251,9 @@ describe('Itineraries', () => {
       });
       await addDay(user, source.id, 'cairo');
       await publish(user, source.id);
+      const original = await t
+        .guest()
+        .get(`/api/itineraries/public/${source.id}`);
       const clone = (
         await other.client.post(`/api/itineraries/${source.id}/clone`)
       ).body;
@@ -1140,6 +1270,10 @@ describe('Itineraries', () => {
       const kept = await get(other, clone.id);
       expect(kept.days).toHaveLength(1);
       expect(kept.originalAuthorId).toBe(user.id);
+      expect(kept.cloneAttribution).toEqual({
+        title: source.title,
+        authorName: original.body.author.name,
+      });
     });
   });
 
@@ -1177,6 +1311,9 @@ describe('Itineraries', () => {
         checkIn: day(40),
         checkOut: day(43),
       });
+      // PAY-04 (Mandatory row 98) + Q-G19-1 answer: the reused hotel search carries the platform
+      // currency at the top (PLATFORM_CURRENCY of backend/.env).
+      expect(res.body.currency).toBe(process.env.PLATFORM_CURRENCY);
       const hotelIds = (res.body.items as any[]).map((h) => h.id);
       expect(hotelIds).toContain(hotel.hotelId);
       expect(hotelIds).not.toContain(elsewhere.hotelId);

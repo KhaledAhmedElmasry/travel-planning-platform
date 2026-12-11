@@ -19,8 +19,10 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { IMAGE_UPLOAD_LIMITS } from '../uploads/image-rule';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { RevalidationService } from '../revalidation/revalidation.service';
 import type { Request } from 'express';
 import { ACCESS_COOKIE } from '../auth/auth-cookies';
 import { SessionsService } from '../auth/sessions.service';
@@ -31,7 +33,6 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import type { AuthUser } from '../common/interfaces';
 import { PaginatedList } from '../common/dto/pagination.dto';
 import { CreateDayDto } from './dto/create-day.dto';
-import { DeleteDayQueryDto } from './dto/delete-day-query.dto';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { ListItinerariesQueryDto } from './dto/list-itineraries-query.dto';
 import { SearchPublicItinerariesQueryDto } from './dto/search-public-itineraries-query.dto';
@@ -105,7 +106,21 @@ export class ItinerariesController {
   constructor(
     private readonly itinerariesService: ItinerariesService,
     private readonly sessionsService: SessionsService,
+    private readonly revalidation: RevalidationService,
   ) {}
+
+  // B5: after the owner changed the itinerary, refresh its cached public page and the author page
+  // (ISR). Changes addressed by an activity, budget or transport-cost id are refreshed in
+  // ItinerariesService.saveItinerary(), which knows the itinerary.
+  private async refresh<T>(
+    change: Promise<T>,
+    itineraryId: Types.ObjectId | string,
+    userId: string,
+  ): Promise<T> {
+    const result = await change;
+    this.revalidation.itinerary(itineraryId, userId);
+    return result;
+  }
 
   // ITN-01: registered users create private itineraries only. Visibility changes are ITN-20.
   @Post('itineraries')
@@ -141,13 +156,14 @@ export class ItinerariesController {
   async getPublic(
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Req() request: Request,
-    @Query('currency') currency?: string,
+    @Query() query: BudgetSummaryQueryDto,
   ): Promise<PublicItineraryResponse> {
-    // Public route; a logged-in viewer is identified only so that the author and admins can
-    // still open a hidden itinerary (GEN-10).
+    // Public route; a logged-in viewer is identified so that the author and admins can still
+    // open a hidden itinerary (GEN-10), and so that the budget is converted to the viewer's
+    // preferred currency when no currency is given (ITN-18, Q33).
     return this.itinerariesService.getPublic(
       id,
-      currency,
+      query.currency,
       await optionalViewer(this.sessionsService, request),
     );
   }
@@ -185,7 +201,7 @@ export class ItinerariesController {
     });
   }
 
-  // ITN-27 (bonus): link a Confirmed booking of the user to a day of the itinerary.
+  // ITN-27 (bonus): link a Confirmed or Completed booking of the user to a day of the itinerary.
   @Post('itineraries/:id/bookings')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
@@ -195,6 +211,19 @@ export class ItinerariesController {
     @Body() dto: AttachBookingDto,
   ): Promise<LinkedBookingResponse> {
     return this.itinerariesService.linkBooking(id, user.id, dto);
+  }
+
+  // ITN-27 (bonus): unlink a booking from its day (extra endpoint, not in the PDF table).
+  @Delete('itineraries/:id/bookings/:linkId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.User)
+  async unlinkBooking(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Param('linkId', ParseObjectIdPipe) linkId: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+  ): Promise<void> {
+    await this.itinerariesService.unlinkBooking(id, linkId, user.id);
   }
 
   @Get('itineraries/:id/flights')
@@ -235,11 +264,15 @@ export class ItinerariesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
   update(
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateItineraryDto,
   ): Promise<ItineraryResponse> {
-    return this.itinerariesService.update(id, user.id, dto);
+    return this.refresh(
+      this.itinerariesService.update(String(id), user.id, dto),
+      id,
+      user.id,
+    );
   }
 
   @Delete('itineraries/:id')
@@ -247,10 +280,14 @@ export class ItinerariesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
   async remove(
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @CurrentUser() user: AuthUser,
   ): Promise<void> {
-    await this.itinerariesService.remove(id, user.id);
+    await this.refresh(
+      this.itinerariesService.remove(String(id), user.id),
+      id,
+      user.id,
+    );
   }
 
   // ITN-05: adds a day at the end; the service sets its number and date.
@@ -262,7 +299,11 @@ export class ItinerariesController {
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateDayDto,
   ): Promise<DayResponse> {
-    return this.itinerariesService.addDay(id, user.id, dto);
+    return this.refresh(
+      this.itinerariesService.addDay(id, user.id, dto),
+      id,
+      user.id,
+    );
   }
 
   // ITN-08: moves a day to a new position. Declared before PATCH days/:dayId so "reorder" is
@@ -275,7 +316,11 @@ export class ItinerariesController {
     @CurrentUser() user: AuthUser,
     @Body() dto: ReorderDaysDto,
   ): Promise<ItineraryResponse> {
-    return this.itinerariesService.reorderDays(id, user.id, dto);
+    return this.refresh(
+      this.itinerariesService.reorderDays(id, user.id, dto),
+      id,
+      user.id,
+    );
   }
 
   // ITN-05: edits a day's city and notes.
@@ -288,7 +333,11 @@ export class ItinerariesController {
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateDayDto,
   ): Promise<DayResponse> {
-    return this.itinerariesService.updateDay(id, dayId, user.id, dto);
+    return this.refresh(
+      this.itinerariesService.updateDay(id, dayId, user.id, dto),
+      id,
+      user.id,
+    );
   }
 
   @Delete('itineraries/:id/days/:dayId')
@@ -299,14 +348,13 @@ export class ItinerariesController {
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Param('dayId', ParseObjectIdPipe) dayId: Types.ObjectId,
     @CurrentUser() user: AuthUser,
-    @Query() query: DeleteDayQueryDto,
   ): Promise<void> {
-    if (!query.confirm) {
-      throw new BadRequestException(
-        'Confirmation is required to delete an itinerary day.',
-      );
-    }
-    await this.itinerariesService.deleteDay(id, dayId, user.id);
+    // The confirmation is the UI dialog (GEN-03), as for every other delete (Q0).
+    await this.refresh(
+      this.itinerariesService.deleteDay(id, dayId, user.id),
+      id,
+      user.id,
+    );
   }
 
   @Post('itineraries/:id/days/:dayId/activities')
@@ -344,7 +392,7 @@ export class ItinerariesController {
   }
 
   @Post('activities/:id/images')
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', { limits: IMAGE_UPLOAD_LIMITS }))
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.User)
   attachActivityImage(

@@ -258,6 +258,33 @@ describe('Flight booking, payment and refunds', () => {
         ).status,
       ).toBe(403);
     });
+
+    // source: ACC-10/ACC-11 (other roles get 403); one 403 text for "wrong role" on every route
+    // (the role guard's "You do not have permission to do this") = not in source (Q0, F-payments-4).
+    it('a wrong role gets the same 403 text on booking and payment routes as on other user routes (Q0)', async () => {
+      const flight = await bookableFlight(airline, { inDays: 45 });
+      const admin = await t.admin();
+      const onHold = await admin.post(
+        '/api/flight-bookings/hold',
+        request(flight.id),
+      );
+      const onPayment = await airline.moderator.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: '000000000000000000000000',
+        paymentMethodId: 'pm_card_visa',
+      });
+      const onItineraries = await admin.get('/api/itineraries');
+      expect([onHold.status, onPayment.status, onItineraries.status]).toEqual([
+        403, 403, 403,
+      ]);
+      expect([onHold.body.message, onPayment.body.message]).toEqual([
+        onItineraries.body.message,
+        onItineraries.body.message,
+      ]);
+      expect(onItineraries.body.message).toBe(
+        'You do not have permission to do this',
+      );
+    });
   });
 
   describe('FLT-22 seat hold (Mandatory row 31), GEN-11 lifecycle', () => {
@@ -469,6 +496,10 @@ describe('Flight booking, payment and refunds', () => {
         paymentMethodId: 'pm_card_visa',
       });
       expect(blocked.status).toBe(400);
+      // The text a user reads names no requirement id (Q0, G14).
+      expect(blocked.body.message).toBe(
+        'Accept the provider policies before paying.',
+      );
       // The checkbox must really be ticked.
       expect(
         (
@@ -642,6 +673,82 @@ describe('Flight booking, payment and refunds', () => {
         return res.body.status === 'confirmed' ? res.body : undefined;
       }, 'the retried payment to confirm the booking');
       expect(confirmed.payment.status).toBe('succeeded');
+    });
+
+    // source: Mandatory row 56 PAY-01 "On failure an error is shown and the user may retry until the hold
+    // expires". A reloaded payment page no longer knows the payment id, so POST /api/payments retries the
+    // booking's failed payment: not in source (Q0).
+    it('after a declined card, POST /api/payments again retries the same payment (e.g. after a page reload)', async () => {
+      const flight = await bookableFlight(airline, { inDays: 49 });
+      const booking = (await hold(user, flight.id)).body;
+      await acceptPolicies(user.client, 'flight', booking.id);
+      const declined = await user.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: booking.id,
+        paymentMethodId: 'pm_card_chargeDeclined',
+      });
+      expect(declined.status).toBe(201);
+      expect(declined.body.status).toBe('failed');
+
+      const again = await user.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: booking.id,
+        paymentMethodId: 'pm_card_visa',
+      });
+      expect(again.status).toBe(201);
+      expect(again.body.id).toBe(declined.body.id);
+      expect(again.body.stripePaymentId).toBe(declined.body.stripePaymentId);
+      expect(again.body.failureMessage).toBeNull();
+      const confirmed = await t.eventually(async () => {
+        const res = await bookingDetails(user.client, 'flight', booking.id);
+        return res.body.status === 'confirmed' ? res.body : undefined;
+      }, 'the second payment attempt to confirm the booking');
+      expect(confirmed.payment.status).toBe('succeeded');
+      expect(
+        await t
+          .collection('payments')
+          .countDocuments({ bookingId: t.oid(booking.id as string) }),
+      ).toBe(1);
+    });
+
+    // source: Mandatory row 56 PAY-01 (retry "on failure"); 409 + message: not in source (Q0, openapi.yaml).
+    it('retrying a payment that has not failed is refused with 409', async () => {
+      const flight = await bookableFlight(
+        airline,
+        { inDays: 49 },
+        { seats: 2 },
+      );
+      const unpaid = (await hold(user, flight.id)).body;
+      await acceptPolicies(user.client, 'flight', unpaid.id);
+      const started = await user.client.post('/api/payments', {
+        bookingType: 'flight',
+        bookingId: unpaid.id,
+      });
+      expect(started.status).toBe(201);
+      const retryStarted = await user.client.post(
+        `/api/payments/${started.body.id}/retry`,
+        { paymentMethodId: 'pm_card_visa' },
+      );
+      expect(retryStarted.status).toBe(409);
+      expect(retryStarted.body.message).toBe(
+        'Only a failed payment can be retried; this payment is pending.',
+      );
+
+      const paid = (await hold(user, flight.id)).body;
+      const { payment } = await payAndConfirm(
+        t,
+        user.client,
+        'flight',
+        paid.id as string,
+      );
+      const retryPaid = await user.client.post(
+        `/api/payments/${payment.id}/retry`,
+        { paymentMethodId: 'pm_card_visa' },
+      );
+      expect(retryPaid.status).toBe(409);
+      expect(retryPaid.body.message).toBe(
+        'Only a failed payment can be retried; this payment is succeeded.',
+      );
     });
 
     it('a card that needs 3D Secure does not confirm the booking until Stripe reports success', async () => {
@@ -1227,6 +1334,42 @@ describe('Flight booking, payment and refunds', () => {
       }
     });
 
+    // Team leader decision 24 Nov: Upcoming also lists held (Pending Payment) bookings until the hold
+    // ends, with holdExpiresAt; ACC-12 still counts Confirmed bookings only.
+    it('Upcoming also lists a held booking with its hold time until the hold ends; a hold alone does not block deactivation', async () => {
+      // Own flight: these holds must not change the seats FLT-29 counts on flightId.
+      const heldFlight = await bookableFlight(mine, { inDays: 35 });
+      const holder = await t.user('Hold Holder');
+      const held = (await hold(holder, heldFlight.id, [adult('Held One')]))
+        .body;
+      const items = (
+        await holder.client.get('/api/flight-bookings', {
+          query: { group: 'upcoming' },
+        })
+      ).body.items as any[];
+      expect(items.map((b) => [b.id, b.status, b.holdExpiresAt])).toEqual([
+        [held.id, 'pending_payment', held.holdExpiresAt],
+      ]);
+
+      await t
+        .collection('flightbookings')
+        .updateOne(
+          { _id: t.oid(held.id as string) },
+          { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
+        );
+      expect(
+        (
+          await holder.client.get('/api/flight-bookings', {
+            query: { group: 'upcoming' },
+          })
+        ).body.total,
+      ).toBe(0);
+
+      const other = await t.user('Hold Only');
+      await hold(other, heldFlight.id, [adult('Held Two')]);
+      expect((await other.client.delete('/api/users/me')).status).toBe(204);
+    });
+
     it('full details show flight, passengers, total and payment status', async () => {
       const res = await bookingDetails(
         owner.client,
@@ -1317,6 +1460,132 @@ describe('Flight booking, payment and refunds', () => {
       ).toBe(403);
     });
 
+    // source: team leader decision 29 Nov: after departure the bookings are Completed (GEN-11), so the
+    // manifest and the CSV also include Completed bookings; Cancelled stays out of the CSV.
+    describe('FLT-29 a departed flight', () => {
+      let departedId: string;
+      let completed: any;
+      let confirmed: any;
+      let cancelled: any;
+      let pendingId: string;
+
+      beforeAll(async () => {
+        const flight = await bookableFlight(mine, { inDays: 3 });
+        departedId = flight.id;
+        const paid = async (name: string) => {
+          const { id } = (await hold(owner, departedId, [adult(name)])).body;
+          return (await payAndConfirm(t, owner.client, 'flight', id as string))
+            .booking;
+        };
+        completed = await paid('Flown One');
+        confirmed = await paid('Going One');
+        cancelled = await paid('Left One');
+        await owner.client.post(`/api/flight-bookings/${cancelled.id}/cancel`);
+        pendingId = (await hold(owner, departedId, [adult('Unpaid One')])).body
+          .id as string;
+        await t
+          .collection('flightbookings')
+          .updateOne(
+            { _id: t.oid(completed.id as string) },
+            { $set: { 'segments.0.departureAt': new Date(Date.now() - 1000) } },
+          );
+        await t.service(FlightBookingLifecycleService).completeDeparted();
+      });
+
+      const manifest = (query: Record<string, string | number> = {}) =>
+        mine.moderator.client.get(`/api/flights/${departedId}/bookings`, {
+          query,
+        });
+
+      it('lists Completed bookings with their real status, newest first, without unpaid ones', async () => {
+        const res = await manifest();
+        expect(res.status).toBe(200);
+        expect((res.body.items as any[]).map((b) => [b.id, b.status])).toEqual([
+          [cancelled.id, 'cancelled'],
+          [confirmed.id, 'confirmed'],
+          [completed.id, 'completed'],
+        ]);
+        expect(res.body.total).toBe(3);
+        expect((res.body.items as any[])[2]).toEqual({
+          id: completed.id,
+          reference: completed.reference,
+          passengerNames: ['Flown One'],
+          cabinClass: 'economy',
+          seats: 1,
+          status: 'completed',
+        });
+      });
+
+      it.each(['completed', 'confirmed', 'cancelled'])(
+        'filters by status=%s',
+        async (status) => {
+          const res = await manifest({ status });
+          expect(res.status).toBe(200);
+          const expected = { completed, confirmed, cancelled }[status];
+          expect(
+            (res.body.items as any[]).map((b) => [b.id, b.status]),
+          ).toEqual([[expected.id, status]]);
+        },
+      );
+
+      it.each(['pending_payment', 'expired', 'Confirmed'])(
+        'refuses status=%s with the accepted values',
+        async (status) => {
+          const res = await manifest({ status });
+          expect(res.status).toBe(400);
+          expect(res.body.fieldErrors).toEqual([
+            {
+              field: 'status',
+              messages: [
+                'status must be one of the following values: confirmed, completed, cancelled',
+              ],
+            },
+          ]);
+        },
+      );
+
+      it('the CSV has the passengers of Confirmed and Completed bookings with their real status', async () => {
+        const res = await mine.moderator.client.get(
+          `/api/flights/${departedId}/passengers/export`,
+        );
+        expect(res.status).toBe(200);
+        expect(res.text).toBe(
+          [
+            'reference,passengerName,type,cabin,status',
+            `${completed.reference},Flown One,adult,economy,completed`,
+            `${confirmed.reference},Going One,adult,economy,confirmed`,
+            '',
+          ].join('\n'),
+        );
+        expect(await stored(pendingId)).toMatchObject({
+          status: 'pending_payment',
+        });
+      });
+
+      // Last in this block: it adds 11 bookings to the flight.
+      it('bookings created at the same moment keep one fixed order across pages (GEN-05)', async () => {
+        const original = await stored(completed.id as string);
+        const createdAt = new Date(Date.now() + 60_000);
+        const copies = Array.from({ length: 11 }, (_, i) => ({
+          ...original,
+          _id: t.oid(`0000000000000000000000${(16 + i).toString(16)}`),
+          reference: `SAME${String(i).padStart(2, '0')}`,
+          createdAt,
+        }));
+        await t.collection('flightbookings').insertMany(copies);
+        const ids = [
+          ...(await manifest({ page: 1 })).body.items,
+          ...(await manifest({ page: 2 })).body.items,
+        ].map((b: any) => b.id as string);
+        expect(ids).toEqual([
+          ...copies.map((c) => String(c._id)).reverse(),
+          cancelled.id,
+          confirmed.id,
+          completed.id,
+        ]);
+      });
+    });
+
     it('ACC-17: the admin sees a read-only list of all bookings, filterable by type, status and date range', async () => {
       const admin = await t.admin();
       const res = await admin.get('/api/admin/bookings', {
@@ -1388,6 +1657,354 @@ describe('Flight booking, payment and refunds', () => {
     });
   });
 
+  // source: 01-questions.md Q21 ANSWER "moderators (own provider's bookings) can: view + export
+  // passenger list; cancel a booking; edit booking details"; Q24 ANSWER "names/contact only
+  // (passenger names, guest names, contact details); no dates/rooms/seats/flights".
+  // source: Mandatory row 58 PAY-03 "provider-initiated cancellations at 100%", "The user receives an
+  // in-app notification"; row 95 GEN-11 "Confirmed -> Cancelled (user or provider cancellation)".
+  // source: Mandatory row 35 FLT-29 "airline moderator" + ACC-11 (row 10) "moderators may view bookings
+  // for their own hotel or airline ... Unauthorised requests shall be rejected (403/404)".
+  // not in source (Q0): the routes, status codes and messages; seats returned on a moderator
+  // cancellation (as FLT-25); both actions only for a Confirmed booking before its first departure.
+  describe('Q21/Q24 the airline moderator cancels or edits one booking (FLT-29 row 35, PAY-03 row 58, GEN-11 row 95)', () => {
+    const cancelBooking = (
+      client: Account['client'],
+      flightId: string,
+      id: string,
+    ) => client.post(`/api/flights/${flightId}/bookings/${id}/cancel`);
+    const editBooking = (
+      client: Account['client'],
+      flightId: string,
+      id: string,
+      body: unknown,
+    ) => client.patch(`/api/flights/${flightId}/bookings/${id}`, body);
+
+    it('cancel: the Confirmed booking is Cancelled with a 100% refund, its seats return, the user is notified; other bookings stay', async () => {
+      const mine = await airlineWithModerator(t);
+      // 3 days before departure the airline tiers would give 10%; a provider cancellation is 100%.
+      const flight = await bookableFlight(
+        mine,
+        { inDays: 3 },
+        { seats: 5, price: 15000 },
+      );
+      const traveller = await t.user('Airline Cancelled');
+      const keeper = await t.user('Booking Kept');
+      const target = (
+        await hold(traveller, flight.id, [
+          adult('Target One'),
+          adult('Target Two'),
+        ])
+      ).body;
+      const { payment } = await payAndConfirm(
+        t,
+        traveller.client,
+        'flight',
+        target.id as string,
+      );
+      const kept = (await hold(keeper, flight.id)).body;
+      await payAndConfirm(t, keeper.client, 'flight', kept.id as string);
+      expect(await seatsRemaining(t, flight.id)).toBe(2);
+      const reference = (await stored(target.id as string))!.reference;
+
+      const res = await cancelBooking(
+        mine.moderator.client,
+        flight.id,
+        target.id as string,
+      );
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: target.id,
+        reference,
+        passengerNames: ['Target One', 'Target Two'],
+        cabinClass: 'economy',
+        seats: 2,
+        status: 'cancelled',
+        refund: {
+          amount: 30000,
+          refundPercentage: 100,
+          reason: 'provider_cancellation',
+        },
+      });
+      expect(await seatsRemaining(t, flight.id)).toBe(4);
+
+      const refund = await t.eventually(async () => {
+        const details = await bookingDetails(
+          traveller.client,
+          'flight',
+          target.id as string,
+        );
+        return details.body.refund?.status === 'refunded'
+          ? details.body.refund
+          : undefined;
+      }, 'the 100% refund');
+      expect(refund).toMatchObject({ amount: 30000, refundPercentage: 100 });
+      const stripeRefund = await t.stripe.refunds.retrieve(
+        refund.stripeRefundId as string,
+      );
+      expect(stripeRefund).toMatchObject({
+        amount: 30000,
+        status: 'succeeded',
+        payment_intent: payment.stripePaymentId,
+      });
+
+      const told = (await notifications(traveller.client)).filter(
+        (n) => n.title === 'Flight booking cancelled by the airline',
+      );
+      expect(told).toHaveLength(1);
+      expect(told[0].message).toContain(
+        `The airline cancelled booking ${reference} (`,
+      );
+      expect(
+        (await bookingDetails(keeper.client, 'flight', kept.id as string)).body
+          .status,
+      ).toBe('confirmed');
+      // The manifest shows it as Cancelled.
+      const manifest = await mine.moderator.client.get(
+        `/api/flights/${flight.id}/bookings`,
+      );
+      expect(
+        (manifest.body.items as any[]).find((b) => b.id === target.id).status,
+      ).toBe('cancelled');
+    });
+
+    it('cancel: only the moderator of the flight airline (401/403), only a booking of this flight (404), only a Confirmed booking before departure (409)', async () => {
+      const mine = await airlineWithModerator(t);
+      const flight = await bookableFlight(mine, { inDays: 30 });
+      const otherFlight = await bookableFlight(mine, { inDays: 31 });
+      const owner = await t.user('Cancel Guarded');
+      const booking = (await hold(owner, flight.id)).body;
+      await payAndConfirm(t, owner.client, 'flight', booking.id as string);
+      const id = booking.id as string;
+      const other = await airlineWithModerator(t);
+
+      expect((await cancelBooking(t.guest(), flight.id, id)).status).toBe(401);
+      expect((await cancelBooking(owner.client, flight.id, id)).status).toBe(
+        403,
+      );
+      const otherMod = await cancelBooking(
+        other.moderator.client,
+        flight.id,
+        id,
+      );
+      expect(otherMod.status).toBe(403);
+      expect(otherMod.body.message).toBe(
+        "Not the moderator of this flight's airline.",
+      );
+      const wrongFlight = await cancelBooking(
+        mine.moderator.client,
+        otherFlight.id,
+        id,
+      );
+      expect(wrongFlight.status).toBe(404);
+      expect(wrongFlight.body.message).toBe(
+        'Booking not found on this flight.',
+      );
+      expect(
+        (await cancelBooking(mine.moderator.client, flight.id, 'not-an-id'))
+          .status,
+      ).toBe(400);
+      // Nothing changed.
+      expect((await stored(id))!.status).toBe('confirmed');
+
+      // GEN-11: a Pending Payment booking cannot become Cancelled.
+      const pending = (await hold(await t.user('Still Paying'), flight.id))
+        .body;
+      const pendingRes = await cancelBooking(
+        mine.moderator.client,
+        flight.id,
+        pending.id as string,
+      );
+      expect(pendingRes.status).toBe(409);
+      expect(pendingRes.body.message).toBe(
+        'This booking is pending_payment; only a confirmed booking can be cancelled.',
+      );
+
+      // After the first flight departed: refused.
+      await t
+        .collection('flightbookings')
+        .updateOne(
+          { _id: t.oid(id) },
+          { $set: { 'segments.0.departureAt': new Date(Date.now() - 60_000) } },
+        );
+      const departed = await cancelBooking(
+        mine.moderator.client,
+        flight.id,
+        id,
+      );
+      expect(departed.status).toBe(409);
+      expect(departed.body.message).toBe(
+        'The flight has already departed; the booking cannot be cancelled.',
+      );
+      expect((await stored(id))!.status).toBe('confirmed');
+    });
+
+    it('edit: changes only the passenger names; the booking, e-ticket data and CSV show the new names', async () => {
+      const mine = await airlineWithModerator(t);
+      const flight = await bookableFlight(mine, { inDays: 30 });
+      const owner = await t.user('Name Owner');
+      const first = adult('Mona Adell');
+      const second = adult('Omar Adel');
+      const booking = (await hold(owner, flight.id, [first, second])).body;
+      await payAndConfirm(t, owner.client, 'flight', booking.id as string);
+      const id = booking.id as string;
+      const before = (await stored(id))!;
+
+      const res = await editBooking(mine.moderator.client, flight.id, id, {
+        passengers: [{ fullName: 'Mona Adel' }, { fullName: 'Omar Adel' }],
+      });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        id,
+        reference: before.reference,
+        passengerNames: ['Mona Adel', 'Omar Adel'],
+        cabinClass: 'economy',
+        seats: 2,
+        status: 'confirmed',
+      });
+
+      const after = (await stored(id))!;
+      expect(
+        after.passengers.map((p: any) => [
+          p.fullName,
+          p.dateOfBirth,
+          p.passportNumber,
+        ]),
+      ).toEqual([
+        ['Mona Adel', first.dateOfBirth, first.passportNumber],
+        ['Omar Adel', second.dateOfBirth, second.passportNumber],
+      ]);
+      expect(after).toMatchObject({
+        status: 'confirmed',
+        seats: before.seats,
+        totalAmount: before.totalAmount,
+      });
+      expect(after.segments).toEqual(before.segments);
+      expect(
+        (
+          (await bookingDetails(owner.client, 'flight', id)).body
+            .passengers as any[]
+        ).map((p) => p.fullName),
+      ).toEqual(['Mona Adel', 'Omar Adel']);
+      const csv = await mine.moderator.client.get(
+        `/api/flights/${flight.id}/passengers/export`,
+      );
+      expect(csv.text).toContain(
+        `${before.reference},Mona Adel,adult,economy,confirmed`,
+      );
+      expect(csv.text).not.toContain('Mona Adell');
+    });
+
+    it('edit: anything but names is refused with 400 and nothing changes', async () => {
+      const mine = await airlineWithModerator(t);
+      const flight = await bookableFlight(mine, { inDays: 30 });
+      const owner = await t.user('Edit Refused');
+      const booking = (
+        await hold(owner, flight.id, [adult('Only Name'), adult('Second Name')])
+      ).body;
+      await payAndConfirm(t, owner.client, 'flight', booking.id as string);
+      const id = booking.id as string;
+      const before = (await stored(id))!;
+
+      const passport = await editBooking(mine.moderator.client, flight.id, id, {
+        passengers: [
+          { fullName: 'Only Name', passportNumber: 'X1234567' },
+          { fullName: 'Second Name' },
+        ],
+      });
+      expect(passport.status).toBe(400);
+      expect(passport.body.fieldErrors).toEqual([
+        {
+          field: 'passengers.0.passportNumber',
+          messages: ['property passportNumber should not exist'],
+        },
+      ]);
+      const seats = await editBooking(mine.moderator.client, flight.id, id, {
+        passengers: [{ fullName: 'Only Name' }, { fullName: 'Second Name' }],
+        seats: 1,
+      });
+      expect(seats.status).toBe(400);
+      expect(seats.body.fieldErrors).toEqual([
+        { field: 'seats', messages: ['property seats should not exist'] },
+      ]);
+      const count = await editBooking(mine.moderator.client, flight.id, id, {
+        passengers: [{ fullName: 'Only Name' }],
+      });
+      expect(count.status).toBe(400);
+      expect(count.body.message).toBe(
+        'Send one name for each of the 2 passengers, in the booking order.',
+      );
+      const blank = await editBooking(mine.moderator.client, flight.id, id, {
+        passengers: [{ fullName: '  ' }, { fullName: 'Second Name' }],
+      });
+      expect(blank.status).toBe(400);
+      expect((await stored(id))!.passengers).toEqual(before.passengers);
+    });
+
+    it('edit: only the moderator of the flight airline (401/403), only a booking of this flight (404), only a Confirmed booking before departure (409)', async () => {
+      const mine = await airlineWithModerator(t);
+      const flight = await bookableFlight(mine, { inDays: 30 });
+      const otherFlight = await bookableFlight(mine, { inDays: 31 });
+      const owner = await t.user('Edit Guarded');
+      const booking = (await hold(owner, flight.id, [adult('Guarded Name')]))
+        .body;
+      await payAndConfirm(t, owner.client, 'flight', booking.id as string);
+      const id = booking.id as string;
+      const body = { passengers: [{ fullName: 'Changed Name' }] };
+      const other = await airlineWithModerator(t);
+
+      expect((await editBooking(t.guest(), flight.id, id, body)).status).toBe(
+        401,
+      );
+      expect(
+        (await editBooking(owner.client, flight.id, id, body)).status,
+      ).toBe(403);
+      expect(
+        (await editBooking(other.moderator.client, flight.id, id, body)).status,
+      ).toBe(403);
+      const wrongFlight = await editBooking(
+        mine.moderator.client,
+        otherFlight.id,
+        id,
+        body,
+      );
+      expect(wrongFlight.status).toBe(404);
+      expect(wrongFlight.body.message).toBe(
+        'Booking not found on this flight.',
+      );
+
+      const pending = (await hold(await t.user('Edit Pending'), flight.id))
+        .body;
+      const pendingRes = await editBooking(
+        mine.moderator.client,
+        flight.id,
+        pending.id as string,
+        body,
+      );
+      expect(pendingRes.status).toBe(409);
+      expect(pendingRes.body.message).toBe(
+        'This booking is pending_payment; only a confirmed booking can be edited.',
+      );
+
+      await t
+        .collection('flightbookings')
+        .updateOne(
+          { _id: t.oid(id) },
+          { $set: { 'segments.0.departureAt': new Date(Date.now() - 60_000) } },
+        );
+      const departed = await editBooking(
+        mine.moderator.client,
+        flight.id,
+        id,
+        body,
+      );
+      expect(departed.status).toBe(409);
+      expect(departed.body.message).toBe(
+        'The flight has already departed; the booking cannot be edited.',
+      );
+      expect((await stored(id))!.passengers[0].fullName).toBe('Guarded Name');
+    });
+  });
+
   describe('ACC-15 deactivating an airline (Mandatory row 14, PDF 8.2 "affected parties")', () => {
     it('notifies each user with a Confirmed booking once; the booking stays valid; a pending hold gets no message', async () => {
       const admin = await t.admin();
@@ -1421,6 +2038,56 @@ describe('Flight booking, payment and refunds', () => {
       expect(
         (await bookingDetails(booked.client, 'flight', first)).body.status,
       ).toBe('confirmed');
+    });
+
+    // Khaled decision 2026-12-04 (STATE.md Decisions, "Block all pages, but keep reservations"): the moderator of a
+    // deactivated airline still views, exports, edits and cancels the existing bookings of its flights (FLT-29 row
+    // 35, Q21/Q24); everything else stays blocked (ACC-15 row 14).
+    it('the moderator of a deactivated airline still lists, exports, edits and cancels its bookings; managing the flight stays blocked', async () => {
+      const admin = await t.admin();
+      const own = await airlineWithModerator(t);
+      const flight = await bookableFlight(own, { inDays: 20 });
+      const traveller = await t.user('Kept Traveller');
+      const edited = (await hold(traveller, flight.id, [adult('Mona Adell')]))
+        .body.id as string;
+      const cancelled = (await hold(traveller, flight.id)).body.id as string;
+      await payAndConfirm(t, traveller.client, 'flight', edited);
+      await payAndConfirm(t, traveller.client, 'flight', cancelled);
+      expect(
+        (
+          await admin.patch(
+            `/api/admin/providers/airline/${own.airlineId}/deactivate`,
+            { reason: 'Audit' },
+          )
+        ).status,
+      ).toBe(200);
+      const mod = own.moderator.client;
+
+      const list = await mod.get(`/api/flights/${flight.id}/bookings`);
+      expect(list.status).toBe(200);
+      expect((list.body.items as any[]).map((b) => b.id).sort()).toEqual(
+        [edited, cancelled].sort(),
+      );
+      const csv = await mod.get(`/api/flights/${flight.id}/passengers/export`);
+      expect(csv.status).toBe(200);
+      expect(csv.text).toContain('Mona Adell');
+
+      const edit = await mod.patch(
+        `/api/flights/${flight.id}/bookings/${edited}`,
+        { passengers: [{ fullName: 'Mona Adel' }] },
+      );
+      expect(edit.status).toBe(200);
+      expect(edit.body.passengerNames).toEqual(['Mona Adel']);
+      const cancel = await mod.post(
+        `/api/flights/${flight.id}/bookings/${cancelled}/cancel`,
+      );
+      expect(cancel.status).toBe(200);
+      expect(cancel.body.status).toBe('cancelled');
+
+      // Managing the flight itself stays blocked (403 "This airline is deactivated.").
+      const cancelFlight = await mod.post(`/api/flights/${flight.id}/cancel`);
+      expect(cancelFlight.status).toBe(403);
+      expect(cancelFlight.body.message).toBe('This airline is deactivated.');
     });
   });
 });

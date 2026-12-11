@@ -1,23 +1,40 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Connection, isValidObjectId, Model } from 'mongoose';
+import {
+  ClientSession,
+  Connection,
+  FilterQuery,
+  isValidObjectId,
+  Model,
+  Types,
+} from 'mongoose';
 import { RoomInventoryService } from '../hotel-bookings/room-inventory.service';
 import { platformCurrency } from '../payments/platform-currency';
 import { HotelBooking } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { dateOnly, formatDate, todayUtc } from '../hotel-bookings/stay-dates';
-import { assertManagesHotel } from '../common/guards/ownership';
+import {
+  assertManagesHotel,
+  HOTEL_DEACTIVATED,
+} from '../common/guards/ownership';
 import type { AuthUser } from '../common/interfaces';
 import {
   RoomAvailabilityAction,
   UpdateRoomAvailabilityDto,
 } from './dto/update-room-availability.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
+import { ListRoomsQueryDto } from './dto/list-rooms-query.dto';
+import {
+  DEFAULT_PAGE_SIZE,
+  getPaginationOffset,
+  paginate,
+} from '../common/dto';
 import {
   addRange,
   formatRanges,
@@ -50,6 +67,48 @@ export class RoomsService {
     private readonly inventory: RoomInventoryService,
     private readonly config: ConfigService,
   ) {}
+
+  // --- P-43 rooms list (extra endpoint, MILESTONE2 spec section 8) ---
+
+  // The hotel's rooms for its moderator, room number A to Z, 10 per page (GEN-05). everReserved
+  // is the HTL-06 delete rule (see deleteRoom): the room was held at least once, or a
+  // reservation lists it.
+  async listRooms(hotelId: string, actor: AuthUser, query: ListRoomsQueryDto) {
+    await this.assertModeratorOfHotel(hotelId, actor);
+    const filter: FilterQuery<Room> = { hotelId: new Types.ObjectId(hotelId) };
+    if (query.active !== undefined) filter.active = query.active;
+    const page = query.page ?? 1;
+    const { skip, limit } = getPaginationOffset(page, DEFAULT_PAGE_SIZE);
+    const [rooms, total] = await Promise.all([
+      this.roomModel
+        .find(filter)
+        .sort({ roomNumber: 1, _id: 1 })
+        .skip(skip)
+        .limit(limit)
+        .exec(),
+      this.roomModel.countDocuments(filter).exec(),
+    ]);
+    const listed = new Set(
+      (
+        await this.connection
+          .model<HotelBooking>(HotelBooking.name)
+          .distinct('rooms.roomId', {
+            'rooms.roomId': { $in: rooms.map((r) => r._id) },
+          })
+          .exec()
+      ).map((id) => String(id)),
+    );
+    const items = rooms.map((room) => ({
+      ...this.toRoomResponse(room),
+      everReserved:
+        room.lastReservedAt != null || listed.has(room.id as string),
+    }));
+    // PAY-04 + Q-G19-1: the platform currency also for a hotel without rooms (Add room form).
+    return {
+      ...paginate(items, total, page, DEFAULT_PAGE_SIZE),
+      currency: platformCurrency(this.config),
+    };
+  }
 
   // --- HTL-05: edit beds, maximum occupancy and price per night; HTL-06: deactivate ---
 
@@ -223,15 +282,15 @@ export class RoomsService {
 
   // --- helpers ---
 
-  // 404 if the hotel does not exist, 403 if the user is not the moderator of THIS hotel (ACC-11).
+  // 404 if the hotel does not exist, 403 if the user is not the moderator of THIS hotel (ACC-11),
+  // 403 if an admin deactivated the hotel (ACC-15, GEN-13, as airlines).
   private async assertModeratorOfHotel(hotelId: string, actor: AuthUser) {
-    if (
-      !isValidObjectId(hotelId) ||
-      !(await this.hotelModel.exists({ _id: hotelId }))
-    ) {
-      throw new NotFoundException('Hotel not found.');
-    }
+    const hotel = isValidObjectId(hotelId)
+      ? await this.hotelModel.findById(hotelId, { active: 1 }).lean()
+      : null;
+    if (!hotel) throw new NotFoundException('Hotel not found.');
     assertManagesHotel(actor, hotelId);
+    if (!hotel.active) throw new ForbiddenException(HOTEL_DEACTIVATED);
   }
 
   // The room must exist AND belong to this hotel. Reading it inside the transaction comes

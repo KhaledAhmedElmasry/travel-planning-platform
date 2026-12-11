@@ -11,7 +11,7 @@ const REQUIRED = [
   'PLATFORM_CURRENCY',
 ] as const;
 // FXRATES_API_KEY (ITN-18) is optional: the free FXRatesAPI endpoint answers without a key; when
-// it is set, it is sent with every request.
+// it is set, it is sent with every request. FXRATES_API_URL (optional) replaces the API address.
 
 // PLATFORM_CURRENCY (PAY-04): the single currency of every flight and hotel price,
 // payment and refund. A 3-letter uppercase ISO 4217 code, e.g. USD. Read it with

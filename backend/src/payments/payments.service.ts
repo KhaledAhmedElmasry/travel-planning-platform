@@ -14,6 +14,7 @@ import Stripe from 'stripe';
 import { BookingStatus, BookingType } from '../common/enums';
 import { BookingGateway } from './booking-gateway.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
+import { FareChangeService } from './fare-change.service';
 import { RetryPaymentDto } from './dto/retry-payment.dto';
 import { PayableBooking } from './interfaces/payable-booking.interface';
 import { isDuplicateKeyError } from './is-duplicate-key-error';
@@ -65,6 +66,7 @@ export class PaymentsService {
     private readonly config: ConfigService,
     private readonly bookings: BookingGateway,
     private readonly refunds: RefundsService,
+    private readonly fareChange: FareChangeService,
   ) {}
 
   // POST /api/payments (PAY-01)
@@ -86,15 +88,17 @@ export class PaymentsService {
       if (existing.status === PaymentStatus.Succeeded) {
         throw new ConflictException('This booking is already paid.');
       }
-      if (existing.status === PaymentStatus.Failed) {
-        throw new ConflictException(
-          `The last payment for this booking failed. Retry it with POST /api/payments/${existing._id.toString()}/retry.`,
-        );
-      }
       if (existing.status === PaymentStatus.Cancelled) {
         throw new ConflictException(
           'The payment for this booking was cancelled.',
         );
+      }
+      // PAY-01: the user may retry a failed payment until the hold expires, also after a page
+      // reload that lost the payment id (same as POST /api/payments/:id/retry).
+      if (existing.status === PaymentStatus.Failed) {
+        existing.status = PaymentStatus.Pending;
+        existing.failureMessage = undefined;
+        await existing.save();
       }
       // Still pending (e.g. the page was reloaded): continue with the same PaymentIntent.
       return this.attempt(existing, dto.paymentMethodId);
@@ -226,7 +230,12 @@ export class PaymentsService {
       case 'refund.created':
       case 'refund.updated':
       case 'refund.failed':
-        await this.refunds.onStripeRefundEvent(event.data.object);
+        // FLT-27 (Q30): the refunds of a flight change have their own records.
+        if (event.data.object.metadata?.purpose === 'fare_change') {
+          await this.fareChange.onStripeRefundEvent(event.data.object);
+        } else {
+          await this.refunds.onStripeRefundEvent(event.data.object);
+        }
         break;
       default:
         break;
@@ -394,7 +403,7 @@ export class PaymentsService {
     }
     if (!booking.policiesAcceptedAt) {
       throw new BadRequestException(
-        'Accept the provider policies before paying (PAY-02).',
+        'Accept the provider policies before paying.',
       );
     }
     if (booking.currency.toUpperCase() !== platformCurrency(this.config)) {

@@ -18,6 +18,11 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts",
+    "seed:demo": "ts-node -r tsconfig-paths/register src/database/seed-demo.ts",
+    "seed:large": "ts-node -r tsconfig-paths/register src/database/seed-large.ts",
+    "seed:eval": "ts-node -r tsconfig-paths/register src/database/seed-eval.ts seed",
+    "seed:eval:reset": "ts-node -r tsconfig-paths/register src/database/seed-eval.ts reset",
+    "seed:eval:live": "ts-node -r tsconfig-paths/register src/database/seed-eval.ts live",
     "test:system": "jest --config test/jest-system.json --runInBand"
   },
   "dependencies": {

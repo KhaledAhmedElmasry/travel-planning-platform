@@ -6,6 +6,7 @@ import { JPG, PNG, TestApp, day } from '../support/harness';
 import {
   AirlineSetup,
   addCabin,
+  adult,
   airlineWithModerator,
   bookableFlight,
   createFlight,
@@ -78,6 +79,40 @@ describe('Airlines, airports and flights', () => {
   });
 
   describe('FLT-01 airline profile (Mandatory row 17), GEN-08 logo', () => {
+    // source: GEN-08 (Mandatory row 92) uploads outside the limits are rejected. A file over the
+    // 20 MB upload cap is cut off by multer with 413 before the 5 MB check (status: not in source,
+    // Q0, the same as post and activity images); Swagger did not list it (F-flights-2).
+    it('GEN-08: a logo over the 20 MB upload cap answers the documented 413 on create and edit', async () => {
+      const huge = {
+        field: 'logo',
+        content: Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]),
+        filename: 'huge.png',
+        contentType: 'image/png',
+      };
+      const created = await (
+        await t.admin()
+      ).post('/api/airlines', undefined, {
+        fields: { name: 'Huge Logo Air', code: 'HL9' },
+        files: [huge],
+      });
+      expect(created.status).toBe(413);
+      expect(created.body).toMatchObject({
+        statusCode: 413,
+        error: 'PAYLOAD_TOO_LARGE',
+      });
+      const mine = await airlineWithModerator(t);
+      const edited = await mine.moderator.client.patch(
+        `/api/airlines/${mine.airlineId}`,
+        undefined,
+        { files: [huge] },
+      );
+      expect(edited.status).toBe(413);
+      expect(edited.body).toMatchObject({
+        statusCode: 413,
+        error: 'PAYLOAD_TOO_LARGE',
+      });
+    });
+
     it('an admin creates an airline; only an admin can', async () => {
       const admin = await t.admin();
       const code = airline.code.split('').reverse().join('') + '9';
@@ -484,6 +519,52 @@ describe('Airlines, airports and flights', () => {
       expect(res.body.items).toEqual([]);
       expect(res.body.total).toBe(0);
       expect(res.body.message).toMatch(/no flights found/i);
+    });
+
+    // PAY-04 (Mandatory row 98): "All flight and hotel prices ... shall use a single platform
+    // currency." Q-G19-1 answer (team leader, 4 Dec): the search response itself carries that
+    // currency at the top, so the price filter can name it even when nothing matches (GEN-15).
+    // The expected value is the PLATFORM_CURRENCY of backend/.env that the app under test reads.
+    it('PAY-04, Q-G19-1: the search page carries the platform currency, also when nothing matches', async () => {
+      const platform = process.env.PLATFORM_CURRENCY;
+      expect(platform).toMatch(/^[A-Z]{3}$/);
+      const empty = await search({
+        origin: 'JFK',
+        destination: 'CDG',
+        departureDate: day(73),
+      });
+      expect(empty.status).toBe(200);
+      expect(empty.body.total).toBe(0);
+      expect(empty.body.currency).toBe(platform);
+      const flight = await bookableFlight(airline, {
+        from: 'DXB',
+        to: 'RUH',
+        inDays: 75,
+      });
+      const found = await search({
+        origin: 'DXB',
+        destination: 'RUH',
+        departureDate: day(75),
+      });
+      expect((found.body.items as any[]).map((f) => f.id)).toContain(flight.id);
+      expect(found.body.currency).toBe(platform);
+    });
+
+    it('PAY-04, Q-G19-1: both lists of a round-trip search carry the platform currency, also when empty', async () => {
+      const platform = process.env.PLATFORM_CURRENCY;
+      expect(platform).toMatch(/^[A-Z]{3}$/);
+      const res = await search({
+        origin: 'JFK',
+        destination: 'CDG',
+        departureDate: day(76),
+        returnDate: day(77),
+        tripType: 'round_trip',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.outbound.total).toBe(0);
+      expect(res.body.return.total).toBe(0);
+      expect(res.body.outbound.currency).toBe(platform);
+      expect(res.body.return.currency).toBe(platform);
     });
 
     it('hides cancelled and departed flights and flights of a deactivated airline (FLT-30, ACC-15)', async () => {
@@ -928,7 +1009,40 @@ describe('Airlines, airports and flights', () => {
       expect(foreign.status).toBe(403);
     });
 
-    it('FLT-09: thresholds are unique whole numbers >= 0 and percentages are 0-100', async () => {
+    // PAY-04 (team leader's decision, 29 Nov): the extra bag price always comes with its currency.
+    it('FLT-08, PAY-04: a new airline has no extra bag price, but its baggage policy has the platform currency', async () => {
+      const mine = await airlineWithModerator(t);
+      const shown = await t.guest().get(`/api/airlines/${mine.airlineId}`);
+      expect(shown.status).toBe(200);
+      expect(shown.body.baggagePolicy).toEqual({
+        extraBagPrice: null,
+        maxExtraBagsPerPassenger: 0,
+        currency: 'USD',
+      });
+    });
+
+    it('FLT-08, PAY-04: the saved baggage policy and the airline profile return the platform currency', async () => {
+      const mine = await airlineWithModerator(t);
+      const saved = await mine.moderator.client.put(
+        `/api/airlines/${mine.airlineId}/baggage-policy`,
+        { extraBagPrice: 3000, maxExtraBagsPerPassenger: 2 },
+      );
+      expect(saved.status).toBe(200);
+      expect(saved.body).toEqual({
+        airlineId: mine.airlineId,
+        extraBagPrice: 3000,
+        maxExtraBagsPerPassenger: 2,
+        currency: 'USD',
+      });
+      const shown = await t.guest().get(`/api/airlines/${mine.airlineId}`);
+      expect(shown.body.baggagePolicy).toEqual({
+        extraBagPrice: 3000,
+        maxExtraBagsPerPassenger: 2,
+        currency: 'USD',
+      });
+    });
+
+    it('FLT-09: thresholds are unique whole numbers >= 0 and percentages are whole numbers 0-100', async () => {
       const mine = await airlineWithModerator(t);
       const put = (tiers: unknown) =>
         mine.moderator.client.put(
@@ -955,6 +1069,12 @@ describe('Airlines, airports and flights', () => {
       expect(
         (await put([{ daysBefore: 1, refundPercentage: -1 }])).status,
       ).toBe(400);
+      // Whole percentages only, as in the dashboard (Q0, F-fe-airline-3).
+      const decimal = await put([{ daysBefore: 1, refundPercentage: 12.5 }]);
+      expect(decimal.status).toBe(400);
+      expect(JSON.stringify(decimal.body)).toContain(
+        'refundPercentage must be a whole number',
+      );
       expect(
         (
           await put([
@@ -995,6 +1115,179 @@ describe('Airlines, airports and flights', () => {
       const { extraBagPrice, maxExtraBagsPerPassenger } =
         shown.body.baggagePolicy;
       expect(extraBagPrice).toBe(1000 * maxExtraBagsPerPassenger);
+    });
+  });
+
+  // New endpoint (MILESTONE2_FRONTEND_SPEC section 8, decided by the team leader 23 Nov): the airline
+  // moderator's own flights list (P-36). Rules: FLT-03 flights belong to one airline, FLT-05 airports
+  // lock once a flight has any booking (hasBookings), ACC-11 / ACC-13 own provider only (403),
+  // GEN-05 10 per page, PAY-04 platform currency, soonest departure first, from/to = local
+  // departure date at the departure airport, both ends included.
+  describe('GET /api/airlines/:id/flights (P-36, FLT-03, FLT-05, ACC-13)', () => {
+    let own: AirlineSetup;
+    const list = (query: Record<string, string | number> = {}, setup = own) =>
+      setup.moderator.client.get(`/api/airlines/${setup.airlineId}/flights`, {
+        query,
+      });
+    beforeAll(async () => {
+      own = await airlineWithModerator(t);
+    });
+
+    it('lists the own flights soonest departure first, as Flight objects with hasBookings and currency', async () => {
+      const later = await bookableFlight(own, { inDays: 50 });
+      const sooner = await bookableFlight(own, { inDays: 30 });
+      const res = await list();
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 2,
+        totalPages: 1,
+      });
+      expect((res.body.items as any[]).map((f) => f.id)).toEqual([
+        sooner.id,
+        later.id,
+      ]);
+      expect(res.body.items[0]).toMatchObject({
+        id: sooner.id,
+        airlineId: own.airlineId,
+        flightNumber: sooner.flightNumber,
+        departureAirport: 'DXB',
+        arrivalAirport: 'RUH',
+        departureTimeZone: 'Asia/Dubai',
+        arrivalTimeZone: 'Asia/Riyadh',
+        departureLocal: `${day(30)}T10:00`,
+        arrivalLocal: `${day(30)}T11:00`,
+        status: 'scheduled',
+        hasBookings: false,
+        currency: 'USD',
+      });
+      expect(res.body.items[0].cabins).toEqual([
+        expect.objectContaining({
+          cabinClass: 'economy',
+          seats: 10,
+          bookedSeats: 0,
+          heldSeats: 0,
+          availableSeats: 10,
+          price: 20000,
+        }),
+      ]);
+    });
+
+    it('hasBookings is true once the flight has a booking (FLT-05)', async () => {
+      await own.moderator.client.put(
+        `/api/airlines/${own.airlineId}/cancellation-policy`,
+        {
+          tiers: [{ daysBefore: 30, refundPercentage: 100 }],
+        },
+      );
+      await own.moderator.client.put(
+        `/api/airlines/${own.airlineId}/baggage-policy`,
+        {
+          extraBagPrice: 3000,
+          maxExtraBagsPerPassenger: 2,
+        },
+      );
+      const flight = await bookableFlight(own, { inDays: 70 });
+      const user = await t.user('Flights List Booker');
+      const held = await user.client.post('/api/flight-bookings/hold', {
+        segments: [{ flightId: flight.id, cabinClass: 'economy' }],
+        passengers: [adult()],
+      });
+      expect(held.status).toBe(201);
+      const res = await list({ from: day(70), to: day(70) });
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0]).toMatchObject({
+        id: flight.id,
+        hasBookings: true,
+      });
+    });
+
+    it('filters by status', async () => {
+      const flight = await bookableFlight(own, { inDays: 80 });
+      expect(
+        (await own.moderator.client.post(`/api/flights/${flight.id}/cancel`))
+          .status,
+      ).toBe(200);
+      const cancelled = await list({ status: 'cancelled' });
+      expect((cancelled.body.items as any[]).map((f) => f.id)).toEqual([
+        flight.id,
+      ]);
+      const scheduled = await list({ status: 'scheduled' });
+      expect(
+        (scheduled.body.items as any[]).every((f) => f.status === 'scheduled'),
+      ).toBe(true);
+      expect((scheduled.body.items as any[]).map((f) => f.id)).not.toContain(
+        flight.id,
+      );
+      expect((await list({ status: 'delayed' })).status).toBe(400);
+    });
+
+    it('filters by local departure date, both ends included', async () => {
+      const other = await airlineWithModerator(t);
+      const d1 = await bookableFlight(other, { inDays: 31 });
+      const d2 = await bookableFlight(other, { inDays: 32 });
+      const d3 = await bookableFlight(other, { inDays: 33 });
+      const ids = async (query: Record<string, string>) =>
+        ((await list(query, other)).body.items as any[]).map((f) => f.id);
+      expect(await ids({ from: day(31), to: day(32) })).toEqual([d1.id, d2.id]);
+      expect(await ids({ from: day(32) })).toEqual([d2.id, d3.id]);
+      expect(await ids({ to: day(31) })).toEqual([d1.id]);
+      expect((await list({ from: 'tomorrow' }, other)).status).toBe(400);
+    });
+
+    it('pages 10 flights per page (GEN-05)', async () => {
+      const other = await airlineWithModerator(t);
+      for (let i = 0; i < 11; i++)
+        await createFlight(other, { inDays: 40 + i });
+      const first = await list({}, other);
+      expect(first.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 11,
+        totalPages: 2,
+      });
+      expect(first.body.items).toHaveLength(10);
+      const second = await list({ page: 2 }, other);
+      expect(second.body.items).toHaveLength(1);
+      expect(second.body.items[0].departureLocal.slice(0, 10)).toBe(day(50));
+    });
+
+    it('only the moderator of this airline may read it (ACC-11, ACC-13)', async () => {
+      const other = await airlineWithModerator(t);
+      const path = `/api/airlines/${own.airlineId}/flights`;
+      expect((await t.guest().get(path)).status).toBe(401);
+      expect((await (await t.user()).client.get(path)).status).toBe(403);
+      expect((await (await t.admin()).get(path)).status).toBe(403);
+      expect((await other.moderator.client.get(path)).status).toBe(403);
+    });
+
+    // source: ACC-15 (Mandatory row 14) deactivation; Khaled decision 2026-12-04 "Block all pages,
+    // but keep reservations"; the same check and messages as the other airline pages = not in
+    // source (Q0, F-flights-1).
+    it("answers like every other airline page: another airline's moderator and a deactivated airline get 403 (ACC-15, Q0)", async () => {
+      const mine = await airlineWithModerator(t);
+      const other = await airlineWithModerator(t);
+      const path = `/api/airlines/${mine.airlineId}/flights`;
+      const notMine = await other.moderator.client.get(path);
+      expect([notMine.status, notMine.body.message]).toEqual([
+        403,
+        'Not the moderator of this airline.',
+      ]);
+      const admin = await t.admin();
+      expect(
+        (
+          await admin.patch(
+            `/api/admin/providers/airline/${mine.airlineId}/deactivate`,
+            {},
+          )
+        ).status,
+      ).toBe(200);
+      const deactivated = await mine.moderator.client.get(path);
+      expect([deactivated.status, deactivated.body.message]).toEqual([
+        403,
+        'This airline is deactivated.',
+      ]);
     });
   });
 });

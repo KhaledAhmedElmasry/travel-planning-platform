@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Connection, Model, Types } from 'mongoose';
+import { Connection, FilterQuery, Model, Types } from 'mongoose';
 import { AirlinesService } from '../airlines/airlines.service';
 import { BookingStatus, Role } from '../common/enums';
 import {
@@ -20,13 +20,14 @@ import {
 } from '../flight-bookings/schemas/flight-booking.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { AuthUser } from '../common/interfaces';
+import { ConfigService } from '@nestjs/config';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
 import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
 import { UpdateCabinDto } from './dto/update-cabin.dto';
 import { UpdateFlightDto } from './dto/update-flight.dto';
 import {
-  FlightManifestStatus,
+  FLIGHT_MANIFEST_STATUSES,
   ListFlightManifestQueryDto,
 } from './dto/list-flight-manifest-query.dto';
 import {
@@ -44,6 +45,10 @@ import {
   utcToLocalDate,
 } from './flight-time';
 import { Flight, FlightDocument, FlightStatus } from './schemas/flight.schema';
+import { ListAirlineFlightsQueryDto } from './dto/list-airline-flights-query.dto';
+import { platformCurrency } from '../payments/platform-currency';
+import type { RefundResponse } from '../payments/refunds.service';
+import { UpdateFlightBookingPassengersDto } from './dto/update-flight-booking-passengers.dto';
 
 // One cabin in a flight response (FLT-04).
 export interface CabinResponse {
@@ -136,27 +141,79 @@ export class FlightsService {
     private readonly bookingLifecycle: FlightBookingLifecycleService,
     private readonly airlinesService: AirlinesService,
     private readonly referenceData: ReferenceDataService,
+    private readonly config: ConfigService,
   ) {}
 
-  // FLT-29: view confirmed/cancelled bookings for a managed flight, with remaining inventory.
+  // P-36 (new endpoint, MILESTONE2 spec section 8): the moderator's own flights, soonest
+  // departure first, 10 per page (GEN-05). from / to filter the local departure date, both ends
+  // included. hasBookings = any booking in any status: the FLT-05 rule that locks the airports.
+  async listForAirline(
+    user: AuthUser,
+    airlineId: Types.ObjectId,
+    query: ListAirlineFlightsQueryDto,
+  ): Promise<
+    PaginatedList<FlightResponse & { hasBookings: boolean; currency: string }>
+  > {
+    // The same check as every other airline page: 403 for another airline and for a deactivated
+    // airline (ACC-15, Q0).
+    await this.airlinesService.findManagedAirline(user, airlineId);
+    const filter: FilterQuery<FlightDocument> = { airlineId };
+    if (query.status) filter.status = query.status;
+    if (query.from || query.to) {
+      filter.departureDate = {
+        ...(query.from ? { $gte: query.from } : {}),
+        ...(query.to ? { $lte: query.to } : {}),
+      };
+    }
+    const page = query.page ?? 1;
+    const { skip, limit } = getPaginationOffset(page, DEFAULT_PAGE_SIZE);
+    const [flights, total] = await Promise.all([
+      this.flightModel
+        .find(filter)
+        .sort({ departureAt: 1, _id: 1 })
+        .skip(skip)
+        .limit(limit)
+        .exec(),
+      this.flightModel.countDocuments(filter).exec(),
+    ]);
+    const booked = new Set(
+      (
+        await this.bookingModel
+          .distinct('segments.flightId', {
+            'segments.flightId': { $in: flights.map((f) => f._id) },
+          })
+          .exec()
+      ).map((id) => String(id)),
+    );
+    const currency = platformCurrency(this.config);
+    const items = flights.map((f) => ({
+      ...this.toResponse(f),
+      hasBookings: booked.has(f._id.toString()),
+      currency,
+    }));
+    return paginate(items, total, page, DEFAULT_PAGE_SIZE);
+  }
+
+  // FLT-29: view confirmed, completed and cancelled bookings for a managed flight, with remaining
+  // inventory.
   async listFlightBookings(
     user: AuthUser,
     flightId: Types.ObjectId,
     query: ListFlightManifestQueryDto,
   ): Promise<FlightManifestResponse> {
-    const flight = await this.findManagedFlight(user, flightId);
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
     const filter = {
       'segments.flightId': flight._id,
-      status: query.status
-        ? query.status
-        : { $in: [BookingStatus.Confirmed, BookingStatus.Cancelled] },
+      status: query.status ? query.status : { $in: FLIGHT_MANIFEST_STATUSES },
     };
     const page = query.page ?? 1;
     const { skip, limit } = getPaginationOffset(page, DEFAULT_PAGE_SIZE);
     const [bookings, total] = await Promise.all([
       this.bookingModel
         .find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .exec(),
@@ -195,16 +252,91 @@ export class FlightsService {
     };
   }
 
-  // FLT-29: export one row per passenger from confirmed bookings only.
+  // Q21: the moderator of the flight's airline cancels one booking of the flight (404/403 as the
+  // manifest). The booking rules, 100% refund and notification are in
+  // FlightBookingLifecycleService.cancelByAirline().
+  async cancelBooking(
+    user: AuthUser,
+    flightId: Types.ObjectId,
+    bookingId: Types.ObjectId,
+  ): Promise<FlightManifestItem & { refund: RefundResponse | null }> {
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
+    const { booking, refund } = await this.bookingLifecycle.cancelByAirline(
+      flight._id.toString(),
+      bookingId.toString(),
+    );
+    return { ...this.toManifestItem(booking, flight._id), refund };
+  }
+
+  // Q21, Q24: the moderator of the flight's airline corrects the passenger names of a booking
+  // (names only; a flight booking has no contact details). Like the moderator's cancel: only a
+  // Confirmed booking, before its first flight departs.
+  async updateBookingPassengers(
+    user: AuthUser,
+    flightId: Types.ObjectId,
+    bookingId: Types.ObjectId,
+    dto: UpdateFlightBookingPassengersDto,
+  ): Promise<FlightManifestItem> {
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
+    const booking = await this.bookingModel
+      .findOne({ _id: bookingId, 'segments.flightId': flight._id })
+      .exec();
+    if (!booking) {
+      throw new NotFoundException('Booking not found on this flight.');
+    }
+    if (booking.status !== BookingStatus.Confirmed) {
+      throw new ConflictException(
+        `This booking is ${booking.status}; only a confirmed booking can be edited.`,
+      );
+    }
+    if (booking.segments[0].departureAt <= new Date()) {
+      throw new ConflictException(
+        'The flight has already departed; the booking cannot be edited.',
+      );
+    }
+    const count = booking.passengers.length;
+    if (dto.passengers.length !== count) {
+      throw new BadRequestException(
+        `Send one name for each of the ${count} passengers, in the booking order.`,
+      );
+    }
+
+    const names: Record<string, string> = {};
+    dto.passengers.forEach((passenger, i) => {
+      names[`passengers.${i}.fullName`] = passenger.fullName.trim();
+    });
+    const updated = await this.bookingModel
+      .findOneAndUpdate(
+        { _id: booking._id, status: BookingStatus.Confirmed },
+        { $set: names },
+        { new: true, runValidators: true },
+      )
+      .exec();
+    if (!updated) {
+      throw new ConflictException(
+        'This booking is no longer confirmed and cannot be edited.',
+      );
+    }
+    return this.toManifestItem(updated, flight._id);
+  }
+
+  // FLT-29: export one row per passenger from confirmed and completed bookings (after departure
+  // Confirmed becomes Completed, GEN-11).
   async exportPassengers(
     user: AuthUser,
     flightId: Types.ObjectId,
   ): Promise<string> {
-    const flight = await this.findManagedFlight(user, flightId);
+    const flight = await this.findManagedFlight(user, flightId, {
+      keepBookings: true,
+    });
     const bookings = await this.bookingModel
       .find({
         'segments.flightId': flight._id,
-        status: FlightManifestStatus.Confirmed,
+        status: { $in: [BookingStatus.Confirmed, BookingStatus.Completed] },
       })
       .sort({ createdAt: 1 })
       .exec();
@@ -684,9 +816,13 @@ export class FlightsService {
   // The flight that this moderator may change (FLT-04, FLT-05, FLT-06):
   //   404 if the flight does not exist, 403 if it belongs to another airline or the user is not
   //   an airline moderator, 403 if the airline was deactivated (ACC-15).
+  // keepBookings: the bookings of the flight (FLT-29 list and CSV, Q21/Q24 cancel and edit) stay open
+  //   to the moderator of a deactivated airline (Khaled decision 2026-12-04 "Block all pages, but keep
+  //   reservations").
   async findManagedFlight(
     user: AuthUser,
     flightId: Types.ObjectId | string,
+    { keepBookings = false }: { keepBookings?: boolean } = {},
   ): Promise<FlightDocument> {
     if (!Types.ObjectId.isValid(flightId)) {
       throw new NotFoundException('Flight not found.');
@@ -704,7 +840,9 @@ export class FlightsService {
       );
     }
     // 403 if the airline was deactivated (ACC-15).
-    await this.airlinesService.findManagedAirline(user, flight.airlineId);
+    if (!keepBookings) {
+      await this.airlinesService.findManagedAirline(user, flight.airlineId);
+    }
     return flight;
   }
 

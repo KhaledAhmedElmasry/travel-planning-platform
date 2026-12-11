@@ -91,9 +91,10 @@ export class HotelSearchService {
   // Active hotels in the city or country with at least `rooms` free rooms for the whole stay
   // whose combined maximum occupancy covers the guests (HTL-11), filtered by price and rating
   // and sorted (HTL-12). Cheapest first by default.
+  // PAY-04 + Q-G19-1: the page carries the platform currency, also when it is empty.
   async search(
     query: SearchHotelsQueryDto,
-  ): Promise<PaginatedList<HotelSearchResult>> {
+  ): Promise<PaginatedList<HotelSearchResult> & { currency: string }> {
     if (!query.city && !query.country) {
       throw new BadRequestException('Give a city or a country.');
     }
@@ -123,8 +124,9 @@ export class HotelSearchService {
       filter.ratingCount = { $gt: 0 };
       filter.averageRating = { $gte: query.minRating };
     }
+    const currency = platformCurrency(this.config);
     const hotels = await this.hotelModel.find(filter);
-    if (hotels.length === 0) return paginate([], 0, page);
+    if (hotels.length === 0) return { ...paginate([], 0, page), currency };
 
     const free = await this.findFreeRooms(
       hotels.map((h) => h._id),
@@ -136,7 +138,6 @@ export class HotelSearchService {
       byHotel.set(key, [...(byHotel.get(key) ?? []), room]);
     }
 
-    const currency = platformCurrency(this.config);
     const results: HotelSearchResult[] = [];
     for (const hotel of hotels) {
       const price = qualify(
@@ -158,7 +159,10 @@ export class HotelSearchService {
     results.sort(compareResults(query.sortBy, query.sortOrder));
 
     const { skip, limit } = getPaginationOffset(page);
-    return paginate(results.slice(skip, skip + limit), results.length, page);
+    return {
+      ...paginate(results.slice(skip, skip + limit), results.length, page),
+      currency,
+    };
   }
 
   private toResult(
@@ -218,27 +222,28 @@ export class HotelSearchService {
   }
 }
 
-// HTL-11: can the hotel host the guests in `rooms` of its free rooms (cheapest first)? Each room
-// needs at least one guest and holds at most its maximum occupancy, so it can when there are
-// enough free rooms and the `rooms` largest of them together hold everyone. Returns the price per
-// night shown in the results, or null when the hotel does not qualify:
-// - 1 room: the cheapest free room that holds all the guests;
-// - more rooms: the cheapest free room (the price the stay starts from).
+// HTL-11 / HTL-12: can the hotel host the guests in `rooms` of its free rooms? A fitting set is
+// `rooms` free rooms that together hold all the guests (search() already checks rooms <= guests,
+// so each room gets at least one guest). A room qualifies when it belongs to some fitting set,
+// that is when it and the `rooms - 1` largest other free rooms hold everyone (Q27). Returns the
+// price per night of the cheapest qualifying room (shown, filtered and sorted by), or null when
+// the hotel has no fitting set. With 1 room this is the cheapest room that holds all the guests.
 export function qualify(
   free: { maxOccupancy: number; pricePerNight: number }[],
   guests: number,
   rooms: number,
 ): number | null {
   if (free.length < rooms) return null;
-  const capacity = free
-    .map((r) => r.maxOccupancy)
-    .sort((a, b) => b - a)
-    .slice(0, rooms)
-    .reduce((sum, n) => sum + n, 0);
-  if (capacity < guests) return null;
-  const candidates =
-    rooms === 1 ? free.filter((r) => r.maxOccupancy >= guests) : free;
-  return Math.min(...candidates.map((r) => r.pricePerNight));
+  const qualifying = free.filter((room) => {
+    const others = free
+      .filter((other) => other !== room)
+      .map((other) => other.maxOccupancy)
+      .sort((a, b) => b - a)
+      .slice(0, rooms - 1);
+    return others.reduce((sum, n) => sum + n, room.maxOccupancy) >= guests;
+  });
+  if (qualifying.length === 0) return null;
+  return Math.min(...qualifying.map((r) => r.pricePerNight));
 }
 
 // HTL-12: minPrice and maxPrice are both included.

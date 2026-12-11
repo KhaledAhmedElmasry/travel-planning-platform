@@ -11,17 +11,21 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import { Types } from 'mongoose';
 import { CurrentUser, Roles } from '../common/decorators';
 import { ProviderType, Role } from '../common/enums';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import type { AuthUser } from '../common/interfaces';
+import { RevalidationService } from '../revalidation/revalidation.service';
 import { AdminService } from './admin.service';
 import { AdminActionDto } from './dto/admin-action.dto';
 import { CreateModeratorDto } from './dto/create-moderator.dto';
 import { AnalyticsQueryDto } from './dto/analytics-query.dto';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
+import { ListProvidersQueryDto } from './dto/list-providers-query.dto';
 
 // Area: Auth & Accounts
 // Requirements: ACC-07a, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17
@@ -46,7 +50,11 @@ import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.Admin)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    // B5: a suspended or reactivated author's pages are cached (ISR).
+    private readonly revalidation: RevalidationService,
+  ) {}
 
   // ACC-13, GEN-01-B: Create a hotel or airline moderator
   @Post('moderators')
@@ -64,24 +72,36 @@ export class AdminController {
     return this.adminService.listAccounts(query);
   }
 
+  // P-50 providers table, P-49 provider select (extra endpoint, MILESTONE2 spec section 8)
+  @Get('providers')
+  getProviders(@Query() query: ListProvidersQueryDto) {
+    return this.adminService.listProviders(query);
+  }
+
   // ACC-15, ACC-16: Suspend a user or moderator account
   @Patch('accounts/:id/suspend')
-  suspendAccount(
+  async suspendAccount(
     @CurrentUser() admin: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
-    return this.adminService.suspendAccount(admin, id, dto);
+    const id = String(objectId);
+    const result = await this.adminService.suspendAccount(admin, id, dto);
+    this.revalidation.author(id);
+    return result;
   }
 
   // ACC-15, ACC-16: Reactivate a suspended user or moderator account
   @Patch('accounts/:id/reactivate')
-  reactivateAccount(
+  async reactivateAccount(
     @CurrentUser() admin: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
-    return this.adminService.reactivateAccount(admin, id, dto);
+    const id = String(objectId);
+    const result = await this.adminService.reactivateAccount(admin, id, dto);
+    this.revalidation.author(id);
+    return result;
   }
 
   // ACC-15: deactivate a hotel or airline (:type is hotel or airline). It is hidden from search
@@ -90,9 +110,10 @@ export class AdminController {
   deactivateProvider(
     @CurrentUser() admin: AuthUser,
     @Param('type', new ParseEnumPipe(ProviderType)) type: ProviderType,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
+    const id = String(objectId);
     return type === ProviderType.Airline
       ? this.adminService.deactivateAirline(admin, id, dto)
       : this.adminService.deactivateHotel(admin, id, dto);
@@ -103,9 +124,10 @@ export class AdminController {
   reactivateProvider(
     @CurrentUser() admin: AuthUser,
     @Param('type', new ParseEnumPipe(ProviderType)) type: ProviderType,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) objectId: Types.ObjectId,
     @Body() dto?: AdminActionDto,
   ) {
+    const id = String(objectId);
     return type === ProviderType.Airline
       ? this.adminService.reactivateAirline(admin, id, dto)
       : this.adminService.reactivateHotel(admin, id, dto);

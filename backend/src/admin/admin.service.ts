@@ -12,6 +12,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
 import { Connection, FilterQuery, Model, Types } from 'mongoose';
 import { AuditService } from '../audit/audit.service';
+import { emailTaken } from '../auth/auth.service';
 import { BCRYPT_ROUNDS } from '../auth/password-rule';
 import { SessionsService } from '../auth/sessions.service';
 import {
@@ -48,6 +49,7 @@ import {
 } from './dto/analytics-query.dto';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
+import { ListProvidersQueryDto } from './dto/list-providers-query.dto';
 
 export interface AccountResponse {
   id: string;
@@ -191,7 +193,7 @@ export class AdminService {
     const email = dto.email.trim().toLowerCase();
     const existing = await this.userModel.findOne({ email }).exec();
     if (existing) {
-      throw new ConflictException('The email is already registered.');
+      throw emailTaken();
     }
 
     const providerObjectId = new Types.ObjectId(dto.providerId);
@@ -245,7 +247,7 @@ export class AdminService {
       // Two requests with the same new email at once: the unique index on
       // users.email lets only one through; the other gets 409, not 500.
       if ((error as { code?: number }).code === 11000) {
-        throw new ConflictException('The email is already registered.');
+        throw emailTaken();
       }
       throw error;
     }
@@ -254,7 +256,7 @@ export class AdminService {
     await this.auditService.record({
       adminId: admin.id,
       action: AuditAction.CreateModerator,
-      targetType: 'user',
+      targetType: 'account',
       targetId: user._id.toString(),
       details: {
         role: dto.role,
@@ -294,6 +296,84 @@ export class AdminService {
   }
 
   // ACC-14: Paginated list of all accounts with search by name/email and filter by role/status
+  // P-50 / P-49 (extra endpoint, MILESTONE2 spec section 8): airlines or hotels by name A to Z,
+  // 10 per page (GEN-05). search matches the name (and the code of an airline), ignoring case.
+  // A provider may have several moderators (ACC-13 links each moderator to one provider): all
+  // are listed; hasModerator filters on "at least one".
+  async listProviders(query: ListProvidersQueryDto) {
+    const isAirline = query.type === ProviderType.Airline;
+    const link = isAirline ? 'airlineId' : 'hotelId';
+    const moderatorRole = isAirline
+      ? Role.AirlineModerator
+      : Role.HotelModerator;
+    const collection = this.connection.collection(
+      isAirline ? 'airlines' : 'hotels',
+    );
+
+    const filter: Record<string, unknown> = {};
+    if (query.search) {
+      const regex = new RegExp(escapeRegex(query.search), 'i');
+      filter.$or = isAirline
+        ? [{ name: regex }, { code: regex }]
+        : [{ name: regex }];
+    }
+    if (query.active !== undefined) filter.active = query.active;
+    if (query.hasModerator !== undefined) {
+      const moderated = await this.userModel
+        .distinct(link, { role: moderatorRole, [link]: { $ne: null } })
+        .exec();
+      filter._id = query.hasModerator
+        ? { $in: moderated }
+        : { $nin: moderated };
+    }
+
+    const page = query.page ?? 1;
+    const { skip, limit } = getPaginationOffset(page, DEFAULT_PAGE_SIZE);
+    const [providers, total] = await Promise.all([
+      collection
+        .find(filter)
+        .sort({ name: 1, _id: 1 })
+        .skip(skip)
+        .limit(limit)
+        .toArray(),
+      collection.countDocuments(filter),
+    ]);
+    const moderators = await this.userModel
+      .find({
+        role: moderatorRole,
+        [link]: { $in: providers.map((p) => p._id) },
+      })
+      .sort({ name: 1, _id: 1 })
+      .exec();
+
+    const items = providers.map((p) => {
+      const id = String(p._id);
+      return {
+        id,
+        type: query.type,
+        name: p.name as string,
+        ...(isAirline
+          ? {
+              code: p.code as string,
+              logoUrl: (p.logoUrl as string | null) ?? null,
+            }
+          : {
+              cityId: p.cityId as string,
+              countryCode: p.countryCode as string,
+              photoUrl:
+                (p.photos as { url: string }[] | undefined)?.[0]?.url ?? null,
+            }),
+        active: p.active !== false,
+        moderators: moderators
+          .filter((m) => String(m[link]) === id)
+          .map((m) => ({ id: m._id.toString(), name: m.name, email: m.email })),
+        // A provider stored without createdAt gets the creation time kept in its id.
+        createdAt: (p.createdAt as Date | undefined) ?? p._id.getTimestamp(),
+      };
+    });
+    return paginate(items, total, page, DEFAULT_PAGE_SIZE);
+  }
+
   async listAccounts(
     query: ListAccountsQueryDto,
   ): Promise<PaginatedList<AccountListItem>> {
@@ -526,6 +606,24 @@ export class AdminService {
     }
   }
 
+  // ACC-15, GEN-01: a provider may have several moderators (ACC-13); each one is
+  // an affected party and gets the notification.
+  private async notifyProviderModerators(
+    providerKind: 'airline' | 'hotel',
+    providerId: Types.ObjectId,
+    title: string,
+    message: string,
+  ): Promise<void> {
+    const moderators = await this.userModel.find(
+      providerKind === 'airline'
+        ? { role: Role.AirlineModerator, airlineId: providerId }
+        : { role: Role.HotelModerator, hotelId: providerId },
+    );
+    for (const moderator of moderators) {
+      await this.notificationsService.notify(moderator._id, title, message);
+    }
+  }
+
   // ACC-15: Deactivate an airline
   async deactivateAirline(
     admin: AuthUser,
@@ -555,20 +653,15 @@ export class AdminService {
       throw new ConflictException('The airline is already deactivated.');
     }
 
-    // Notify assigned moderator if any (GEN-01)
-    const moderator = await this.userModel.findOne({
-      role: Role.AirlineModerator,
-      airlineId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Airline Deactivated',
-        dto?.reason
-          ? `Your assigned airline has been deactivated: ${dto.reason}`
-          : 'Your assigned airline has been deactivated by an administrator.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the airline (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'airline',
+      objectId,
+      'Airline Deactivated',
+      dto?.reason
+        ? `Your assigned airline has been deactivated: ${dto.reason}`
+        : 'Your assigned airline has been deactivated by an administrator.',
+    );
 
     await this.notifyBookedUsers(
       BookingType.Flight,
@@ -617,19 +710,15 @@ export class AdminService {
       throw new ConflictException('The airline is not deactivated.');
     }
 
-    const moderator = await this.userModel.findOne({
-      role: Role.AirlineModerator,
-      airlineId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Airline Reactivated',
-        dto?.reason
-          ? `Your assigned airline has been reactivated: ${dto.reason}`
-          : 'Your assigned airline has been reactivated.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the airline (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'airline',
+      objectId,
+      'Airline Reactivated',
+      dto?.reason
+        ? `Your assigned airline has been reactivated: ${dto.reason}`
+        : 'Your assigned airline has been reactivated.',
+    );
 
     await this.auditService.record({
       adminId: admin.id,
@@ -669,19 +758,15 @@ export class AdminService {
       throw new ConflictException('The hotel is already deactivated.');
     }
 
-    const moderator = await this.userModel.findOne({
-      role: Role.HotelModerator,
-      hotelId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Hotel Deactivated',
-        dto?.reason
-          ? `Your assigned hotel has been deactivated: ${dto.reason}`
-          : 'Your assigned hotel has been deactivated by an administrator.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the hotel (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'hotel',
+      objectId,
+      'Hotel Deactivated',
+      dto?.reason
+        ? `Your assigned hotel has been deactivated: ${dto.reason}`
+        : 'Your assigned hotel has been deactivated by an administrator.',
+    );
 
     await this.notifyBookedUsers(
       BookingType.Hotel,
@@ -728,19 +813,15 @@ export class AdminService {
       throw new ConflictException('The hotel is not deactivated.');
     }
 
-    const moderator = await this.userModel.findOne({
-      role: Role.HotelModerator,
-      hotelId: objectId,
-    });
-    if (moderator) {
-      await this.notificationsService.notify(
-        moderator._id,
-        'Hotel Reactivated',
-        dto?.reason
-          ? `Your assigned hotel has been reactivated: ${dto.reason}`
-          : 'Your assigned hotel has been reactivated.',
-      );
-    }
+    // GEN-01: notify every moderator linked to the hotel (ACC-15 "affected parties")
+    await this.notifyProviderModerators(
+      'hotel',
+      objectId,
+      'Hotel Reactivated',
+      dto?.reason
+        ? `Your assigned hotel has been reactivated: ${dto.reason}`
+        : 'Your assigned hotel has been reactivated.',
+    );
 
     await this.auditService.record({
       adminId: admin.id,
@@ -1173,46 +1254,77 @@ export class AdminService {
         : Promise.resolve([]),
     ]);
 
+    // Counts a booking with its status; revenue only for Confirmed + Completed (BON-01).
+    type Counts = Omit<AnalyticsSummary, 'currency' | 'period'>;
+    const count = (c: Counts, status: BookingStatus, revenue: number) => {
+      c.totalBookings++;
+      if (status === BookingStatus.Confirmed) {
+        c.confirmedBookings++;
+        c.totalRevenue += revenue;
+      } else if (status === BookingStatus.Completed) {
+        c.completedBookings++;
+        c.totalRevenue += revenue;
+      } else if (status === BookingStatus.Cancelled) {
+        c.cancelledBookings++;
+      } else if (status === BookingStatus.PendingPayment) {
+        c.pendingBookings++;
+      }
+    };
+    // The summary counts each booking once, whatever the number of airlines on it.
+    const totals: Counts = {
+      totalBookings: 0,
+      confirmedBookings: 0,
+      completedBookings: 0,
+      cancelledBookings: 0,
+      pendingBookings: 0,
+      totalRevenue: 0,
+    };
+
     for (const f of flights) {
-      const firstSeg = f.segments?.[0];
-      const airlineId = firstSeg?.airlineId
-        ? firstSeg.airlineId.toString()
-        : '';
-      if (!airlineId) continue;
-      if (query.providerId && airlineId !== query.providerId) continue;
-
-      let provider = providerMap.get(airlineId);
-      if (!provider) {
-        const airlineName = firstSeg?.airlineName || 'Unknown Airline';
-        provider = {
-          providerId: airlineId,
-          providerName: airlineName,
-          providerType: ProviderType.Airline,
-          totalBookings: 0,
-          confirmedBookings: 0,
-          completedBookings: 0,
-          cancelledBookings: 0,
-          pendingBookings: 0,
-          totalRevenue: 0,
-          currency: f.currency || currency,
-        };
-        providerMap.set(airlineId, provider);
+      // Q-G14-1: a booking counts once for EACH airline it has a segment on; its total is split
+      // by each segment's own fare (rounded; the last airline gets the rest so the parts add up).
+      const fares = new Map<string, { name: string; fare: number }>();
+      for (const s of f.segments ?? []) {
+        if (!s.airlineId) continue;
+        const id = s.airlineId.toString();
+        const entry = fares.get(id) ?? { name: s.airlineName, fare: 0 };
+        entry.fare += s.fare;
+        fares.set(id, entry);
       }
-
-      provider.totalBookings++;
       const amount = f.totalAmount ?? 0;
+      const allFares = [...fares.values()].reduce((sum, e) => sum + e.fare, 0);
+      let left = amount;
+      let index = 0;
+      let counted: number | null = null;
+      for (const [airlineId, entry] of fares) {
+        index++;
+        const share =
+          index === fares.size
+            ? left
+            : Math.round((amount * entry.fare) / allFares);
+        left -= share;
+        if (query.providerId && airlineId !== query.providerId) continue;
 
-      if (f.status === BookingStatus.Confirmed) {
-        provider.confirmedBookings++;
-        provider.totalRevenue += amount;
-      } else if (f.status === BookingStatus.Completed) {
-        provider.completedBookings++;
-        provider.totalRevenue += amount;
-      } else if (f.status === BookingStatus.Cancelled) {
-        provider.cancelledBookings++;
-      } else if (f.status === BookingStatus.PendingPayment) {
-        provider.pendingBookings++;
+        let provider = providerMap.get(airlineId);
+        if (!provider) {
+          provider = {
+            providerId: airlineId,
+            providerName: entry.name || 'Unknown Airline',
+            providerType: ProviderType.Airline,
+            totalBookings: 0,
+            confirmedBookings: 0,
+            completedBookings: 0,
+            cancelledBookings: 0,
+            pendingBookings: 0,
+            totalRevenue: 0,
+            currency: f.currency || currency,
+          };
+          providerMap.set(airlineId, provider);
+        }
+        count(provider, f.status, share);
+        counted = (counted ?? 0) + share;
       }
+      if (counted !== null) count(totals, f.status, counted);
     }
 
     for (const h of hotels) {
@@ -1238,20 +1350,8 @@ export class AdminService {
         providerMap.set(hotelId, provider);
       }
 
-      provider.totalBookings++;
-      const amount = h.totalAmount ?? 0;
-
-      if (h.status === BookingStatus.Confirmed) {
-        provider.confirmedBookings++;
-        provider.totalRevenue += amount;
-      } else if (h.status === BookingStatus.Completed) {
-        provider.completedBookings++;
-        provider.totalRevenue += amount;
-      } else if (h.status === BookingStatus.Cancelled) {
-        provider.cancelledBookings++;
-      } else if (h.status === BookingStatus.PendingPayment) {
-        provider.pendingBookings++;
-      }
+      count(provider, h.status, h.totalAmount ?? 0);
+      count(totals, h.status, h.totalAmount ?? 0);
     }
 
     let providersList = Array.from(providerMap.values());
@@ -1266,29 +1366,8 @@ export class AdminService {
       );
     }
 
-    let totalBookings = 0;
-    let confirmedBookings = 0;
-    let completedBookings = 0;
-    let cancelledBookings = 0;
-    let pendingBookings = 0;
-    let totalRevenue = 0;
-
-    for (const p of providersList) {
-      totalBookings += p.totalBookings;
-      confirmedBookings += p.confirmedBookings;
-      completedBookings += p.completedBookings;
-      cancelledBookings += p.cancelledBookings;
-      pendingBookings += p.pendingBookings;
-      totalRevenue += p.totalRevenue;
-    }
-
     const summary: AnalyticsSummary = {
-      totalBookings,
-      confirmedBookings,
-      completedBookings,
-      cancelledBookings,
-      pendingBookings,
-      totalRevenue,
+      ...totals,
       currency,
       period: {
         from: query.from,

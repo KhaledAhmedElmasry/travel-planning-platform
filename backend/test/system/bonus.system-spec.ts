@@ -12,6 +12,7 @@ import {
   bookableFlight,
   bookingDetails,
   hotelWithModerator,
+  notifications,
   payAndConfirm,
 } from '../support/scenarios';
 
@@ -77,7 +78,10 @@ describe('Bonus requirements', () => {
       expect(blocked.body.message).toMatch(/verify/i);
 
       const mail = await lastMail(account.email, /verify/i);
-      expect(mail.text).toContain('/api/auth/verify-email?token=');
+      // B4 (team leader, 17 Nov 2026): the link opens the frontend page /verify-email (P-08), which
+      // calls GET /api/auth/verify-email itself, like the ACC-07 reset link opens /reset-password.
+      expect(mail.text).toContain('/verify-email?token=');
+      expect(mail.text).not.toContain('/api/auth/verify-email');
       expect(
         (
           await t
@@ -94,6 +98,64 @@ describe('Bonus requirements', () => {
       ).toBe(201);
       // The link works once.
       expect((await verify(account)).status).toBe(400);
+    });
+
+    // Resend: Khaled's decision 2026-12-03 ("Yes, add resend"); an extra endpoint, not in §8.
+    // Status codes, the 60 s cooldown and the texts: not in source (Q0).
+    it('resends a fresh link to the logged-in unverified user: 401 guest, 429 within 60 s, old link dead, 409 once verified', async () => {
+      expect(
+        (await t.guest().post('/api/auth/resend-verification')).status,
+      ).toBe(401);
+
+      const account = await t.user();
+      const verifyMails = () =>
+        sent.filter((m) => m.to === account.email && /verify/i.test(m.subject));
+      const first = await lastMail(account.email, /verify/i);
+      const oldToken = /token=([\w-]+)/.exec(first.text)![1];
+
+      // The registration link is less than 60 s old.
+      const tooSoon = await account.client.post(
+        '/api/auth/resend-verification',
+      );
+      expect(tooSoon.status).toBe(429);
+      expect(tooSoon.body.message).toBe(
+        'A verification link was sent less than a minute ago. Please wait a minute and try again.',
+      );
+      expect(verifyMails()).toHaveLength(1);
+
+      // 61 s later (moved back in the database instead of waiting).
+      await t
+        .collection('emailtokens')
+        .updateMany(
+          { userId: t.oid(account.id) },
+          { $set: { createdAt: new Date(Date.now() - 61_000) } },
+        );
+      const resent = await account.client.post('/api/auth/resend-verification');
+      expect(resent.status).toBe(200);
+      expect(resent.body).toEqual({
+        message: 'A new verification link was sent to your email address.',
+      });
+      const second = await t.eventually(
+        () => Promise.resolve(verifyMails()[1]),
+        `a second verification email to ${account.email}`,
+        15_000,
+      );
+      const newToken = /token=([\w-]+)/.exec(second.text)![1];
+      expect(newToken).not.toBe(oldToken);
+
+      // The old link stopped working; the new one verifies the account.
+      const verifyWith = (token: string) =>
+        t.guest().get('/api/auth/verify-email', { query: { token } });
+      expect((await verifyWith(oldToken)).status).toBe(400);
+      expect((await verifyWith(newToken)).status).toBe(200);
+
+      const already = await account.client.post(
+        '/api/auth/resend-verification',
+      );
+      expect(already.status).toBe(409);
+      expect(already.body.message).toBe(
+        'Your email address is already verified.',
+      );
     });
   });
 
@@ -327,6 +389,88 @@ describe('Bonus requirements', () => {
       expect(await remaining(cheaper.id)).toBe(3);
     });
 
+    // Q30 answer: FLT-27 fare-change refunds are tracked by their real Stripe status (refund
+    // webhooks) and shown on the booking. PAY-03 (Mandatory row 58): "show its status (Pending,
+    // Refunded, Failed) on the booking details. The user receives an in-app notification."
+    it('shows the lower-fare refund on the booking details with the status Stripe reports, updated by the refund webhook', async () => {
+      const airline = await airlineWithModerator(t);
+      const original = await bookableFlight(
+        airline,
+        { inDays: 50 },
+        { price: 20000, seats: 2 },
+      );
+      const cheaper = await bookableFlight(
+        airline,
+        { inDays: 51 },
+        { price: 15000, seats: 2 },
+      );
+      const account = await verifiedUser();
+      const held = await account.client.post('/api/flight-bookings/hold', {
+        segments: [{ flightId: original.id, cabinClass: 'economy' }],
+        passengers: [adult('A'), adult('B')],
+      });
+      const id = held.body.id as string;
+      // Stripe test card: a refund on it starts as not finished and succeeds later with a
+      // refund.updated event (docs.stripe.com/testing, "Asynchronous success").
+      await payAndConfirm(
+        t,
+        account.client,
+        'flight',
+        id,
+        'pm_card_pendingRefund',
+      );
+
+      const changed = await account.client.patch(
+        `/api/flight-bookings/${id}/change-flight`,
+        { segment: 'outbound', newFlightId: cheaper.id },
+      );
+      expect(changed.status).toBe(200);
+      const currency = changed.body.fareChange.currency as string;
+      // Recorded with the change, so the booking shows it at once.
+      expect(
+        (await bookingDetails(account.client, 'flight', id)).body
+          .fareChangeRefunds,
+      ).toMatchObject([{ kind: 'difference', amount: 10000, currency }]);
+
+      const shown = await t.eventually(
+        async () => {
+          const rows = (await bookingDetails(account.client, 'flight', id)).body
+            .fareChangeRefunds as { status: string }[] | undefined;
+          return rows?.[0]?.status === 'refunded' ? rows : undefined;
+        },
+        'the fare difference refund shown as refunded on the booking',
+        150_000,
+      );
+      expect(shown).toEqual([
+        {
+          id: expect.any(String),
+          kind: 'difference',
+          amount: 10000,
+          currency,
+          status: 'refunded',
+          failureReason: null,
+          createdAt: expect.any(String),
+          updatedAt: expect.any(String),
+        },
+      ]);
+      // The status is Stripe's own.
+      const record = await t
+        .collection('fare_change_refunds')
+        .findOne({ bookingId: t.oid(id), kind: 'difference' });
+      expect(
+        (await t.stripe.refunds.retrieve(record!.stripeRefundId as string))
+          .status,
+      ).toBe('succeeded');
+      // One notification for the finished refund (same text as a cancellation refund, Q0).
+      const done = (await notifications(account.client)).filter(
+        (n) => n.title === 'Refund completed',
+      );
+      expect(done).toHaveLength(1);
+      expect(done[0].message).toBe(
+        `100.00 ${currency} for your flight booking has been refunded to your card.`,
+      );
+    });
+
     it('a passenger selects a free seat of the cabin; a taken seat is refused', async () => {
       const airline = await airlineWithModerator(t);
       const flight = await bookableFlight(
@@ -374,6 +518,24 @@ describe('Bonus requirements', () => {
         (await bookingDetails(two.client, 'flight', second)).body
           .seatAssignments[0].seatNumber,
       ).toBe('2F');
+
+      // The seat map (GET .../seats): own seat, the other booking's seat, the rest available.
+      const map = await two.client.get(`/api/flight-bookings/${second}/seats`);
+      expect(map.status).toBe(200);
+      expect(map.body.segments).toHaveLength(1);
+      const seats = map.body.segments[0].seats as {
+        seatNumber: string;
+        status: string;
+      }[];
+      expect(seats).toHaveLength(12);
+      expect(seats.find((s) => s.seatNumber === '2F')?.status).toBe('mine');
+      expect(seats.find((s) => s.seatNumber === '1A')?.status).toBe('taken');
+      expect(seats.find((s) => s.seatNumber === '1B')?.status).toBe(
+        'available',
+      );
+      expect(
+        (await two.client.get(`/api/flight-bookings/${first}/seats`)).status,
+      ).toBe(404);
     });
   });
 
@@ -528,6 +690,138 @@ describe('Bonus requirements', () => {
       });
       expect((await attach(account.client, null)).body.itineraryId).toBeNull();
     });
+
+    it('the owner unlinks a booking: it leaves the day and the budget but stays booked (extra endpoint)', async () => {
+      const airline = await airlineWithModerator(t);
+      const flight = await bookableFlight(
+        airline,
+        { inDays: 47 },
+        { price: 20000 },
+      );
+      const account = await verifiedUser();
+      const stranger = await verifiedUser();
+      const trip = await account.client.post('/api/itineraries', {
+        title: 'Unlinked trip',
+        countryCodes: ['AE'],
+        startDate: day(47),
+      });
+      const tripDay = await account.client.post(
+        `/api/itineraries/${trip.body.id}/days`,
+        { cityId: 'dubai' },
+      );
+      const held = await account.client.post('/api/flight-bookings/hold', {
+        segments: [{ flightId: flight.id, cabinClass: 'economy' }],
+        passengers: [adult()],
+      });
+      await payAndConfirm(t, account.client, 'flight', held.body.id as string);
+      const link = () =>
+        account.client.post(`/api/itineraries/${trip.body.id}/bookings`, {
+          bookingType: 'flight',
+          bookingId: held.body.id,
+          dayId: tripDay.body.id,
+        });
+      const linked = await link();
+      expect(linked.status).toBe(201);
+      const path = `/api/itineraries/${trip.body.id}/bookings/${linked.body.id}`;
+
+      expect((await t.guest().delete(path)).status).toBe(401);
+      // Another user's itinerary, an unknown link and a bad id never remove anything.
+      expect((await stranger.client.delete(path)).status).toBe(404);
+      expect(
+        (
+          await account.client.delete(
+            `/api/itineraries/${trip.body.id}/bookings/665f1c2a9b1e8a00123400ff`,
+          )
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await account.client.delete(
+            `/api/itineraries/${trip.body.id}/bookings/not-an-id`,
+          )
+        ).status,
+      ).toBe(400);
+      const before = await account.client.get(
+        `/api/itineraries/${trip.body.id}`,
+      );
+      expect(before.body.linkedBookings).toHaveLength(1);
+
+      const unlinked = await account.client.delete(path);
+      expect(unlinked.status).toBe(204);
+      expect((await account.client.delete(path)).status).toBe(404);
+
+      const after = await account.client.get(
+        `/api/itineraries/${trip.body.id}`,
+      );
+      expect(after.body.linkedBookings).toEqual([]);
+      const budget = await account.client.get(
+        `/api/itineraries/${trip.body.id}/budget-summary`,
+        { query: { currency: 'USD' } },
+      );
+      expect(budget.body.linkedBookings.items).toEqual([]);
+      expect(budget.body.grandTotalWithBookings).toEqual(
+        budget.body.grandTotal,
+      );
+      // The booking itself is untouched and can be linked again.
+      const booking = await bookingDetails(
+        account.client,
+        'flight',
+        held.body.id as string,
+      );
+      expect(booking.body.status).toBe('confirmed');
+      expect((await link()).status).toBe(201);
+    });
+
+    it('a Completed booking (a past trip) can be linked too', async () => {
+      const hotel = await hotelWithModerator(t);
+      const room = await addRoom(hotel);
+      const account = await verifiedUser();
+      const booking = await account.client.post('/api/hotel-bookings', {
+        hotelId: hotel.hotelId,
+        checkIn: day(5),
+        checkOut: day(6),
+        rooms: [{ roomId: room.id, adults: 1 }],
+      });
+      await payAndConfirm(
+        t,
+        account.client,
+        'hotel',
+        booking.body.id as string,
+      );
+      const at = (offset: number) => new Date(`${day(offset)}T00:00:00.000Z`);
+      await t
+        .collection('hotelbookings')
+        .updateOne(
+          { _id: t.oid(booking.body.id as string) },
+          { $set: { checkIn: at(-3), checkOut: at(-1) } },
+        );
+      await t.service(HotelBookingLifecycleService).completeStays();
+      const trip = await account.client.post('/api/itineraries', {
+        title: 'Past trip',
+        countryCodes: ['EG'],
+        startDate: day(-3),
+      });
+      const tripDay = await account.client.post(
+        `/api/itineraries/${trip.body.id}/days`,
+        { cityId: 'cairo' },
+      );
+
+      const linked = await account.client.post(
+        `/api/itineraries/${trip.body.id}/bookings`,
+        {
+          bookingType: 'hotel',
+          bookingId: booking.body.id,
+          dayId: tripDay.body.id,
+        },
+      );
+
+      expect(linked.status).toBe(201);
+      expect(linked.body).toMatchObject({
+        bookingType: 'hotel',
+        bookingId: booking.body.id,
+        status: 'completed',
+      });
+    });
   });
 
   describe('BON-01 analytics (Bonus row 11), BON-02 favourites (row 12)', () => {
@@ -625,6 +919,29 @@ describe('Bonus requirements', () => {
           })
         ).body.total,
       ).toBe(1);
+      // Lookup of one item (team leader decision 24 Nov): 1 item with the favourite's id, or 0.
+      const lookup = await account.client.get('/api/favourites', {
+        query: { type: 'hotel', targetId: hotel.hotelId },
+      });
+      expect(lookup.status).toBe(200);
+      expect(lookup.body).toMatchObject({
+        total: 1,
+        items: [{ id: savedHotel.body.id, targetId: hotel.hotelId }],
+      });
+      expect(
+        (
+          await account.client.get('/api/favourites', {
+            query: { type: 'itinerary', targetId: secret.body.id },
+          })
+        ).body.total,
+      ).toBe(0);
+      expect(
+        (
+          await account.client.get('/api/favourites', {
+            query: { targetId: 'not-an-id' },
+          })
+        ).status,
+      ).toBe(400);
       // Private to the user.
       expect((await owner.client.get('/api/favourites')).body.total).toBe(0);
       expect(
