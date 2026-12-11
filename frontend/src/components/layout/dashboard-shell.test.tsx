@@ -28,3 +28,13 @@ test.each([
   const logos = screen.getAllByRole("link", { name: "Yallaway home", hidden: true });
   expect(logos.map((link) => link.getAttribute("href"))).toEqual([home, home, home]);
 });
+
+// source: Excel GEN-10 / GEN-14 (see user-menu.test.tsx): the sidebar links to the public website.
+test("the dashboard sidebar links to the public website", () => {
+  render(
+    <DashboardShell user={{ id: "a1", name: "Mona Adel", email: "mona@example.com", role: "admin" }}>
+      <p>content</p>
+    </DashboardShell>,
+  );
+  expect(screen.getByRole("link", { name: "View website" }).getAttribute("href")).toBe("/");
+});

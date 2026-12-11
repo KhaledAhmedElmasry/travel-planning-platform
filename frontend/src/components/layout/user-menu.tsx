@@ -44,6 +44,12 @@ export function UserMenu({ user }: { user: SessionUser }) {
         <DropdownMenuItem asChild>
           <Link href={HOME_FOR_ROLE[user.role]}>{user.role === "user" ? "Home" : "Dashboard"}</Link>
         </DropdownMenuItem>
+        {/* Staff reach the public pages from a dashboard, e.g. the admin hides or unhides a review on a hotel page (GEN-10). */}
+        {user.role !== "user" && (
+          <DropdownMenuItem asChild>
+            <Link href="/">View website</Link>
+          </DropdownMenuItem>
+        )}
         {forRole(ACCOUNT_NAV, user.role).map((item) => (
           <DropdownMenuItem key={item.href} asChild>
             <Link href={item.href}>{item.label}</Link>

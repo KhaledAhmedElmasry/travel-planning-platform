@@ -6,6 +6,7 @@
 // Client Component: the menu icons are components (functions), which a Server Component cannot pass to the client menus.
 // The sidebar items come from DASHBOARD_NAV[user.role] in src/lib/nav.ts.
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { SideNavLinks } from "@/components/layout/nav-links";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -32,7 +33,11 @@ export function DashboardShell({ children, user, unreadNotifications }: Dashboar
         <nav aria-label="Dashboard">
           <SideNavLinks items={items} />
         </nav>
-        <p className="mt-auto px-2 text-[13px] text-subtle-foreground">{ROLE_LABEL[user.role]}</p>
+        {/* The public pages, where the admin hides, unhides or deletes content (GEN-10). */}
+        <Link href="/" className="mt-auto px-2 text-sm text-link underline-offset-4 hover:underline">
+          View website
+        </Link>
+        <p className="px-2 text-[13px] text-subtle-foreground">{ROLE_LABEL[user.role]}</p>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-card/95 px-4 backdrop-blur sm:px-6">
