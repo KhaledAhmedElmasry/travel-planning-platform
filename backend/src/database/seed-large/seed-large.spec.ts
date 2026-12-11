@@ -741,7 +741,7 @@ describe('seed-large generators', () => {
       roomnights: 2677,
       payments: 1699,
       refunds: 307,
-      reviews: 118,
+      reviews: 120, // 118 before Luxor was added to the reference data (seed-eval)
       itineraries: 500,
       posts: 1000,
       comments: 3000,

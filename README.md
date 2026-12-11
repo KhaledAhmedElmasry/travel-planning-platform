@@ -93,6 +93,21 @@ npm run seed:large -- --yes --scale 10   # huge: 10 times the volume
 - **Safe by default.** Without `--yes` it connects to nothing and only prints the database name and the planned counts. With `--yes` it uses `MONGODB_URI` from `backend/.env`: check the printed database name first.
 - Seeded airlines and hotels have no moderator account (only the airlines and hotels of existing moderators receive a few extra flights and rooms). Payment ids are fake (`pi_seed...`), so a seeded confirmed booking cannot be refunded through Stripe.
 
+## Evaluation Data (final evaluation)
+
+The `seed:eval` scripts create every row of the evaluation Seed List (student pack) for an evaluation date D. They start the app in their own process and go through the real API, so every rule applies; confirmed bookings are paid with real Stripe test payments (needs the Stripe CLI and a test `STRIPE_SECRET_KEY`). Set `PLATFORM_CURRENCY=EGP` and `EVAL_PASSWORD` (or `DEMO_PASSWORD`) in `backend/.env`, and run `npm run seed` first.
+
+```bash
+npm run seed:eval -- --date 2026-12-12              # every Seed List row for D (an empty database)
+npm run seed:eval:reset -- --date 2026-12-12 --yes  # deletes ALL data except reference data, rate cache and admin, then seeds again
+npm run seed:eval:live                              # right before the slot: U4 login lock, S1 idle session, HOLD-F5, today's FX rates
+```
+
+- The accounts, the password and every row's id are written to `backend/seed-eval-output.md` (git-ignored: it holds the password for the evaluator).
+- Past rows (HB1, the 11 reviews, F6/FB6) are booked and paid through the API, then moved into the past in the database; the app's own jobs complete them. Expired holds (FB7, HB3) are expired by the app's own job.
+- For S1, log in as U2 in a browser before `seed:eval:live`: its next request then needs a new login.
+- Luxor (city `luxor`, airport `LXR`, `Africa/Cairo`) is added to the reference data: the Seed List needs it and the official datasets do not have it.
+
 ## Demo Accounts
 
 `npm run seed` creates the admin; `npm run seed:demo` creates the rest. Every demo account uses the
@@ -127,6 +142,7 @@ All names are listed in [.env.example](.env.example). Never commit `backend/.env
 | `PORT`, `FRONTEND_URL` | no | API port (default `3000`) and the website address used for cookies and email links (default `http://localhost:3001`) |
 | `REVALIDATE_SECRET` | no | Lets the backend refresh cached pages at once after a change (same value as in `frontend/.env.local`). Empty: they refresh every minute |
 | `DEMO_PASSWORD` | for `seed:demo` | Password of every demo account |
+| `EVAL_PASSWORD` | for `seed:eval` | Password of every evaluation account (falls back to `DEMO_PASSWORD`) |
 | `REQUIRE_EMAIL_VERIFICATION` | no (bonus) | `true`: a new account cannot book until it opens the emailed verification link (ACC-02). Empty or `false`: new accounts can book at once |
 
 The server stops at start-up with a clear message if `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `STRIPE_SECRET_KEY` or `PLATFORM_CURRENCY` is missing or invalid ([env.validation.ts](backend/src/config/env.validation.ts)).
@@ -180,6 +196,7 @@ Hotels follow the same steps: the moderator adds rooms (`POST /api/hotels/{id}/r
 | `npm run seed` | Loads the official reference data and the admin account (safe to run again) |
 | `npm run seed:demo` | Creates the demo accounts, flights and hotels through the API (safe to run again) |
 | `npm run seed:large -- --yes [--scale n]` | Adds a large amount of extra data (flights, hotels, bookings, blog ...) to existing accounts; additive, never creates accounts ([details](#large-seed-data-optional)) |
+| `npm run seed:eval -- --date D`, `seed:eval:reset`, `seed:eval:live` | Evaluation Seed List data for date D, its reset, and the rows that expire ([details](#evaluation-data-final-evaluation)) |
 | `npm run build`, `npm run start:prod` | Compiles to `dist/`, then runs it |
 | `npm run lint` | Lints and fixes `src/` |
 | `npm test` | Runs the unit tests |
@@ -222,7 +239,7 @@ data; private pages are `noindex`; `/robots.txt` and `/sitemap.xml` are generate
 
 ## Reference Data
 
-`npm run seed` loads the official datasets (PDF section 5.1) from [backend/src/database/seed-data/](backend/src/database/seed-data/): countries, cities, airports (with their IANA time zones) and attractions, keeping the official ids (`EG`, `cairo`, `CAI`, `att-1`). The supported currencies are the currency codes in the countries file. The same records are used at evaluation, so do not change them.
+`npm run seed` loads the official datasets (PDF section 5.1) from [backend/src/database/seed-data/](backend/src/database/seed-data/): countries, cities, airports (with their IANA time zones) and attractions, keeping the official ids (`EG`, `cairo`, `CAI`, `att-1`). One addition: Luxor (`luxor`, `LXR`), which the evaluation Seed List needs. The supported currencies are the currency codes in the countries file. The same records are used at evaluation, so do not change them.
 
 ## Project Structure
 
