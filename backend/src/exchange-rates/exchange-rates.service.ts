@@ -10,7 +10,9 @@ import {
 @Injectable()
 export class ExchangeRatesService {
   private readonly baseCurrency = 'USD';
-  private readonly apiUrl = 'https://api.fxratesapi.com/latest';
+  // FXRATES_API_URL (optional) replaces the address, e.g. with a wrong one to show the ITN-18
+  // fallback live: the free API ignores a wrong key, so a bad key alone never makes it fail.
+  private readonly apiUrl: string;
   // Today's rates kept in memory. A stale snapshot (old cached rates used because the API failed)
   // is kept only until retryAt, then the API is tried again.
   private dailySnapshot?: RateSnapshot & {
@@ -22,7 +24,11 @@ export class ExchangeRatesService {
     @InjectModel(ExchangeRate.name)
     private readonly exchangeRateModel: Model<ExchangeRate>,
     private readonly config: ConfigService,
-  ) {}
+  ) {
+    this.apiUrl =
+      this.config.get<string>('FXRATES_API_URL') ||
+      'https://api.fxratesapi.com/latest';
+  }
 
   async convertTotals(
     totals: Record<string, number>,

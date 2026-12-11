@@ -123,6 +123,7 @@ All names are listed in [.env.example](.env.example). Never commit `backend/.env
 | `PLATFORM_CURRENCY` | yes | The single currency of all prices, payments and refunds: a 3-letter uppercase code that is in the countries file, e.g. `USD` (PAY-04); `npm run seed` stops otherwise |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for the seed | The seeded admin account (ACC-18) |
 | `FXRATES_API_KEY` | no | FXRatesAPI key; the free endpoint also works without one (ITN-18) |
+| `FXRATES_API_URL` | no | Replaces the FXRatesAPI address. Set a wrong one (e.g. `https://fx.invalid/latest`), delete today's row in `exchangerates` and restart to show the fallback to the last cached rates (ITN-18) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | no (bonus) | Email (GEN-01-B, ACC-02, ACC-07). Use a test inbox such as [Ethereal](https://ethereal.email). When empty, no email is sent and, outside production, the verification and reset links are written to the server log |
 | `PORT`, `FRONTEND_URL` | no | API port (default `3000`) and the website address used for cookies and email links (default `http://localhost:3001`) |
 | `REVALIDATE_SECRET` | no | Lets the backend refresh cached pages at once after a change (same value as in `frontend/.env.local`). Empty: they refresh every minute |
